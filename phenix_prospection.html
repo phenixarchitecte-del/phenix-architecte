@@ -11,6 +11,10 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_prospection.html
 ──────────────────────────────────────────────────────────────────────
+ 29/11/2026 — [Brouillons] Les brouillons de Sellbird se lisent et se valident ici (carte « brouillons à valider ») :
+   • collection phenix_prospection_brouillons (un document par mail en attente, écrit par le pont Sellbird de la Surface) ;
+   • Valider (avec retouche possible de l'objet et du texte) ou Refuser ; le pont applique la décision dans Sellbird au
+     passage suivant (toutes les 15 minutes). Rien ne part sans cette validation, et l'envoi suit les horaires de Sellbird.
  28/11/2026 — [Prospection] Création. Salle « Prospection » des bureaux de la Synthèse 3D (prospection des entreprises par mail).
    • Réservé à l'administrateur (contact@phenixarchitecte.fr). Restriction d'affichage : la règle Firestore de
      phenix_prospection (lecture et écriture administrateur seulement) protège réellement les données.
@@ -55,16 +59,22 @@ window.addEventListener('message', function(ev){
 });
 try { window.parent.postMessage({ source:'phenix-module', readyForLogin:true }, '*'); } catch(e) {}
 
-let unsub = null;
+let unsub = null, unsubBr = null;
 const propre = (x) => JSON.parse(JSON.stringify(x, (k, v) => (v === undefined ? null : v)));
 window._pr = {
   ecouter(onData, onErr) {
     if (unsub) unsub();
     unsub = onSnapshot(collection(db, 'phenix_prospection'), (s) => { const l = []; s.forEach((d) => { const x = d.data(); x._id = d.id; l.push(x); }); onData(l); }, onErr);
   },
-  arreter() { if (unsub) { unsub(); unsub = null; } },
+  arreter() { if (unsub) { unsub(); unsub = null; } if (unsubBr) { unsubBr(); unsubBr = null; } },
   ecrire(id, v) { const { _id, ...reste } = v; return setDoc(doc(db, 'phenix_prospection', String(id)), propre({ ...reste, maj: new Date().toISOString() }), { merge: false }); },
   supprimer(id) { return deleteDoc(doc(db, 'phenix_prospection', String(id))); },
+  // [Brouillons] mails écrits par Sellbird, en attente de validation
+  ecouterBrouillons(onData, onErr) {
+    if (unsubBr) unsubBr();
+    unsubBr = onSnapshot(collection(db, 'phenix_prospection_brouillons'), (s) => { const l = []; s.forEach((d) => { const x = d.data(); x._id = d.id; l.push(x); }); onData(l); }, onErr);
+  },
+  decider(id, champs) { return setDoc(doc(db, 'phenix_prospection_brouillons', String(id)), propre(champs), { merge: true }); },
   logout: () => signOut(auth),
 };
 onAuthStateChanged(auth, (u) => {
@@ -225,7 +235,7 @@ var TEINTE = { envoye:['#24426b','#f2f6fb'], relance:['#3a6699','#f2f6fb'], repo
 var CIBLES = { commerce:'Commerce', sante:'Santé', agricole:'Agricole', pme:'Artisans et PME', autre:'Autre' };
 var DELAI_RELANCE = 7;
 
-var S = { user:'', liste:[], focus:null, sel:null, recherche:'', cible:'' };
+var S = { user:'', liste:[], focus:null, sel:null, recherche:'', cible:'', brouillons:[], brErr:'' };
 var $ = function(id){ return document.getElementById(id); };
 function esc(x){ return String(x == null ? '' : x).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
 function auj(){ var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
@@ -295,6 +305,12 @@ function rendre(){
 
   // À faire
   h += '<section class="afaire" aria-label="À faire">';
+  // [Brouillons] mails de Sellbird à relire et valider
+  var brA = aValider(), brR = S.brouillons.filter(function(b){ return b.statut === 'a_valider' && b.decision; }).length;
+  h += '<div class="verre af' + (brA.length ? ' chaud' : '') + '"><span class="n">' + brA.length + '</span><span class="t">brouillon' + (brA.length > 1 ? 's' : '') + ' à valider' +
+    (brR ? '<br><small style="color:var(--text3)">' + brR + ' décision' + (brR > 1 ? 's' : '') + ' en route vers Sellbird</small>' : '') +
+    (S.brErr ? '<br><small style="color:var(--red)">⚠ Lecture refusée : publier la règle phenix_prospection_brouillons</small>' : '') +
+    '</span><button class="b petit' + (brA.length ? ' or' : '') + '" type="button" onclick="PR.voirBrouillons()"' + (brA.length ? '' : ' disabled') + '>Relire</button></div>';
   h += '<div class="verre af' + (cpt.repondu ? ' chaud' : '') + '"><span class="n">' + cpt.repondu + '</span><span class="t">réponse' + (cpt.repondu > 1 ? 's' : '') + ' à traiter</span><button class="b petit' + (cpt.repondu ? ' or' : '') + '" type="button" onclick="PR.focus(\'repondu\',true)"' + (cpt.repondu ? '' : ' disabled') + '>Voir</button></div>';
   h += '<div class="verre af"><span class="n">' + relDues.length + '</span><span class="t">relance' + (relDues.length > 1 ? 's' : '') + ' à valider d’ici 7 jours</span><button class="b petit" type="button" onclick="PR.voirRelances()"' + (relDues.length ? '' : ' disabled') + '>Voir</button></div>';
   h += '<div class="verre af"><span class="n">' + rdvAvenir.length + '</span><span class="t">rendez-vous à venir</span><button class="b petit" type="button" onclick="PR.focus(\'rdv\',true)"' + (rdvAvenir.length ? '' : ' disabled') + '>Voir</button></div>';
@@ -415,10 +431,62 @@ function doublon(e){
 }
 function nouvelId(e){ return (norm(e.nom).replace(/ /g,'-').slice(0,40) || 'entreprise') + '-' + Date.now().toString(36); }
 
+// [Brouillons] relecture des mails écrits par Sellbird
+function aValider(){
+  return S.brouillons.filter(function(b){ return b.statut === 'a_valider' && !b.decision; })
+    .sort(function(a, b){ return String(a.cree || '').localeCompare(String(b.cree || '')); });
+}
+function nbMots(t){ return String(t || '').trim().split(/\s+/).filter(Boolean).length; }
+function motsTxt(t){ var n = nbMots(t); return n + (n > 1 ? ' mots' : ' mot'); }
+function ouvrirBrouillon(i){
+  var l = aValider();
+  if (!l.length) { toast('Plus aucun brouillon à valider.'); return; }
+  i = Math.max(0, Math.min(i || 0, l.length - 1));
+  var b = l[i];
+  var h = '<form><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><h3>✉ ' + esc(b.entreprise || b.email) + '</h3><span style="color:var(--text3);font-size:13px;white-space:nowrap">' + (i + 1) + ' / ' + l.length + '</span></div>' +
+    '<p style="color:var(--text2);font-size:13px;margin:4px 0 10px">' + esc([b.etape, b.contact, b.email].filter(Boolean).join(' · ')) + '</p>' +
+    (b.alerte ? '<p style="color:var(--red);font-size:13px;margin-bottom:8px">⚠ ' + esc(b.alerte) + '</p>' : '') +
+    '<div class="form"><label>Objet<input class="champ" name="sujet" value="' + esc(b.sujet) + '"></label>' +
+    '<label>Texte du mail <span id="br-mots" style="float:right">' + motsTxt(b.corps) + '</span><textarea class="champ" name="corps" rows="14" style="padding:10px 12px;line-height:1.5;resize:vertical;min-height:260px" oninput="document.getElementById(\'br-mots\').textContent = PR._mots(this.value)">' + esc(b.corps) + '</textarea></label></div>' +
+    '<p style="color:var(--text3);font-size:12px;margin-top:8px">Une fois validé, le mail part avec le prochain envoi de Sellbird (en semaine, 8 h 30 – 17 h 30). La ligne « STOP » est ajoutée automatiquement.</p>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;margin-top:14px">' +
+      '<div style="display:flex;gap:8px"><button class="b" type="button" data-annuler>Fermer</button>' +
+      (l.length > 1 ? '<button class="b" type="button" data-suivant>Suivant ›</button>' : '') + '</div>' +
+      '<div style="display:flex;gap:8px"><button class="b" type="button" data-refuser>✕ Refuser</button><button class="b or" type="submit">✓ Valider l’envoi</button></div>' +
+    '</div></form>';
+  dialogue(h, function(fd){
+    var sujet = String(fd.get('sujet') || '').trim(), corps = String(fd.get('corps') || '').replace(/\s+$/,'');
+    if (!sujet || !corps) { alert('L’objet et le texte ne peuvent pas être vides.'); return false; }
+    var ch = { decision: 'valider', decideLe: new Date().toISOString() };
+    if (sujet !== (b.sujet || '')) ch.sujetModifie = sujet;
+    if (corps !== String(b.corps || '').replace(/\s+$/,'')) ch.corpsModifie = corps;
+    window._pr.decider(b._id, ch).then(function(){ toast('Validé' + (ch.corpsModifie || ch.sujetModifie ? ' avec ta retouche' : '') + ' : Sellbird l’enverra au prochain passage.'); })
+      .catch(function(err){ erreur('Validation impossible (' + (err && err.code || 'erreur') + ').'); });
+    b.decision = 'valider';
+    setTimeout(function(){ if (aValider().length) ouvrirBrouillon(i); }, 250);
+  });
+  var c = $('dlg-c');
+  var r = c.querySelector('[data-refuser]');
+  if (r) r.onclick = function(){
+    if (!confirm('Refuser ce mail ? Il ne partira pas.')) return;
+    window._pr.decider(b._id, { decision: 'refuser', decideLe: new Date().toISOString() }).then(function(){ toast('Refusé : ce mail ne partira pas.'); })
+      .catch(function(err){ erreur('Refus impossible (' + (err && err.code || 'erreur') + ').'); });
+    b.decision = 'refuser'; $('dlg').close();
+    setTimeout(function(){ if (aValider().length) ouvrirBrouillon(i); }, 250);
+  };
+  var sv = c.querySelector('[data-suivant]');
+  if (sv) sv.onclick = function(){ $('dlg').close(); ouvrirBrouillon((i + 1) % l.length); };
+}
+
 window.PR = {
+  voirBrouillons: function(){ ouvrirBrouillon(0); },
+  _mots: motsTxt,
   utilisateur: function(u){
     S.user = String(u || '').toLowerCase();
-    if (S.user === ADMIN) window._pr.ecouter(function(l){ S.liste = l; if (S.sel && !trouver(S.sel)) S.sel = null; erreur(''); rendre(); }, function(err){ erreur('Lecture impossible (' + (err && err.code || 'erreur') + '). Il faut publier la règle Firestore de phenix_prospection.'); rendre(); });
+    if (S.user === ADMIN) {
+      window._pr.ecouter(function(l){ S.liste = l; if (S.sel && !trouver(S.sel)) S.sel = null; erreur(''); rendre(); }, function(err){ erreur('Lecture impossible (' + (err && err.code || 'erreur') + '). Il faut publier la règle Firestore de phenix_prospection.'); rendre(); });
+      window._pr.ecouterBrouillons(function(l){ S.brouillons = l; S.brErr = ''; rendre(); }, function(err){ S.brErr = (err && err.code) || 'erreur'; rendre(); });   // [Brouillons]
+    }
     else window._pr.arreter();
     rendre();
   },
