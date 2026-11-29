@@ -1443,7 +1443,7 @@
 "id": "cuisine",
 "g": "Finitions",
 "t": "Gamme de cuisine",
-"q": "Quelle gamme de cuisine équipée, électroménager inclus ?",
+"q": "Quelle gamme de cuisine équipée, électroménager inclus ? Les trois gammes ont le même plan et les mêmes rangements : ce qui change, ce sont les matériaux des façades et du plan de travail, la qualité des tiroirs et charnières, et l’électroménager.",
 "ref": "conf",
 "multi": false,
 "thick": false,
@@ -1456,7 +1456,7 @@
 {
 "id": "ess",
 "n": "Essentielle",
-"d": "Façades stratifiées, plan de travail stratifié, électroménager de base.",
+"d": "Façades en mélaminé (panneau de particules plaqué), plan de travail stratifié de 38 mm, chants droits, tiroirs et charnières standard sans amortisseur. Électroménager d’entrée de gamme en pose libre ou intégrable : plaque vitrocéramique, four multifonction, hotte casquette, sans lave-vaisselle intégré. Durée de vie 10 à 15 ans.",
 "prix": 9800,
 "m": {
 "vie": 12
@@ -1473,7 +1473,7 @@
 {
 "id": "conf",
 "n": "Confort",
-"d": "Façades laquées mates, plan de travail quartz, électroménager encastrable.",
+"d": "Façades laquées mates (ou bois plaqué), plan de travail en quartz de 20 mm, résistant aux taches et à la chaleur, tiroirs à sortie totale avec fermeture amortie. Électroménager encastrable de marque : plaque à induction, four pyrolyse, hotte intégrée, lave-vaisselle intégré. Durée de vie 15 à 20 ans.",
 "prix": 14000,
 "m": {
 "vie": 18
@@ -1490,7 +1490,7 @@
 {
 "id": "prem",
 "n": "Premium",
-"d": "Façades laquées, quartz épais, électroménager haut de gamme.",
+"d": "Façades laquées brillantes ou en bois massif, sans poignée (gorge ou ouverture par pression), plan de travail en quartz ou céramique épais (30 mm et plus), crédence assortie, tiroirs à l’anglaise et éclairage intégré. Électroménager haut de gamme : induction avec hotte aspirante intégrée, four vapeur, réfrigérateur américain ou intégré grand volume, cave à vin. Durée de vie plus de 20 ans.",
 "prix": 21500,
 "m": {
 "vie": 25
@@ -1562,6 +1562,8 @@
 },
 {
 "id": "pluvial",
+"phenix": true,
+"pourquoi": "Ce n’est pas un choix libre : votre commune impose la gestion des eaux de pluie (réseau, infiltration sur le terrain ou récupération) dans son règlement. Phénix la renseigne pour vous.",
 "g": "Extérieurs et réseaux",
 "t": "Eaux de pluie",
 "q": "Où partent les eaux de toiture et de l’allée ? Vous pouvez cumuler plusieurs solutions.",
