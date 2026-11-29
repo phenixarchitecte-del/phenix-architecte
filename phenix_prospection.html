@@ -11,6 +11,9 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_prospection.html
 ──────────────────────────────────────────────────────────────────────
+ 29/11/2026 (4) — [Priorité] Entreprises repérées classées par note (proximité, cible, informations disponibles, projet en
+   cours) ; distance à Saint-Georges-de-Mons ; signal « Reprise du fonds / Création » (BODACC, annuaire) ; filtres de distance
+   et « Projet en cours ».
  29/11/2026 (3) — [Repérées] Section 4 « Entreprises repérées » : toutes les entreprises trouvées par Sellbird et le détecteur
    local (annuaire officiel), avec commune, dirigeant, téléphone (portable signalé), site, mail et où en est chacune ; filtres par
    état, activité, commune et recherche. Données : collection phenix_prospection_annuaire (paquets écrits par le pont du PC).
@@ -248,6 +251,7 @@ dialog p{color:var(--text2);font-size:13px;margin-bottom:10px}
 .filtres-a select{flex:0 1 240px;min-width:0}
 .tete-a,.lignes.tab-a .ligne{grid-template-columns:minmax(0,2fr) 1fr 1.4fr 1.5fr 1.3fr}
 .lignes.tab-a .ligne{cursor:default}
+.signal{color:var(--or) !important;font-weight:600;white-space:normal !important}
 .pages-a{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;margin-top:10px;color:var(--text2);font-size:13px}
 @media (max-width:760px){
   .deux{grid-template-columns:minmax(0,1fr)}
@@ -334,7 +338,7 @@ var TEINTE = { envoye:['#24426b','#f2f6fb'], relance:['#3a6699','#f2f6fb'], repo
 var CIBLES = { commerce:'Commerce', sante:'Santé', agricole:'Agricole', pme:'Artisans et PME', autre:'Autre' };
 var DELAI_RELANCE = 7;
 
-var S = { user:'', liste:[], focus:null, sel:null, recherche:'', cible:'', brouillons:[], brErr:'', annu:[], annuMaj:'', annuErr:'', af:{ etat:'', act:'', com:'', q:'' }, apage:0 };
+var S = { user:'', liste:[], focus:null, sel:null, recherche:'', cible:'', brouillons:[], brErr:'', annu:[], annuMaj:'', annuErr:'', af:{ etat:'', act:'', com:'', q:'', dist:'', sig:'' }, apage:0 };
 var $ = function(id){ return document.getElementById(id); };
 function esc(x){ return String(x == null ? '' : x).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
 function auj(){ var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
@@ -478,10 +482,14 @@ function aFiltrees(sauf){
     if (sauf !== 'etat' && f.etat && r[7] !== f.etat) return false;
     if (sauf !== 'act' && f.act && r[1] !== f.act) return false;
     if (sauf !== 'com' && f.com && r[2] !== f.com) return false;
+    if (sauf !== 'dist' && f.dist && !dansDist(r[10], f.dist)) return false;
+    if (sauf !== 'sig' && f.sig && !r[12]) return false;
     if (q && normA(r[0] + ' ' + r[1] + ' ' + r[2] + ' ' + r[3] + ' ' + r[5] + ' ' + r[6]).indexOf(q) < 0) return false;
     return true;
   });
 }
+function km(x){ var n = parseFloat(String(x == null ? '' : x).replace(',', '.')); return isNaN(n) ? null : n; }
+function dansDist(x, tr){ var n = km(x); if (n == null) return false; return tr === 'p' ? n <= 10 : tr === 'm' ? n > 10 && n <= 20 : n > 20; }
 function aCompte(i, l){ var m = {}; l.forEach(function(r){ var k = r[i] || ''; m[k] = (m[k] || 0) + 1; }); return m; }
 function aLignes(paires, cle){
   var max = Math.max.apply(null, paires.map(function(p){ return p[1]; }).concat(1)), h = '<ul class="lignes">';
@@ -496,7 +504,7 @@ function sectionReperees(){
   var h = '<section class="bloc" aria-labelledby="t-rp"><div class="bloc-t"><h2 id="t-rp"><span class="num">4</span> Entreprises repérées <span class="cpt">' + S.annu.length.toLocaleString('fr-FR') + '</span></h2></div>';
   if (S.annuErr) return h + '<p class="alerte">⚠ L’inventaire ne peut pas être lu : publie la règle Firebase « phenix_prospection_annuaire ».</p></section>';
   if (!S.annu.length) return h + '<p class="rien">L’inventaire arrive avec la prochaine synchronisation du PC (toutes les 15 minutes).</p></section>';
-  h += '<p class="rien" style="padding-top:0">Toutes les entreprises trouvées autour de Saint-Georges-de-Mons (annuaire officiel, Google Maps, web), contactées ou non. Sellbird leur écrit au fur et à mesure qu’il trouve une adresse vérifiée.</p>';
+  h += '<p class="rien" style="padding-top:0">Toutes les entreprises trouvées autour de Saint-Georges-de-Mons, contactées ou non, classées par priorité : proximité, activité, informations disponibles et projet en cours (reprise du fonds, création). Sellbird leur écrit au fur et à mesure qu’il trouve une adresse vérifiée.</p>';
   var ce = aCompte(7, aFiltrees('etat')), ca = aCompte(1, aFiltrees('act'));
   h += '<div class="deux"><div><h3 class="h3">Où en est chacune</h3>' + aLignes(A_ORDRE.filter(function(e){ return ce[e]; }).map(function(e){ return [e, ce[e]]; }), 'etat') + '</div>' +
     '<div><h3 class="h3">Par activité</h3>' + aLignes(Object.keys(ca).filter(Boolean).sort(function(a, b){ return ca[b] - ca[a]; }).slice(0, 12).map(function(a){ return [a, ca[a]]; }), 'act') + '</div></div>';
@@ -505,13 +513,21 @@ function sectionReperees(){
     '<select class="champ" id="com-a" aria-label="Commune" onchange="PR.acommune(this.value)"><option value="">Toutes les communes</option>' +
     communes.map(function(c){ return '<option' + (S.af.com === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>' +
     ((S.af.etat || S.af.act || S.af.com || S.af.q) ? '<button class="b petit" type="button" onclick="PR.araz()">Tout afficher</button>' : '') + '</div>';
-  var l = aFiltrees().sort(function(a, b){ return (A_ORDRE.indexOf(a[7]) - A_ORDRE.indexOf(b[7])) || String(a[2]).localeCompare(String(b[2]), 'fr') || String(a[0]).localeCompare(String(b[0]), 'fr'); });
+  // [Priorité] chips de distance et de projet
+  var bd = aFiltrees('dist'), bs = aFiltrees('sig');
+  var nb = function(tr){ return bd.filter(function(r){ return dansDist(r[10], tr); }).length; };
+  var chip = function(on, txt, n, js){ return '<button type="button" class="onglet' + (on ? ' on' : '') + '" aria-pressed="' + on + '" onclick="' + js + '">' + txt + ' <b>' + n.toLocaleString('fr-FR') + '</b></button>'; };
+  h += '<div class="onglets">' + chip(S.af.dist === 'p', '◎ Moins de 10 km', nb('p'), "PR.adist('p')") + chip(S.af.dist === 'm', '◌ 10 à 20 km', nb('m'), "PR.adist('m')") +
+    chip(S.af.dist === 'l', '○ Plus de 20 km', nb('l'), "PR.adist('l')") + chip(!!S.af.sig, '★ Projet en cours', bs.filter(function(r){ return r[12]; }).length, 'PR.asig()') + '</div>';
+  var l = aFiltrees().sort(function(a, b){ return ((b[11] || 0) - (a[11] || 0)) || ((km(a[10]) == null ? 99 : km(a[10])) - (km(b[10]) == null ? 99 : km(b[10]))) || String(a[0]).localeCompare(String(b[0]), 'fr'); });
   var N = 50, pages = Math.max(1, Math.ceil(l.length / N)); S.apage = Math.min(S.apage, pages - 1);
-  h += '<div class="tete-liste tete-a" aria-hidden="true"><span>Entreprise</span><span>Commune</span><span>Dirigeant · téléphone</span><span>Site · mail</span><span>Où on en est</span></div><ul class="lignes tab tab-a">';
+  h += '<div class="tete-liste tete-a" aria-hidden="true"><span>Entreprise · priorité</span><span>Commune · distance</span><span>Dirigeant · téléphone</span><span>Site · mail</span><span>Où on en est</span></div><ul class="lignes tab tab-a">';
   l.slice(S.apage * N, S.apage * N + N).forEach(function(r){
     var e = r[7];
-    h += '<li class="ligne"><span class="corps"><span class="l1">' + esc(r[0]) + '</span><span class="l2">' + esc(r[1] || '') + ' · ' + esc(r[8] || '') + '</span></span>' +
-      '<span class="date' + (r[2] ? '' : ' vide') + '">' + (r[2] ? '⌖ ' + esc(r[2]) : '—') + '</span>' +
+    var d = km(r[10]);
+    h += '<li class="ligne"><span class="corps"><span class="l1">' + esc(r[0]) + '</span><span class="l2">' + esc(r[1] || '') + ' · priorité ' + (r[11] || 0) + '/100</span>' +
+      (r[12] ? '<span class="l2 signal">★ ' + esc(r[12]) + '</span>' : '') + '</span>' +
+      '<span class="date' + (r[2] ? '' : ' vide') + '">' + (r[2] ? '⌖ ' + esc(r[2]) + (d != null ? ' · <b>' + String(Math.round(d)) + ' km</b>' : '') : '—') + '</span>' +
       '<span class="corps' + (r[3] || r[4] ? '' : ' vide') + '"><span class="l2' + (r[3] ? '' : ' vide') + '" style="color:var(--text)">' + esc(r[3] || '—') + '</span><span class="l2' + (r[4] ? '' : ' vide') + '">' + (r[4] ? esc(r[4]) + (r[9] ? ' · <b style="color:var(--text)">portable</b>' : '') : '—') + '</span></span>' +
       '<span class="corps' + (r[5] || r[6] ? '' : ' vide') + '"><span class="l2' + (r[5] ? '' : ' vide') + '">' + (r[5] ? '<a href="https://' + esc(r[5]) + '" target="_blank" rel="noopener" style="color:var(--text2)">' + esc(r[5]) + '</a>' : '—') + '</span>' + (r[6] ? '<span class="l2" style="user-select:all;color:var(--text)">' + esc(r[6]) + '</span>' : '') + '</span>' +
       '<span class="statut' + (A_FAIT[e] ? ' st-repondu' : '') + (e === 'Exclu' || e === 'Adresse fausse' || e === 'Mail refusé' ? ' st-clos' : '') + '"><span aria-hidden="true">' + (A_SYM[e] || '') + '</span> ' + esc(e) + '</span></li>';
@@ -707,7 +723,9 @@ window.PR = {
   acherche: function(v){ S.af.q = v; S.apage = 0; rendre(); },
   acommune: function(v){ S.af.com = v; S.apage = 0; rendre(); },
   apage: function(d){ S.apage = Math.max(0, S.apage + d); rendre(); var t = $('t-rp'); if (t) t.scrollIntoView({ block:'start' }); },
-  araz: function(){ S.af = { etat:'', act:'', com:'', q:'' }; S.apage = 0; rendre(); },
+  araz: function(){ S.af = { etat:'', act:'', com:'', q:'', dist:'', sig:'' }; S.apage = 0; rendre(); },
+  adist: function(v){ S.af.dist = S.af.dist === v ? '' : v; S.apage = 0; rendre(); },
+  asig: function(){ S.af.sig = S.af.sig ? '' : '1'; S.apage = 0; rendre(); },
   cible: function(v){ S.cible = v; rendre(); },
   choisir: function(id){ S.sel = id; rendre(); },
   nouvelle: function(){
