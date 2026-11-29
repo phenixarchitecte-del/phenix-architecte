@@ -30,10 +30,10 @@
     var st = document.createElement('style'); st.id = 'pcv-css';
     st.textContent = [
       '#pcv{position:fixed;inset:0;z-index:40;background:#0b1f4a;color:#fff;font-family:Jost,system-ui,sans-serif;font-weight:300;overflow:hidden}',
-      '#pcv .wm{position:absolute;left:18%;top:-8%;height:120%;width:auto;opacity:.10;pointer-events:none}',
+      '#pcv .pcv-wm{position:absolute;left:18%;top:-8%;height:120%;width:auto;opacity:.10;pointer-events:none}',
       '#pcv button{font-family:inherit;cursor:pointer}',
       '#pcv button:focus-visible,#pcv a:focus-visible,#pcv select:focus-visible{outline:2px solid #d4b26a;outline-offset:2px}',
-      '#pcv .ital{font-family:Italiana,serif;font-weight:400}',
+      '#pcv .pcv-ital{font-family:Italiana,serif;font-weight:400}',
       /* zone 3D : plein écran sur l'accueil, à gauche en question */
       '#pcv-3d{position:absolute;left:var(--rail,0px);top:0;right:0;bottom:0;transition:right .35s ease;z-index:0;isolation:isolate}',
       '#pcv-ui{position:absolute;inset:0;z-index:1;pointer-events:none}#pcv-ui>*{pointer-events:auto}',
@@ -58,10 +58,10 @@
       '#pcv .chargement{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;color:#a9c1e3;pointer-events:none}',
       /* blocs flottants */
       '#pcv .tete{position:absolute;left:calc(var(--rail,0px) + 22px);top:16px;pointer-events:none;max-width:46%}',
-      '#pcv .marque{display:flex;align-items:center;gap:10px}',
-      '#pcv .marque img{width:24px;height:35px;object-fit:contain}',
-      '#pcv .marque b{display:block;font-size:13px;font-weight:400;letter-spacing:6px;color:#d4b26a}',
-      '#pcv .marque small{display:block;font-size:10px;color:#8aa5cc;margin-top:1px}',
+      '#pcv .pcv-marque{display:flex;align-items:center;gap:10px}',
+      '#pcv .pcv-marque img{width:24px;height:35px;object-fit:contain}',
+      '#pcv .pcv-marque b{display:block;font-size:13px;font-weight:400;letter-spacing:6px;color:#d4b26a}',
+      '#pcv .pcv-marque small{display:block;font-size:10px;color:#8aa5cc;margin-top:1px}',
       '#pcv .tete h1{margin:12px 0 0;font-family:Italiana,serif;font-weight:400;font-size:30px;line-height:1}',
       '#pcv .tete .l1{margin-top:5px;font-size:12px;color:#a9c1e3}#pcv .tete .l2{margin-top:4px;font-size:11px;color:#8aa5cc}',
       '#pcv .menu{position:absolute;right:16px;top:8px;display:flex;gap:14px;font-size:13px;z-index:3}',
@@ -77,13 +77,13 @@
       '#pcv .vues button{min-height:40px;padding:0 12px;border-radius:20px;border:.5px solid #3b5f96;background:rgba(11,31,74,.8);color:#cfdcef;font-size:12px;font-weight:400}',
       '#pcv .vues button[aria-pressed="true"]{border:1px solid #d4b26a;color:#f3dca6}',
       /* navigation de l'espace : rail à gauche (téléphone en paysage), barre en bas (tablette, ordinateur) */
-      '#pcv .nav{position:absolute;z-index:4;display:flex;gap:8px}',
-      '#pcv .nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:.75px solid #2f4f86;background:rgba(11,31,74,.9);color:#cfdcef;font-size:11px;font-weight:400}',
-      '#pcv .nav button[aria-current="page"]{color:#f3dca6;border:1px solid #d4b26a;background:rgba(212,178,106,.14)}',
-      '#pcv .nav svg{stroke:currentColor}',
-      '#pcv.rail{--rail:76px}#pcv.rail .nav{left:10px;top:0;bottom:0;flex-direction:column;justify-content:center}#pcv.rail .nav button{width:58px;height:58px;border-radius:16px}',
-      '#pcv.barreb{--bas:74px}#pcv.barreb .nav{left:50%;bottom:12px;transform:translateX(-50%);padding:6px;border-radius:22px;background:#12285a;border:.75px solid #3b5f96}#pcv.barreb .nav button{width:96px;height:52px;border-radius:16px}',
-      '#pcv.barreb.q .nav{left:calc((100% - var(--pan,380px)) / 2)}',
+      '#pcv .pcv-nav{position:absolute;z-index:4;display:flex;gap:8px}',
+      '#pcv .pcv-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:.75px solid #2f4f86;background:rgba(11,31,74,.9);color:#cfdcef;font-size:11px;font-weight:400}',
+      '#pcv .pcv-nav button[aria-current="page"]{color:#f3dca6;border:1px solid #d4b26a;background:rgba(212,178,106,.14)}',
+      '#pcv .pcv-nav svg{stroke:currentColor}',
+      '#pcv.rail{--rail:76px}#pcv.rail .pcv-nav{left:10px;top:0;bottom:0;flex-direction:column;justify-content:center}#pcv.rail .pcv-nav button{width:58px;height:58px;border-radius:16px;font-size:10px;letter-spacing:-.1px}',
+      '#pcv.barreb{--bas:74px}#pcv.barreb .pcv-nav{left:50%;bottom:12px;transform:translateX(-50%);padding:6px;border-radius:22px;background:#12285a;border:.75px solid #3b5f96}#pcv.barreb .pcv-nav button{width:96px;height:52px;border-radius:16px}',
+      '#pcv.barreb.q .pcv-nav{left:calc((100% - var(--pan,380px)) / 2)}',
       /* question : panneau à droite */
       '#pcv .pan{position:absolute;right:0;top:0;bottom:0;width:var(--pan,380px);box-sizing:border-box;padding:16px 24px 0 22px;border-left:.5px solid #2f4f86;background:rgba(11,31,74,.92);display:flex;flex-direction:column;z-index:2}',
       '#pcv .pan .haut{display:flex;justify-content:space-between;align-items:center}',
@@ -100,8 +100,8 @@
       '#pcv .opt .tag{flex:none;font-size:11px;font-weight:400;color:#cfdcef}#pcv .opt .tag.ref{color:#8aa5cc}',
       '#pcv .pan select{margin-top:6px;min-height:40px;border-radius:12px;border:.5px solid #3b5f96;background:#0b1f4a;color:#fff;padding:0 10px;font-family:inherit;font-size:13px}',
       '#pcv .pan .bas{display:flex;justify-content:space-between;align-items:center;padding:12px 0 14px}',
-      '#pcv .btn-or{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:22px;border:none;background:#d4b26a;color:#0b1f4a;font-size:14px;font-weight:500;text-decoration:none}',
-      '#pcv .btn-ligne{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:22px;border:.5px solid #3b5f96;background:rgba(11,31,74,.8);color:#a9c1e3;font-size:12px;font-weight:400}',
+      '#pcv .pcv-btn-or{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:22px;border:none;background:#d4b26a;color:#0b1f4a;font-size:14px;font-weight:500;text-decoration:none}',
+      '#pcv .pcv-btn-ligne{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:22px;border:.5px solid #3b5f96;background:rgba(11,31,74,.8);color:#a9c1e3;font-size:12px;font-weight:400}',
       '#pcv .cmp{position:absolute;left:calc(var(--rail,0px) + 18px);right:calc(var(--pan,380px) + 18px);bottom:calc(var(--bas,0px) + 12px);max-width:460px;padding:8px 14px 4px;background:rgba(11,31,74,.82);box-shadow:0 0 10px 4px rgba(11,31,74,.6);border-radius:12px;z-index:2}',
       '#pcv .cmp .t{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;font-weight:400;color:#d4b26a}#pcv .cmp .t span{font-size:10px;font-weight:300;color:#8aa5cc}',
       '#pcv .cmp .r{display:grid;grid-template-columns:120px 1fr;gap:8px;align-items:baseline;padding:5px 0;border-top:.5px solid #2f4f86;font-size:10.5px;color:#a9c1e3}#pcv .cmp .r b{font-size:13px;font-weight:500;color:#fff}',
@@ -156,8 +156,8 @@
     root = document.createElement('div'); root.id = 'pcv'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Mon carnet de projet');
     document.body.appendChild(root);
     disposition(); window.addEventListener('resize', disposition);
-    root.innerHTML = '<img class="wm" src="' + (o.filigrane || '') + '" alt="" aria-hidden="true"' + (o.filigrane ? '' : ' hidden') + '><div id="pcv-3d"><div class="chargement" id="pcv-ch">Préparation de votre maison…</div></div><div id="pcv-ui"></div>' +
-      '<div class="tourner" role="note">' + IC.tel + '<div class="ital" style="font-size:26px">Tournez votre téléphone</div><div style="font-size:13px;color:#a9c1e3;max-width:280px">Votre maison s’affiche mieux en largeur.</div><button class="lien" id="pcv-portrait" style="font-size:12px">Continuer en hauteur</button></div>';
+    root.innerHTML = '<img class="pcv-wm" src="' + (o.filigrane || '') + '" alt="" aria-hidden="true"' + (o.filigrane ? '' : ' hidden') + '><div id="pcv-3d"><div class="chargement" id="pcv-ch">Préparation de votre maison…</div></div><div id="pcv-ui"></div>' +
+      '<div class="tourner" role="note">' + IC.tel + '<div class="pcv-ital" style="font-size:26px">Tournez votre téléphone</div><div style="font-size:13px;color:#a9c1e3;max-width:280px">Votre maison s’affiche mieux en largeur.</div><button class="lien" id="pcv-portrait" style="font-size:12px">Continuer en hauteur</button></div>';
     $('pcv-portrait').onclick = function () { root.classList.add('portrait-ok'); };
     document.addEventListener('keydown', echap);
     Promise.resolve(o.lireFiche()).then(function (f) {
@@ -240,9 +240,9 @@
   function ui(h) { var u = $('pcv-ui'); if (u) u.innerHTML = h; }
   function navHtml() {
     var b = function (id, lib, ic) { return '<button data-nav="' + id + '"' + (id === 'carnet' ? ' aria-current="page"' : '') + '>' + ic + lib + '</button>'; };
-    return '<nav class="nav" aria-label="Mon espace">' + b('avancement', 'Avancement', IC.av) + b('documents', 'Documents', IC.doc) + b('carnet', 'Carnet', IC.car) + b('fil', 'Le fil', IC.fil) + '</nav>';
+    return '<nav class="pcv-nav" aria-label="Mon espace">' + b('avancement', 'Avancement', IC.av) + b('documents', 'Documents', IC.doc) + b('carnet', 'Carnet', IC.car) + b('fil', 'Le fil', IC.fil) + '</nav>';
   }
-  function marque() { return '<div class="marque"><img src="' + esc(S.o.logo || '') + '" alt="Logo Phénix-Architecture" onerror="this.style.display=\'none\'"><span><b>PHÉNIX</b><small>Maîtrise d’œuvre et conception</small></span></div>'; }
+  function marque() { return '<div class="pcv-marque"><img src="' + esc(S.o.logo || '') + '" alt="Logo Phénix-Architecture" onerror="this.style.display=\'none\'"><span><b>PHÉNIX</b><small>Maîtrise d’œuvre et conception</small></span></div>'; }
   function compte() { var q = P.aRepondre(S.fiche, S.st), n = q.filter(function (c) { return S.st.conf[c.id]; }).length; return { n: n, tot: q.length, reste: q.length - n }; }
   function progHtml() {
     var k = compte();
@@ -299,7 +299,7 @@
       if (c.id === 'portesint') h += '<label style="font-size:11px;color:#a9c1e3;margin-top:6px">Largeur des portes<select id="pcv-pw">' + [73, 83, 93].map(function (w) { return '<option' + (w === (S.st.thick.pw || 83) ? ' selected' : '') + ' value="' + w + '">' + w + ' cm' + (w === 93 ? ' (passage d’un fauteuil roulant)' : w === 83 ? ' (la plus courante)' : '') + '</option>'; }).join('') + '</select></label>';
       h += '</div>';
     }
-    h += '<div class="bas"><button class="btn-ligne" data-prec>' + IC.prec + 'Précédente</button><button class="btn-or" data-suiv>' + (i === q.length - 1 ? 'Voir ma synthèse' : 'Question suivante') + IC.suiv + '</button></div></section>';
+    h += '<div class="bas"><button class="pcv-btn-ligne" data-prec>' + IC.prec + 'Précédente</button><button class="pcv-btn-or" data-suiv>' + (i === q.length - 1 ? 'Voir ma synthèse' : 'Question suivante') + IC.suiv + '</button></div></section>';
     ui(h + navHtml());
     brancher();
   }
@@ -318,8 +318,8 @@
       '<div class="g1"><div class="gros">' + k.n + ' / ' + k.tot + '</div><div style="margin-top:6px;font-size:12px;color:#a9c1e3">choix faits</div><div class="barre" style="margin-top:12px"><i style="width:' + (k.tot ? Math.round(k.n / k.tot * 100) : 0) + '%"></i></div>' +
       '<div style="margin-top:6px;font-size:11px;color:#f3dca6">' + (k.reste ? 'Plus que ' + k.reste + ' à faire' : 'Tous vos choix sont faits') + '</div>' +
       '<div style="margin-top:18px;display:flex;flex-direction:column;gap:10px;align-items:flex-start">' +
-      (k.reste ? '<button class="btn-ligne" data-cont style="border-color:#d4b26a;color:#f3dca6">Continuer mes choix</button>' : '') +
-      (S.o.apercu ? '' : valide ? '<div style="font-size:12px;color:#f3dca6">✓ Choix envoyés à Phénix' + (S.st.validatedAt ? ' le ' + new Date(S.st.validatedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : '') + '</div>' : '<button class="btn-or" data-envoi>Envoyer mes choix à Phénix</button>') +
+      (k.reste ? '<button class="pcv-btn-ligne" data-cont style="border-color:#d4b26a;color:#f3dca6">Continuer mes choix</button>' : '') +
+      (S.o.apercu ? '' : valide ? '<div style="font-size:12px;color:#f3dca6">✓ Choix envoyés à Phénix' + (S.st.validatedAt ? ' le ' + new Date(S.st.validatedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : '') + '</div>' : '<button class="pcv-btn-or" data-envoi>Envoyer mes choix à Phénix</button>') +
       '</div><p style="margin-top:14px;font-size:11px;line-height:1.5;color:#8aa5cc">Les pourcentages montrent l’effet de chaque choix par rapport à la proposition de Phénix. Le prix exact vient avec le chiffrage.</p></div>' +
       '<div class="liste"><ul style="list-style:none;margin:0;padding:0">' + grp + '</ul><div style="padding:12px 4px 4px;font-size:11px;color:#8aa5cc;line-height:1.5">Décidés par Phénix, inclus au projet : les fondations, d’après l’étude de sol, et les eaux usées, selon ce qu’impose votre commune.</div></div></section>' +
       (S.msg ? '<div class="msg" role="status">' + esc(S.msg) + '</div>' : '') + navHtml());
@@ -370,7 +370,7 @@
   }
   function dialogue(titre, texte, ok, fn) {
     var d = document.createElement('div'); d.className = 'dlg'; d.setAttribute('role', 'alertdialog'); d.setAttribute('aria-label', titre);
-    d.innerHTML = '<div><h3>' + esc(titre) + '</h3><p>' + esc(texte) + '</p><div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px"><button class="btn-ligne" data-non>Annuler</button><button class="btn-or" data-oui>' + esc(ok) + '</button></div></div>';
+    d.innerHTML = '<div><h3>' + esc(titre) + '</h3><p>' + esc(texte) + '</p><div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px"><button class="pcv-btn-ligne" data-non>Annuler</button><button class="pcv-btn-or" data-oui>' + esc(ok) + '</button></div></div>';
     root.appendChild(d);
     d.querySelector('[data-non]').onclick = function () { d.remove(); };
     d.querySelector('[data-oui]').onclick = function () { d.remove(); fn(); };
