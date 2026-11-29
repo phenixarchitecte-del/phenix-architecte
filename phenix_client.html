@@ -137,7 +137,7 @@ details.pq p{margin:12px 0 0;font-size:13px;line-height:1.6;color:var(--t2)}
 <script type="module">
 // ── [Espace client] Firebase : même projet que la suite Phénix ──
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getAuth, onAuthStateChanged, signOut, sendSignInLinkToEmail, isSignInWithEmailLink, signInWithEmailLink, signInWithEmailAndPassword }
+import { getAuth, onAuthStateChanged, signOut, sendSignInLinkToEmail, isSignInWithEmailLink, signInWithEmailLink, signInWithEmailAndPassword, signInWithCustomToken }
   from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { getFirestore, doc, getDoc, setDoc, deleteDoc, onSnapshot, collection, query, where, addDoc }
   from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
@@ -347,6 +347,8 @@ function vueConnexion(msg) {
   const fc = document.getElementById('f-coller');
   if (fc) fc.onsubmit = async ev => {
     ev.preventDefault(); const lien = document.getElementById('lien-colle').value.trim(); const em = (document.getElementById('email').value || '').trim().toLowerCase();
+    let cleColle = ''; try { cleColle = new URL(lien).searchParams.get('cle') || ''; } catch (e) {}
+    if (cleColle) { try { localStorage.setItem('phx_cle', cleColle); } catch (e) {} vueChargement('Ouverture de votre espace…'); const r = await connexionParCle(cleColle); if (r !== 'ok') vueConnexion(r === 'invalide' ? 'Ce lien n’est plus valable. Demandez un nouveau lien ci-dessous.' : 'Votre espace ne répond pas pour le moment. Réessayez dans un instant.'); return; }
     if (!isSignInWithEmailLink(auth, lien)) { document.getElementById('msg').textContent = 'Ce n’est pas le lien de connexion. Copiez bien le lien du dernier e-mail reçu.'; return; }
     if (!em) { document.getElementById('msg').textContent = 'Indiquez aussi votre adresse e-mail, au-dessus.'; return; }
     try { await signInWithEmailLink(auth, em, lien); try { localStorage.setItem('phx_client_email', em); } catch (e) {} }
@@ -377,10 +379,46 @@ window.addEventListener('message', ev => { const d = ev.data;
   if (d && d.source === 'phenix-shell' && d.action === 'auto-login' && d.email && d.password && ev.source === window.parent) signInWithEmailAndPassword(auth, d.email, d.password).catch(() => {}); });
 try { window.parent.postMessage({ source: 'phenix-module', readyForLogin: true }, '*'); } catch (e) {}
 
+// ═════════ [29/11/2026] LIEN PERSONNEL PERMANENT : phenix_client.html?cle=XXXX ═════════
+// Le lien des mails Phénix porte la clé du client : il marche à chaque fois, sur n'importe quel appareil.
+// La clé est vérifiée par la fonction Firebase « connexionClient », qui renvoie un jeton de connexion.
+// Elle est gardée sur l'appareil : l'icône de l'écran d'accueil reconnecte toute seule.
+const URL_CONNEXION = 'https://connexionclient-r7jkyyupkq-ew.a.run.app';
+const CLE_URL = (() => { try { const c = new URL(location.href).searchParams.get('cle'); return c && /^[A-Za-z0-9_-]{24,64}$/.test(c) ? c : ''; } catch (e) { return ''; } })();
+if (CLE_URL) { try { localStorage.setItem('phx_cle', CLE_URL); } catch (e) {} try { history.replaceState(null, '', urlRetour()); } catch (e) {} }
+const cleGardee = () => { try { return localStorage.getItem('phx_cle') || ''; } catch (e) { return ''; } };
+let _cleEssayee = false;
+async function connexionParCle(cle) {
+  try {
+    const r = await fetch(URL_CONNEXION, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cle }) });
+    if (r.status === 404 || r.status === 400) { try { localStorage.removeItem('phx_cle'); } catch (e) {} return 'invalide'; }
+    if (!r.ok) return 'erreur';
+    const j = await r.json(); if (!j || !j.jeton) return 'erreur';
+    try { if (j.email) localStorage.setItem('phx_client_email', j.email); } catch (e) {}
+    await signInWithCustomToken(auth, j.jeton);
+    return 'ok';
+  } catch (e) { console.warn('Connexion par lien :', e); return 'erreur'; }
+}
+function vueChargement(txt) {
+  $app().className = '';
+  $app().innerHTML = `<main class="page" style="padding-top:40px"><div class="marque">PHÉNIX</div><h1 class="h1" style="margin-top:70px;font-size:36px">${esc(txt)}</h1></main>`;
+}
+
 // ═════════ SESSION ═════════
 onAuthStateChanged(auth, async user => {
   stop(); S.user = user; S.role = null; S.acces = null; S.dossier = null; S.sel = null; S.apercu = false;
-  if (!user) { if (isSignInWithEmailLink(auth, location.href)) return; vueConnexion(); return; }
+  if (!user) {
+    if (isSignInWithEmailLink(auth, location.href)) return;
+    const cle = CLE_URL || cleGardee();
+    if (cle && !_cleEssayee) {
+      _cleEssayee = true; vueChargement('Ouverture de votre espace…');
+      const r = await connexionParCle(cle);
+      if (r === 'ok') return;   // onAuthStateChanged repasse avec le client connecté
+      vueConnexion(r === 'invalide' ? 'Ce lien n’est plus valable. Demandez un nouveau lien ci-dessous, ou appelez-nous.' : 'Votre espace ne répond pas pour le moment. Réessayez dans un instant, ou demandez un lien ci-dessous.');
+      return;
+    }
+    vueConnexion(); return;
+  }
   const email = String(user.email || '').toLowerCase();
   let staff = email === ADMIN;
   if (!staff) { try { const u = await getDoc(doc(db, 'phenix_users', email)); const r = u.exists() ? String(u.data().role || '') : ''; staff = r === 'admin'; } catch (e) {} }

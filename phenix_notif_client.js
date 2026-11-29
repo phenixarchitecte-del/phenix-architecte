@@ -13,7 +13,7 @@
 //    <script type="module" src="phenix_notif_client.js?v=20261127"></script>
 // ════════════════════════════════════════════════════════════════════════════
 import { getApps } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getFirestore, collection, query, where, getDocs, addDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFirestore, collection, query, where, getDocs, addDoc, doc, getDoc, setDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const URL_ESPACE = 'https://phenixarchitecte-del.github.io/phenix-architecte/phenix_client.html';
 // Avancement courant du chantier (statuts S27 à S41) : simple notification push, sauf les jalons ci-dessous.
@@ -24,29 +24,46 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&am
 const court = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 const db = () => { const a = getApps()[0]; return a ? getFirestore(a) : null; };
 
+// [29/11/2026] Lien personnel et permanent : chaque accès client a une clé secrète (champ « cle » de phenix_client_acces).
+// Le lien phenix_client.html?cle=… marche à chaque fois ; retirer l'accès dans Dossier le rend inutilisable.
+const nouvelleCle = () => { const a = new Uint8Array(24); crypto.getRandomValues(a); return Array.from(a, b => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[b & 63]).join(''); };
+async function cleClient(email, donnees) {
+  email = String(email || '').toLowerCase(); if (!email.includes('@')) return '';
+  let a = donnees; if (!a) { const s = await getDoc(doc(db(), 'phenix_client_acces', email)); if (!s.exists()) return ''; a = s.data(); }
+  if (a && a.cle) return a.cle;
+  const cle = nouvelleCle();
+  await setDoc(doc(db(), 'phenix_client_acces', email), { cle, cleLe: new Date().toISOString() }, { merge: true });
+  return cle;
+}
+const lienAvecCle = cle => cle ? URL_ESPACE + '?cle=' + encodeURIComponent(cle) : URL_ESPACE;
 async function destinataires(pid) {
   const d = db(); if (!d) return [];
   const s = await getDocs(query(collection(d, 'phenix_client_acces'), where('projetId', '==', String(pid))));
-  const l = []; s.forEach(x => { const e = String((x.data() || {}).email || x.id || '').toLowerCase(); if (e.includes('@')) l.push(e); });
-  return [...new Set(l)];
+  const l = []; s.forEach(x => { const a = x.data() || {}; const e = String(a.email || x.id || '').toLowerCase(); if (e.includes('@')) l.push({ email: e, a }); });
+  const vus = new Set(), out = [];
+  for (const r of l) { if (vus.has(r.email)) continue; vus.add(r.email); let cle = ''; try { cle = await cleClient(r.email, r.a); } catch (e) { console.warn('Clé client :', e && e.code); } out.push({ email: r.email, lien: lienAvecCle(cle) }); }
+  return out;
 }
 // Mail au ton Phénix : bienveillant, simple, vouvoiement, un seul bouton vers l'espace. Jamais de montant.
-function corpsMail(lignes) {
+function corpsMail(lignes, lien) {
+  lien = lien || URL_ESPACE;
   const text = 'Bonjour,\n\n' + lignes.map(l => '• ' + l.titre + (l.texte ? ' : ' + l.texte : '')).join('\n') +
-    '\n\nTout est dans votre espace client : ' + URL_ESPACE + '\n\nSi vous avez la moindre question, répondez simplement à ce mail ou écrivez-nous depuis votre espace : nous sommes là pour vous aider.\n\nÀ très bientôt,\nPhénix-Architecture';
+    '\n\nTout est dans votre espace client : ' + lien + '\n\nSi vous avez la moindre question, répondez simplement à ce mail ou écrivez-nous depuis votre espace : nous sommes là pour vous aider.\n\nÀ très bientôt,\nPhénix-Architecture';
   const html = '<div style="font-family:Aptos,Calibri,Arial,sans-serif;font-size:15px;color:#1b2d5b;line-height:1.55;max-width:560px"><p>Bonjour,</p>' +
     lignes.map(l => '<p style="margin:10px 0"><b>' + esc(l.titre) + '</b>' + (l.texte ? '<br>' + esc(l.texte) : '') + '</p>').join('') +
-    '<p style="margin:22px 0"><a href="' + URL_ESPACE + '" style="display:inline-block;padding:12px 20px;border-radius:10px;background:#0b1f4a;color:#f3dca6;text-decoration:none;font-weight:600">Ouvrir mon espace client</a></p>' +
+    '<p style="margin:22px 0"><a href="' + esc(lien) + '" style="display:inline-block;padding:12px 20px;border-radius:10px;background:#0b1f4a;color:#f3dca6;text-decoration:none;font-weight:600">Ouvrir mon espace client</a></p>' +
     '<p>Si vous avez la moindre question, répondez simplement à ce mail ou écrivez-nous depuis votre espace : nous sommes là pour vous aider.</p><p>À très bientôt,<br>Phénix-Architecture</p></div>';
   return { text, html };
 }
 async function parMail(pid, lignes, type) {
   if (!lignes.length || !pid) return false;
   try {
-    const to = await destinataires(pid); if (!to.length) return false;   // espace pas encore ouvert : aucun mail
+    const dest = await destinataires(pid); if (!dest.length) return false;   // espace pas encore ouvert : aucun mail
     const sujet = lignes.length === 1 ? 'Votre projet : ' + court(lignes[0].titre, 70) : 'Votre projet : ' + lignes.length + ' nouveautés dans votre espace';
-    const c = corpsMail(lignes);
-    await addDoc(collection(db(), 'mail'), { to, message: { subject: sujet, text: c.text, html: c.html }, pid: String(pid), type: type || 'cle', t: new Date().toISOString() });
+    for (const r of dest) {   // un mail par personne : chacun reçoit SON lien personnel
+      const c = corpsMail(lignes, r.lien);
+      await addDoc(collection(db(), 'mail'), { to: [r.email], message: { subject: sujet, text: c.text, html: c.html }, pid: String(pid), type: type || 'cle', t: new Date().toISOString() });
+    }
     return true;
   } catch (e) { console.warn('Mail client non préparé :', e && (e.code || e.message)); return false; }
 }
@@ -82,8 +99,27 @@ function nouveautes(avant, apres) {
   return l;
 }
 
+// Mail d'invitation (ouverture de l'espace, ou renvoi du lien) : lien personnel permanent, à garder.
+async function inviter(email, pid) {
+  email = String(email || '').toLowerCase();
+  const cle = await cleClient(email); if (!cle) return false;
+  const lien = lienAvecCle(cle);
+  const text = 'Bonjour,\n\nVotre espace client Phénix est ouvert. Vous y suivrez chaque étape de votre projet, vos documents et nos messages.\n\nVotre lien personnel : ' + lien +
+    '\n\nGardez précieusement ce mail : ce lien vous ouvre votre espace à chaque fois, sans mot de passe. Pour l’avoir toujours sous la main, ajoutez Phénix à l’écran d’accueil de votre téléphone (votre espace vous montre comment).\n\nCe lien vous est réservé : merci de ne pas le transférer.\n\nÀ très bientôt,\nPhénix-Architecture';
+  const html = '<div style="font-family:Aptos,Calibri,Arial,sans-serif;font-size:15px;color:#1b2d5b;line-height:1.55;max-width:560px"><p>Bonjour,</p>' +
+    '<p>Votre espace client Phénix est ouvert. Vous y suivrez chaque étape de votre projet, vos documents et nos messages.</p>' +
+    '<p style="margin:22px 0"><a href="' + esc(lien) + '" style="display:inline-block;padding:12px 20px;border-radius:10px;background:#0b1f4a;color:#f3dca6;text-decoration:none;font-weight:600">Ouvrir mon espace client</a></p>' +
+    '<p><b>Gardez précieusement ce mail</b> : ce bouton vous ouvre votre espace à chaque fois, sans mot de passe. Pour l’avoir toujours sous la main, ajoutez Phénix à l’écran d’accueil de votre téléphone : votre espace vous montre comment.</p>' +
+    '<p style="font-size:13px;color:#4a5878">Ce lien vous est réservé : merci de ne pas le transférer.</p><p>À très bientôt,<br>Phénix-Architecture</p></div>';
+  await addDoc(collection(db(), 'mail'), { to: [email], message: { subject: 'Votre espace client Phénix', text, html }, pid: String(pid || ''), type: 'invitation', t: new Date().toISOString() });
+  return true;
+}
+
 window.phenixNotifClient = {
   nouveautes,   // exposé pour les tests
+  cleClient, inviter,
+  // lien personnel d'un client (pour le copier depuis Dossier)
+  async lien(email) { return lienAvecCle(await cleClient(email)); },
   // espace modifié : étapes clés et documents par mail, le reste en push
   apresEcriture(pid, avant, apres) { return router(pid, nouveautes(avant, apres), 'espace'); },
   // message de Phénix dans la conversation : push
