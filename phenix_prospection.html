@@ -11,6 +11,9 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_prospection.html
 ──────────────────────────────────────────────────────────────────────
+ 29/11/2026 (5) — [Marché] Section 5 « Marché immobilier » : ventes publiques des 12 derniers mois dans 25 km (DVF : commune,
+   rue, type, surface, prix), synthèse par commune (prix médian, €/m², locaux professionnels) et agences immobilières actives
+   (communes où elles affichent des biens). Document « marche » de phenix_prospection_annuaire, écrit par le pont du PC.
  29/11/2026 (4) — [Priorité] Entreprises repérées classées par note (proximité, cible, informations disponibles, projet en
    cours) ; distance à Saint-Georges-de-Mons ; signal « Reprise du fonds / Création » (BODACC, annuaire) ; filtres de distance
    et « Projet en cours ».
@@ -251,6 +254,13 @@ dialog p{color:var(--text2);font-size:13px;margin-bottom:10px}
 .filtres-a select{flex:0 1 240px;min-width:0}
 .tete-a,.lignes.tab-a .ligne{grid-template-columns:minmax(0,2fr) 1fr 1.4fr 1.5fr 1.3fr}
 .lignes.tab-a .ligne{cursor:default}
+.tete-m,.lignes.tab-m .ligne{grid-template-columns:minmax(0,2fr) .7fr .7fr .8fr 1.2fr 1fr}
+@media (max-width:760px){
+  .tete-m{display:none}
+  .lignes.tab-m .ligne{display:grid !important;grid-template-columns:1fr 1fr 1fr;grid-template-areas:none;row-gap:2px}
+  .lignes.tab-m .ligne > *{grid-area:auto !important;justify-self:start !important}
+  .lignes.tab-m .ligne > .corps{grid-column:1 / -1}
+}
 .signal{color:var(--or) !important;font-weight:600;white-space:normal !important}
 .pages-a{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;margin-top:10px;color:var(--text2);font-size:13px}
 @media (max-width:760px){
@@ -338,7 +348,7 @@ var TEINTE = { envoye:['#24426b','#f2f6fb'], relance:['#3a6699','#f2f6fb'], repo
 var CIBLES = { commerce:'Commerce', sante:'Santé', agricole:'Agricole', pme:'Artisans et PME', autre:'Autre' };
 var DELAI_RELANCE = 7;
 
-var S = { user:'', liste:[], focus:null, sel:null, recherche:'', cible:'', brouillons:[], brErr:'', annu:[], annuMaj:'', annuErr:'', af:{ etat:'', act:'', com:'', q:'', dist:'', sig:'' }, apage:0 };
+var S = { user:'', liste:[], focus:null, sel:null, recherche:'', cible:'', brouillons:[], brErr:'', annu:[], annuMaj:'', annuErr:'', af:{ etat:'', act:'', com:'', q:'', dist:'', sig:'' }, apage:0, marche:null, mf:{ com:'', type:'', tout:false }, mpage:0 };
 var $ = function(id){ return document.getElementById(id); };
 function esc(x){ return String(x == null ? '' : x).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
 function auj(){ var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
@@ -463,6 +473,7 @@ function rendre(){
   }
   h += '</div><aside class="verre fiche' + (S.sel ? ' ouverte' : '') + '" id="fiche" aria-label="Fiche entreprise">' + rendreFiche() + '</aside></div></section>';
   h += sectionReperees();
+  h += sectionMarche();
   var majs = tous.map(function(e){ return e.maj || ''; }).concat(S.brouillons.map(function(x){ return x.maj || ''; })).sort();
   var der = majs.pop();
   h += '<p class="pied">Mis à jour automatiquement par Sellbird depuis le PC du bureau, toutes les 15 minutes' + (der ? ' · dernière mise à jour le ' + court(der) + ' à ' + new Date(der).toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' }) : '') + '.</p>';
@@ -533,6 +544,54 @@ function sectionReperees(){
       '<span class="statut' + (A_FAIT[e] ? ' st-repondu' : '') + (e === 'Exclu' || e === 'Adresse fausse' || e === 'Mail refusé' ? ' st-clos' : '') + '"><span aria-hidden="true">' + (A_SYM[e] || '') + '</span> ' + esc(e) + '</span></li>';
   });
   h += '</ul><div class="pages-a"><button class="b petit" type="button" onclick="PR.apage(-1)"' + (S.apage ? '' : ' disabled') + '>‹ Précédent</button><span>' + l.length.toLocaleString('fr-FR') + ' entreprise' + (l.length > 1 ? 's' : '') + ' · page ' + (S.apage + 1) + ' / ' + pages + '</span><button class="b petit" type="button" onclick="PR.apage(1)"' + (S.apage < pages - 1 ? '' : ' disabled') + '>Suivant ›</button></div>';
+  return h + '</section>';
+}
+// [Marché] ventes publiques (DVF) et agences actives
+function euros(n){ return n == null ? '—' : Math.round(n).toLocaleString('fr-FR') + ' €'; }
+function moisAn(d){ var M = ['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.']; d = String(d || ''); return d.length >= 7 ? M[+d.slice(5, 7) - 1] + ' ' + d.slice(0, 4) : '—'; }
+function sectionMarche(){
+  var mk = S.marche;
+  var h = '<section class="bloc" aria-labelledby="t-mk"><div class="bloc-t"><h2 id="t-mk"><span class="num">5</span> Marché immobilier <span class="cpt">' + (mk ? mk.rayon + ' km' : '—') + '</span></h2></div>';
+  if (!mk) return h + '<p class="rien">Les ventes de la zone arrivent avec le prochain passage du détecteur sur le PC (une fois par jour).</p></section>';
+  var C = mk.communes || [], V = mk.ventes || [], A = mk.agences || [];
+  var tot = C.reduce(function(s, c){ return s + c[2]; }, 0), mais = C.reduce(function(s, c){ return s + c[3]; }, 0), loc = C.reduce(function(s, c){ return s + c[5]; }, 0);
+  h += '<p class="rien" style="padding-top:0">Ventes publiques des 12 derniers mois (fichier DVF de l’État, mis à jour chaque semestre) : <b style="color:#fff">' + tot.toLocaleString('fr-FR') + '</b> ventes, dont <b style="color:#fff">' + mais + '</b> maisons et <b style="color:#fff">' + loc + '</b> locaux professionnels. Clique sur une commune pour voir ses ventes.</p>';
+  // communes
+  var lc = S.mf.tout ? C : C.slice(0, 12);
+  h += '<div class="tete-liste tete-m" aria-hidden="true"><span>Commune · distance</span><span>Ventes</span><span>Maisons</span><span>Locaux pro</span><span>Prix médian maison</span><span>€ / m² maison</span></div><ul class="lignes tab tab-m">';
+  lc.forEach(function(c){
+    var on = S.mf.com === c[0];
+    h += '<li class="ligne cliquable' + (on ? ' sel' : '') + '" onclick="PR.mcom(\'' + esc(c[0]).replace(/'/g, "\\'") + '\')"><span class="corps"><span class="l1">' + esc(c[0]) + '</span><span class="l2">' + Math.round(c[1]) + ' km · dernière vente ' + moisAn(c[9]) + '</span></span>' +
+      '<span class="n">' + c[2] + '</span><span class="date">' + c[3] + '</span><span class="date">' + (c[5] ? '<b style="color:var(--or)">' + c[5] + '</b>' : '0') + '</span><span class="date">' + euros(c[7]) + '</span><span class="date">' + euros(c[8]) + '</span></li>';
+  });
+  h += '</ul>' + (C.length > 12 ? '<div class="pages-a"><button class="b petit" type="button" onclick="PR.mtout()">' + (S.mf.tout ? 'Voir moins' : 'Voir les ' + C.length + ' communes') + '</button></div>' : '');
+  // ventes
+  var lv = V.filter(function(v){ return (!S.mf.com || v[1].toLowerCase() === S.mf.com.toLowerCase()) && (!S.mf.type || v[3] === S.mf.type); });
+  var N = 25, pages = Math.max(1, Math.ceil(lv.length / N)); S.mpage = Math.min(S.mpage, pages - 1);
+  h += '<h3 class="h3" id="t-mv" style="margin-top:16px">Ventes récentes' + (S.mf.com ? ' · ' + esc(S.mf.com) : '') + '</h3><div class="onglets">';
+  [['', 'Tous les biens'], ['Maison', '⌂ Maisons'], ['Local professionnel', '▣ Locaux professionnels'], ['Appartement', '▤ Appartements']].forEach(function(t){
+    h += '<button type="button" class="onglet' + (S.mf.type === t[0] ? ' on' : '') + '" onclick="PR.mtype(\'' + t[0] + '\')">' + t[1] + '</button>';
+  });
+  if (S.mf.com) h += '<button type="button" class="onglet" onclick="PR.mcom(\'' + esc(S.mf.com).replace(/'/g, "\\'") + '\')">✕ ' + esc(S.mf.com) + '</button>';
+  h += '</div><ul class="lignes">';
+  lv.slice(S.mpage * N, S.mpage * N + N).forEach(function(v){
+    h += '<li class="ligne"><span class="ic" aria-hidden="true">' + (v[3] === 'Maison' ? '⌂' : v[3] === 'Local professionnel' ? '▣' : '▤') + '</span><span class="corps"><span class="l1">' + esc(v[3]) + (v[4] ? ' · ' + v[4] + ' m²' : '') + (v[5] ? ' · ' + v[5] + ' pièces' : '') + (v[6] ? ' · terrain ' + v[6].toLocaleString('fr-FR') + ' m²' : '') + '</span>' +
+      '<span class="l2">' + esc(v[2] || '') + (v[2] ? ', ' : '') + esc(v[1]) + ' · ' + Math.round(v[8]) + ' km · ' + moisAn(v[0]) + '</span></span><span class="n">' + euros(v[7]) + '</span></li>';
+  });
+  if (!lv.length) h += '<li class="rien">Aucune vente pour ce filtre.</li>';
+  h += '</ul><div class="pages-a"><button class="b petit" type="button" onclick="PR.mpage(-1)"' + (S.mpage ? '' : ' disabled') + '>‹ Précédent</button><span>' + lv.length + ' vente' + (lv.length > 1 ? 's' : '') + ' · page ' + (S.mpage + 1) + ' / ' + pages + '</span><button class="b petit" type="button" onclick="PR.mpage(1)"' + (S.mpage < pages - 1 ? '' : ' disabled') + '>Suivant ›</button></div>';
+  // agences
+  if (A.length) {
+    var etatDe = function(nom){ var r = S.annu.filter(function(x){ return x[0] === nom; })[0]; return r ? r[7] : ''; };
+    h += '<h3 class="h3" style="margin-top:16px">Agences immobilières de la zone · ' + A.length + '</h3><ul class="lignes">';
+    A.slice().sort(function(a, b){ var na = (a[6] || []).reduce(function(s, x){ return s + x[1]; }, 0), nb = (b[6] || []).reduce(function(s, x){ return s + x[1]; }, 0); return (nb - na) || ((a[2] || 99) - (b[2] || 99)); }).forEach(function(a){
+      var c = (a[6] || []).map(function(x){ return esc(x[0]) + ' (' + x[1] + ')'; }).join(', '), e = etatDe(a[0]);
+      h += '<li class="ligne"><span class="ic" aria-hidden="true">⌂</span><span class="corps"><span class="l1">' + esc(a[0]) + ' <span class="disc">· ' + esc(a[1] || '') + (a[2] != null ? ' · ' + Math.round(a[2]) + ' km' : '') + '</span></span>' +
+        '<span class="l2">' + (c ? 'Biens affichés : ' + c : (a[4] ? 'Site sans commune de la zone repérée' : 'Pas de site internet')) + '</span>' +
+        '<span class="l2">' + [a[5], a[3], a[4]].filter(Boolean).map(esc).join(' · ') + '</span></span>' + (e ? '<span class="statut' + (A_FAIT[e] ? ' st-repondu' : '') + '"><span aria-hidden="true">' + (A_SYM[e] || '') + '</span> ' + esc(e) + '</span>' : '') + '</li>';
+    });
+    h += '</ul>';
+  }
   return h + '</section>';
 }
 function ligneAction(e, ic, l1, l2, bouton, chaud){
@@ -708,7 +767,9 @@ window.PR = {
       window._pr.ecouterBrouillons(function(l){ S.brouillons = l; S.brErr = ''; rendre(); }, function(err){ S.brErr = (err && err.code) || 'erreur'; rendre(); });   // [Brouillons]
       window._pr.ecouterAnnuaire(function(l){   // [Repérées]
         var rows = [], maj = '';
-        l.sort(function(a, b){ return (a.n || 0) - (b.n || 0); }).forEach(function(x){ try { rows = rows.concat(JSON.parse(x.lignes || '[]')); } catch(e){} if ((x.maj || '') > maj) maj = x.maj; });
+        S.marche = null;
+        l.filter(function(x){ return x._id === 'marche'; }).forEach(function(x){ try { S.marche = JSON.parse(x.donnees || 'null'); } catch(e){} });   // [Marché]
+        l.filter(function(x){ return /^p\d+$/.test(x._id); }).sort(function(a, b){ return (a.n || 0) - (b.n || 0); }).forEach(function(x){ try { rows = rows.concat(JSON.parse(x.lignes || '[]')); } catch(e){} if ((x.maj || '') > maj) maj = x.maj; });
         S.annu = rows; S.annuMaj = maj; S.annuErr = ''; rendre();
       }, function(err){ S.annuErr = (err && err.code) || 'erreur'; rendre(); });
     }
@@ -723,6 +784,11 @@ window.PR = {
   acherche: function(v){ S.af.q = v; S.apage = 0; rendre(); },
   acommune: function(v){ S.af.com = v; S.apage = 0; rendre(); },
   apage: function(d){ S.apage = Math.max(0, S.apage + d); rendre(); var t = $('t-rp'); if (t) t.scrollIntoView({ block:'start' }); },
+  // [Marché]
+  mcom: function(c){ S.mf.com = S.mf.com === c ? '' : c; S.mpage = 0; rendre(); var t = $('t-mv'); if (t && S.mf.com) t.scrollIntoView({ block:'start' }); },
+  mtype: function(t){ S.mf.type = S.mf.type === t ? '' : t; S.mpage = 0; rendre(); },
+  mtout: function(){ S.mf.tout = !S.mf.tout; rendre(); },
+  mpage: function(d){ S.mpage = Math.max(0, S.mpage + d); rendre(); var t = $('t-mv'); if (t) t.scrollIntoView({ block:'start' }); },
   araz: function(){ S.af = { etat:'', act:'', com:'', q:'', dist:'', sig:'' }; S.apage = 0; rendre(); },
   adist: function(v){ S.af.dist = S.af.dist === v ? '' : v; S.apage = 0; rendre(); },
   asig: function(){ S.af.sig = S.af.sig ? '' : '1'; S.apage = 0; rendre(); },
