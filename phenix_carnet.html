@@ -1741,7 +1741,12 @@ function majCard(){
 function saveFiche(){
   var d={},f=S.fiche;Object.keys(f).forEach(function(k){d[k]=f[k]});d.updatedAt=nowIso();d.sid=S.sid;
   if(!S.db){S.ficheMsg='Enregistrement en ligne indisponible dans cet aperçu.';renderAll();return}
-  return S.db.doc('projet/fiche').set(d).then(function(){S.dirty=false;if(window._fb&&window._fb.saveIndex)window._fb.saveIndex(S.cid,{nom:f.nom,clients:f.clients,updatedAt:nowIso()}).catch(function(){});S.ficheMsg='Fiche enregistrée. '+(f.publie?'Le configurateur est ouvert au client.':'Le configurateur reste fermé au client.');logJ('fiche','Fiche projet mise à jour'+(f.publie?' (configurateur ouvert au client).':'.'));renderAll();return true}).catch(function(e){S.ficheMsg=(e&&e.code==='invalid_argument')?'Seul un éditeur peut modifier la fiche.':'Enregistrement impossible ('+(e&&e.code||'réseau')+').';renderAll();return false});
+  // [29/11/2026] Maquette mise à disposition du client : on le prévient une fois (notification), à l'enregistrement de la fiche.
+  var mq=f.maquette||{},mqNotif=!!(mq.on&&(mq.n||mq.url)&&!mq.notifieLe);
+  if(mq.on===false&&mq.notifieLe){mq.notifieLe=null;d.maquette=mq}   // décochée : on préviendra de nouveau si elle est recochée
+  if(mqNotif){mq.notifieLe=nowIso();d.maquette=mq}
+  return S.db.doc('projet/fiche').set(d).then(function(){S.dirty=false;
+    if(mqNotif){try{if(window.phenixNotifClient)window.phenixNotifClient.maquette(String(S.cid));}catch(e){}}if(window._fb&&window._fb.saveIndex)window._fb.saveIndex(S.cid,{nom:f.nom,clients:f.clients,updatedAt:nowIso()}).catch(function(){});S.ficheMsg='Fiche enregistrée. '+(f.publie?'Le configurateur est ouvert au client.':'Le configurateur reste fermé au client.');logJ('fiche','Fiche projet mise à jour'+(f.publie?' (configurateur ouvert au client).':'.'));renderAll();return true}).catch(function(e){S.ficheMsg=(e&&e.code==='invalid_argument')?'Seul un éditeur peut modifier la fiche.':'Enregistrement impossible ('+(e&&e.code||'réseau')+').';renderAll();return false});
 }
 
 /* Journal de chantier */
@@ -3965,4 +3970,5 @@ window.dispatchEvent(new Event('fb-ready'));
 <script type="module" src="phenix_maquette3d.js?v=20261122b"></script>
 
 
+<script type="module" src="phenix_notif_client.js?v=20261129b"></script><!-- [29/11/2026] notification au client quand la maquette lui est montrée -->
 </body></html>

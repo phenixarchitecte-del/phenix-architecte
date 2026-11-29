@@ -122,6 +122,8 @@ window.phenixNotifClient = {
   async lien(email) { return lienAvecCle(await cleClient(email)); },
   // espace modifié : étapes clés et documents par mail, le reste en push
   apresEcriture(pid, avant, apres) { return router(pid, nouveautes(avant, apres), 'espace'); },
+  // [29/11/2026] maquette 3D mise à disposition du client (Carnet › « Afficher la maquette du projet au client ») : push immédiat
+  maquette(pid) { return parPush(pid, [{ titre: 'Votre maquette 3D est disponible', texte: 'Faites tourner votre future maison en 3D, depuis votre espace Phénix.' }], 'message'); },
   // message de Phénix dans la conversation : push
   message(pid, texte) { return parPush(pid, [{ titre: 'Phénix vous a écrit', texte: court(texte, 400) }], 'message'); },
   // carnet : étapes clés, par mail
