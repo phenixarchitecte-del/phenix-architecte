@@ -2426,13 +2426,14 @@ var ISO={verre:{n:'Laine de verre soufflée',l:0.041,b:0.62,co:0.23},ouate:{n:'O
 
   // ── plus-value (en %, jamais en euros pour le client) ──
   var ISO_E = { comb: [300, 350, 400, 450, 500], ramp: [200, 240, 300] };
+  var PORTES_ACOU = 8 * 120;   // [29/11/2026] portes acoustiques : environ 120 € de plus par porte, pour les 8 portes (à ajuster)
   function epaisseurs(st) { return ISO_E[sel(st, BY.isoltoit) === 'ramp' ? 'ramp' : 'comb']; }
   function epaisseur(st) { var l = epaisseurs(st), t = st.thick.isol; return l.indexOf(t) >= 0 ? t : (l === ISO_E.ramp ? 300 : 400); }
   function prix(st, c, id) {
     if (c.multi && String(id).indexOf('+') >= 0) return String(id).split('+').reduce(function (s, i) { return s + prix(st, c, i); }, 0);
     var o = opt(c, id);
     if (c.id === 'isolant' && ISO[o.id]) { var e = st ? epaisseur(st) : 400, surf = st && sel(st, BY.isoltoit) === 'ramp' ? RA : AREA; return (2.2 + ISO[o.id].b * e / 10) * surf; }
-    if (c.id === 'portesint') { var w = (st && st.thick.pw) || 83; return o.prix * (1 + (w - 83) * 0.004); }
+    if (c.id === 'portesint') { var w = (st && st.thick.pw) || 83; return o.prix * (1 + (w - 83) * 0.004) + (st && st.thick.acou ? PORTES_ACOU : 0); }
     return o.prix;
   }
   function base(c) { return prix(null, c, c.ref); }
@@ -2442,7 +2443,7 @@ var ISO={verre:{n:'Laine de verre soufflée',l:0.041,b:0.62,co:0.23},ouate:{n:'O
   function pctChoix(st, c) { return pct(ecart(st, c)); }
   function pctOption(st, c, id) { return pct(prix(st, c, id) - base(c)); }
   function pctTotal(st) { return pct(CATS.reduce(function (s, c) { return s + ecart(st, c); }, 0)); }
-  function libelle(st, c) { var id = sel(st, c); var n = String(id).split('+').map(function (i) { return opt(c, i).n; }).join(' + '); return n + (c.thick ? ' · ' + epaisseur(st) + ' mm' : '') + (c.id === 'portesint' ? ' · ' + ((st.thick.pw) || 83) + ' cm' : ''); }
+  function libelle(st, c) { var id = sel(st, c); var n = String(id).split('+').map(function (i) { return opt(c, i).n; }).join(' + '); return n + (c.thick ? ' · ' + epaisseur(st) + ' mm' : '') + (c.id === 'portesint' ? ' · ' + ((st.thick.pw) || 83) + ' cm' + (st.thick.acou ? ' · acoustiques' : '') : ''); }
   function nbConfirmes(fiche, st) { return aRepondre(fiche, st).filter(function (c) { return st.conf[c.id]; }).length; }
 
   // ── maquette 3D : teintes et états des pastilles (pour PXModel ou la maison type) ──
@@ -2487,5 +2488,5 @@ var ISO={verre:{n:'Laine de verre soufflée',l:0.041,b:0.62,co:0.23},ouate:{n:'O
     cat: cat, opt: opt, etat: etat, sel: sel, setSel: setSel, estSel: estSel, basculer: basculer,
     fcat: fcat, permis: permis, impose: impose, parPhenix: parPhenix, pourquoi: pourquoi, questions: questions, aRepondre: aRepondre, appliquerFiche: appliquerFiche,
     epaisseurs: epaisseurs, epaisseur: epaisseur, prix: prix, base: base, ecart: ecart, pctChoix: pctChoix, pctOption: pctOption, pctTotal: pctTotal,
-    libelle: libelle, nbConfirmes: nbConfirmes, look: look, etats: etats, versDoc: versDoc };
+    libelle: libelle, nbConfirmes: nbConfirmes, pct: pct, PORTES_ACOU: PORTES_ACOU, look: look, etats: etats, versDoc: versDoc };
 })(typeof window !== 'undefined' ? window : this);

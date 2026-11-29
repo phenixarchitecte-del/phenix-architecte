@@ -103,6 +103,7 @@
       '#pcv .pcv-btn-or{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:22px;border:none;background:#d4b26a;color:#0b1f4a;font-size:14px;font-weight:500;text-decoration:none}',
       '#pcv .pcv-btn-ligne{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:22px;border:.5px solid #3b5f96;background:rgba(11,31,74,.8);color:#a9c1e3;font-size:12px;font-weight:400}',
       '#pcv .cmp{position:absolute;left:calc(var(--rail,0px) + 18px);right:calc(var(--pan,380px) + 18px);bottom:calc(var(--bas,0px) + 12px);max-width:460px;padding:8px 14px 4px;background:rgba(11,31,74,.82);box-shadow:0 0 10px 4px rgba(11,31,74,.6);border-radius:12px;z-index:2}',
+      '#pcv .cmp .dd{font-size:11px;line-height:1.4;color:#cfdcef;padding:2px 0 5px}',
       '#pcv .cmp .t{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;font-weight:400;color:#d4b26a}#pcv .cmp .t span{font-size:10px;font-weight:300;color:#8aa5cc}',
       '#pcv .cmp .r{display:grid;grid-template-columns:120px 1fr;gap:8px;align-items:baseline;padding:5px 0;border-top:.5px solid #2f4f86;font-size:10.5px;color:#a9c1e3}#pcv .cmp .r b{font-size:13px;font-weight:500;color:#fff}',
       '#pcv .cmp .pf{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:6px 0 4px;border-top:.5px solid #2f4f86;font-size:10.5px;color:#a9c1e3}#pcv .cmp .pf div div{font-size:11px;line-height:1.4;color:#dfe9f6}',
@@ -128,7 +129,7 @@
       '#pcv .tourner{position:absolute;inset:0;z-index:50;background:#0b1f4a;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:30px}',
       '@media (orientation:portrait) and (max-width:700px){#pcv:not(.portrait-ok) .tourner{display:flex}}',
       '#pcv .tourner svg{animation:pcvt 2.2s ease-in-out infinite}@keyframes pcvt{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}',
-      '@media (max-height:460px){#pcv .tete h1{font-size:24px}#pcv .tete .l2{display:none}#pcv .pan h2{font-size:22px}#pcv .pan .qq{font-size:11px;max-height:4.4em;overflow:hidden}#pcv .opt{min-height:44px;padding:6px 12px}#pcv .opt small{display:none}#pcv .cmp{display:none}#pcv .syn .g1{top:118px}#pcv .syn .gros{font-size:40px}#pcv .syn .tete .l1{display:none}}',
+      '@media (max-height:460px){#pcv .tete h1{font-size:24px}#pcv .tete .l2{display:none}#pcv{--pan:300px}#pcv .pan{padding:8px 14px 0 14px}#pcv .pan .haut{display:none}#pcv .pan .pos{margin-top:0;font-size:9.5px}#pcv .pan h2{font-size:18px;margin-top:4px}#pcv .pan .qq{font-size:10.5px;line-height:1.35;max-height:2.8em;overflow:hidden}#pcv .opts{margin-top:6px;gap:5px}#pcv .opt{min-height:38px;padding:4px 10px;border-radius:12px;gap:8px}#pcv .opt b{font-size:12px}#pcv .opt small{display:none}#pcv .opt .tag{font-size:10px}#pcv .opt .rond{width:15px;height:15px}#pcv .pan select{min-height:34px;font-size:12px}#pcv .pan .bas{padding:6px 0 8px}#pcv .pan .bas .pcv-btn-or,#pcv .pan .bas .pcv-btn-ligne{min-height:38px;font-size:12px;padding:0 12px}#pcv .astuce{display:none}#pcv .cmp{left:calc(var(--rail,0px) + 8px);right:calc(var(--pan,300px) + 8px);bottom:8px;max-width:none;padding:6px 10px 3px}#pcv .cmp .t{font-size:11px}#pcv .cmp .dd{font-size:10px;padding:1px 0 3px}#pcv .cmp .r{grid-template-columns:96px 1fr;padding:3px 0;font-size:9.5px}#pcv .cmp .r b{font-size:11px}#pcv .cmp .pf{gap:8px;padding:3px 0 2px;font-size:9.5px}#pcv .cmp .pf div div{font-size:10px;line-height:1.3}#pcv .syn .g1{top:118px}#pcv .syn .gros{font-size:40px}#pcv .syn .tete .l1{display:none}}',
       '@media (max-width:900px){#pcv{--pan:340px}#pcv .syn .liste{left:300px}#pcv .syn .g1{left:26px;width:240px}}',
       '@media (prefers-reduced-motion:reduce){#pcv *{animation:none!important;transition:none!important}}'
     ].join('\n');
@@ -169,7 +170,7 @@
       demarrer3d();
     }).catch(function (e) { console.warn('Carnet :', e); ui('<div class="msg">Votre carnet n’est pas encore prêt. Phénix vous prévient dès qu’il s’ouvre.</div>' + navHtml()); brancherNav(); });
   }
-  function echap(e) { if (e.key === 'Escape' && S && S.vue !== 'acc') { e.preventDefault(); S.vue = 'acc'; S.cat = null; S.essai = null; dessiner(); majMaquette(); } }
+  function echap(e) { if (e.key === 'Escape' && S && S.vue !== 'acc') { e.preventDefault(); S.vue = 'acc'; S.cat = null; S.essai = null; if (finVueSpe()) { try { eng.overview(); } catch (x) {} } dessiner(); majMaquette(); } }
   function fermer(silence) {
     if (S && S.unsub) { try { S.unsub(); } catch (e) {} }
     try { if (eng) eng.setActive(false); } catch (e) {}
@@ -285,11 +286,11 @@
     var h = '<div class="astuce">' + (eng ? 'La maquette prend la couleur de l’option touchée' : '') + '</div>';
     // comparer
     var mets = (c.metrics || []).filter(function (m) { return oc.m && oc.m[m] != null; }).slice(0, 2);
-    h += '<section class="cmp" aria-label="Comparer"><div class="t">Comparer<span>' + esc(oc.n) + '</span></div>' +
+    h += '<section class="cmp" aria-label="Comparer"><div class="t">' + esc(oc.n) + '<span>' + esc(tagOption(c, oc).t) + '</span></div>' + (oc.d ? '<div class="dd">' + esc(oc.d) + '</div>' : '') +
       mets.map(function (m) { var M = P.METRICS[m] || { l: m, u: '' }, v = oc.m[m]; return '<div class="r"><span>' + esc(M.l) + '</span><span><b>' + esc(typeof v === 'number' ? (Math.round(v * 10) / 10).toString().replace('.', ',') : v) + '</b> ' + esc(M.u) + (M.hi === 0 ? ', plus bas = mieux' : M.hi === 1 ? ', plus haut = mieux' : '') + '</span></div>'; }).join('') +
       '<div class="pf"><div>Points forts<div>' + (oc.pros || []).slice(0, 2).map(function (x) { return '+ ' + esc(x); }).join('<br>') + '</div></div><div>Points faibles<div>' + (oc.cons || []).slice(0, 2).map(function (x) { return '− ' + esc(x); }).join('<br>') + '</div></div></div></section>';
     // panneau
-    h += '<section class="pan" aria-label="Question"><div class="haut">' + marque() + '<span style="display:flex;gap:12px"><button class="lien" data-v="acc">Maquette</button><button class="lien" data-v="s">Synthèse</button></span></div>' +
+    h += '<section class="pan" aria-label="Question"><div class="haut"><span style="display:flex;gap:12px;margin-left:auto"><button class="lien" data-v="acc">Maquette</button><button class="lien" data-v="s">Synthèse</button></span></div>' +
       '<div class="pos"><span>' + esc(c.g) + (i >= 0 ? ', question ' + (i + 1) + ' sur ' + q.length : '') + '</span><span>' + (k.reste ? 'Plus que ' + k.reste + ' à faire' : 'Tout est choisi') + '</span></div>' +
       '<div class="barre"><i style="width:' + (k.tot ? Math.round(k.n / k.tot * 100) : 0) + '%"></i></div>' +
       '<h2>' + esc(c.t) + '</h2><div class="qq">' + esc(c.q) + '</div>';
@@ -302,6 +303,7 @@
       }).join('');
       if (c.thick) h += '<label style="font-size:11px;color:#a9c1e3;margin-top:6px">Épaisseur d’isolant<select id="pcv-ep">' + P.epaisseurs(S.st).map(function (e) { return '<option' + (e === P.epaisseur(S.st) ? ' selected' : '') + ' value="' + e + '">' + e + ' mm</option>'; }).join('') + '</select></label>';
       if (c.id === 'portesint') h += '<label style="font-size:11px;color:#a9c1e3;margin-top:6px">Largeur des portes<select id="pcv-pw">' + [73, 83, 93].map(function (w) { return '<option' + (w === (S.st.thick.pw || 83) ? ' selected' : '') + ' value="' + w + '">' + w + ' cm' + (w === 93 ? ' (passage d’un fauteuil roulant)' : w === 83 ? ' (la plus courante)' : '') + '</option>'; }).join('') + '</select></label>';
+      if (c.id === 'portesint') { var pa = P.pct(P.PORTES_ACOU || 960); h += '<label for="pcv-acou" style="display:flex;align-items:center;gap:10px;margin-top:8px;min-height:40px;font-size:12px;color:#dfe9f6;cursor:pointer"><input id="pcv-acou" type="checkbox"' + (S.st.thick.acou ? ' checked' : '') + ' style="width:20px;height:20px;accent-color:#d4b26a"><span style="flex:1">Portes acoustiques<small style="display:block;font-size:10.5px;color:#a9c1e3">Elles atténuent les bruits entre les pièces (chambres, salle de bains)</small></span><span style="font-size:11px;color:#cfdcef">Option' + (pa ? ' ' + pa : '') + '</span></label>'; }
       h += '</div>';
     }
     h += '<div class="bas"><button class="pcv-btn-ligne" data-prec>' + IC.prec + 'Précédente</button><button class="pcv-btn-or" data-suiv>' + (i === q.length - 1 ? 'Voir ma synthèse' : 'Question suivante') + IC.suiv + '</button></div></section>';
@@ -333,7 +335,7 @@
 
   // ── actions ──
   function brancherNav() {
-    root.querySelectorAll('[data-nav]').forEach(function (b) { b.onclick = function () { var v = b.getAttribute('data-nav'); if (v === 'carnet') { S.vue = 'acc'; S.cat = null; dessiner(); majMaquette(); return; } var o = S.o; fermer(); if (o.onNav) o.onNav(v); }; });
+    root.querySelectorAll('[data-nav]').forEach(function (b) { b.onclick = function () { var v = b.getAttribute('data-nav'); if (v === 'carnet') { S.vue = 'acc'; S.cat = null; if (finVueSpe()) { try { eng.overview(); } catch (x) {} } dessiner(); majMaquette(); return; } var o = S.o; fermer(); if (o.onNav) o.onNav(v); }; });
   }
   function brancher() {
     brancherNav();
@@ -342,6 +344,7 @@
     root.querySelectorAll('[data-o]').forEach(function (b) { b.onclick = function () { var c = P.cat(S.cat), id = b.getAttribute('data-o'); if (c.multi) { var cur = String(S.essai || P.sel(S.st, c)).split('+'), k = cur.indexOf(id); if (k >= 0) { if (cur.length > 1) cur.splice(k, 1); } else cur.push(id); S.essai = cur.join('+'); } else S.essai = id; dessiner(); majMaquette(); }; });
     var ep = $('pcv-ep'); if (ep) ep.onchange = function () { S.st.thick.isol = Number(ep.value); enregistrer(); dessiner(); };
     var pw = $('pcv-pw'); if (pw) pw.onchange = function () { S.st.thick.pw = Number(pw.value); enregistrer(); dessiner(); majMaquette(); };
+    var ac = $('pcv-acou'); if (ac) ac.onchange = function () { S.st.thick.acou = !!ac.checked; enregistrer(); dessiner(); };
     var pr = root.querySelector('[data-prec]'); if (pr) pr.onclick = function () { acter(function () { var q = P.aRepondre(S.fiche, S.st), i = q.indexOf(P.cat(S.cat)); if (i > 0) ouvrirQuestion(q[i - 1].id); else { S.vue = 'acc'; S.cat = null; dessiner(); majMaquette(); } }); };
     var su = root.querySelector('[data-suiv]'); if (su) su.onclick = function () { acter(function () { var q = P.aRepondre(S.fiche, S.st), i = q.indexOf(P.cat(S.cat)); if (i >= 0 && i < q.length - 1) ouvrirQuestion(q[i + 1].id); else { S.vue = 's'; S.cat = null; dessiner(); } }); };
     root.querySelectorAll('[data-g]').forEach(function (b) { b.onclick = function () { var g = b.getAttribute('data-g'); S.ouverts[g] = !S.ouverts[g]; dessiner(); }; });
@@ -355,8 +358,17 @@
     dessiner(); majMaquette();
     // pièces et intérieur : vue sans le toit d'ensemble (un zoom trop près ne montre qu'un bout de mur) ; extérieur : zoom sur l'élément
     var z = P.HZ.filter(function (x) { return x.id === id; })[0];
-    if (eng) setTimeout(function () { try { if (z && z.m !== 'out') { eng.setMode('in'); S.mode = 'in'; eng.overview(); } else { if (S.mode !== 'out') { eng.setMode('out'); S.mode = 'out'; } eng.focus(id); } } catch (e) {} }, 380);
+    if (eng) setTimeout(function () { try {
+      // [29/11/2026] vues spéciales de la maison de base (comme l'ancien carnet) : charpente en construction, toiture et isolation en coupe, ventilation
+      if (VUE_SPE[id] && eng.coupe) { S.rev = true; if (VUE_SPE[id] === 'coupe') eng.coupe(); else eng.vent(); return; }
+      if (ETAPE_SPE[id] && eng.setStage) { S.rev = true; eng.setStage(ETAPE_SPE[id]); return; }
+      var avait = finVueSpe();
+      if (PIECE_SPE[id] && eng.room) { eng.setMode('in'); S.mode = 'in'; setTimeout(function () { try { eng.room(PIECE_SPE[id]); } catch (e) {} }, avait ? 500 : 120); return; }
+      if (z && z.m !== 'out') { eng.setMode('in'); S.mode = 'in'; eng.overview(); } else { if (S.mode !== 'out') { eng.setMode('out'); S.mode = 'out'; } setTimeout(function () { try { eng.focus(id); } catch (e) {} }, avait ? 500 : 0); }
+    } catch (e) {} }, 380);
   }
+  var ETAPE_SPE = { plancher: 5, charpente: 10 }, PIECE_SPE = { muchambres: 'chambres', sdb: 'sdbwc' }, VUE_SPE = { isoltoit: 'coupe', isolant: 'coupe', ventilation: 'vent' };
+  function finVueSpe() { if (!S || !S.rev || !eng) return false; S.rev = false; try { if (eng.setStage) eng.setStage(null); } catch (e) {} return true; }
   // le choix n'est acté qu'en changeant de question ; changer un choix déjà confirmé demande une confirmation
   function acter(suite) {
     var c = P.cat(S.cat); if (!c || P.parPhenix(c) || P.impose(S.fiche, S.st, c)) { suite(); return; }
