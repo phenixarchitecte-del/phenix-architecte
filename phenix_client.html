@@ -160,26 +160,76 @@ const db   = getFirestore(app);
 // Clé publique Web Push (Firebase › Paramètres du projet › Cloud Messaging › Certificats Web push). Tant qu'elle n'est pas remplie, le bouton reste caché.
 const VAPID = 'BHP3_7oZE3ug0jfpnsUjj2Zs8qC8o0hFx5fnp7yRaXDty00IR83QYSxg7cHaW9C2SzZb8Whx_dBJ3MlOvJE4rDg';   // clé publique Web Push du projet (28/11/2026)
 const pushPossible = () => VAPID !== 'A_REMPLIR' && 'Notification' in window && 'serviceWorker' in navigator && !S.apercu;
+// [29/11/2026] Un seul appui suffit : le bouton passe en « Activation… » et ne réagit plus tant que ce n'est pas fini ;
+// on attend que le service worker soit actif avant de demander le jeton, avec un second essai (le premier échoue souvent).
+let _pushEnCours = false;
+function _pushBoutons(occupe) {
+  document.querySelectorAll('#b-push,#inv-push-ok').forEach(b => { if (occupe) { b.dataset.lib = b.dataset.lib || b.textContent; b.textContent = 'Activation…'; b.disabled = true; } else { if (b.dataset.lib) b.textContent = b.dataset.lib; b.disabled = false; } });
+}
 async function activerPush() {
+  if (_pushEnCours) return false; _pushEnCours = true; _pushBoutons(true);
   try {
     const perm = await Notification.requestPermission();
-    if (perm !== 'granted') { toast('Notifications refusées. Vous pouvez les autoriser plus tard dans les réglages du navigateur.'); return; }
+    if (perm !== 'granted') { toast('Notifications refusées. Vous pouvez les autoriser plus tard dans les réglages du téléphone.'); return false; }
     const { getMessaging, getToken, isSupported } = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js');
-    if (!(await isSupported())) { toast('Ce navigateur ne reçoit pas les notifications. Sur iPhone : Partager › « Sur l’écran d’accueil », puis rouvrez l’espace depuis l’icône.'); return; }
+    if (!(await isSupported())) { toast(estIOS() ? 'Sur iPhone, ajoutez d’abord Phénix à l’écran d’accueil, puis rouvrez votre espace depuis l’icône.' : 'Ce navigateur ne reçoit pas les notifications. Ouvrez votre espace dans Chrome.'); return false; }
     const reg = await navigator.serviceWorker.register('firebase-messaging-sw.js');
-    const token = await getToken(getMessaging(app), { vapidKey: VAPID, serviceWorkerRegistration: reg });
-    if (!token) { toast('Activation impossible pour le moment.'); return; }
+    await Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(r, 8000))]);
+    const opts = { vapidKey: VAPID, serviceWorkerRegistration: reg };
+    let token = null;
+    try { token = await getToken(getMessaging(app), opts); }
+    catch (e1) { console.warn('Push, 1er essai :', e1); await new Promise(r => setTimeout(r, 1500)); token = await getToken(getMessaging(app), opts); }
+    if (!token) { toast('Activation impossible pour le moment. Réessayez dans un instant.'); return false; }
     await setDoc(doc(db, 'phenix_fcm_tokens', token), { token, email: String(S.user && S.user.email || '').toLowerCase(), pid: String(S.acces && S.acces.projetId || ''), t: new Date().toISOString(), ua: navigator.userAgent.slice(0, 120) });
     try { localStorage.setItem('phx_push', '1'); } catch (e) {}
-    toast('C’est fait : vous serez prévenu sur cet appareil à chaque nouveauté.'); rendreClient();
-  } catch (e) { console.warn('Push :', e); toast('Activation impossible pour le moment.'); }
+    toast('C’est fait : vous serez prévenu sur ce téléphone à chaque nouveauté.');
+    return true;
+  } catch (e) { console.warn('Push :', e); toast('Activation impossible pour le moment. Réessayez dans un instant.'); return false; }
+  finally { _pushEnCours = false; _pushBoutons(false); if (S.role === 'client' && !document.getElementById('inv-push')) rendreClient(); }
+}
+
+// ══ [29/11/2026] Phénix sur l'écran d'accueil : une icône comme une vraie appli, pour retrouver son espace ══
+let _installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); _installEvt = e; if (S.role === 'client' && S.onglet === 'fil' && !document.getElementById('inv-push')) rendreClient(); });
+window.addEventListener('appinstalled', () => { _installEvt = null; toast('Phénix est sur votre écran d’accueil.'); if (S.role === 'client') rendreClient(); });
+const estIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const estInstalle = () => !!((window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone);
+const estMobile = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || estIOS();
+const installPossible = () => !S.apercu && !estInstalle() && (!!_installEvt || estMobile());
+async function installerPhenix() {
+  if (_installEvt) {
+    const e = _installEvt; _installEvt = null;
+    try { e.prompt(); const r = await e.userChoice; if (r && r.outcome !== 'accepted') _installEvt = null; } catch (x) {}
+    return;
+  }
+  aideInstallation();
+}
+// Pas de bouton d'installation automatique (iPhone, ou navigateur qui ne le propose pas) : on montre les gestes, pas à pas.
+function aideInstallation() {
+  const ios = estIOS();
+  const etapes = ios
+    ? ['Touchez le bouton <b style="font-weight:500">Partager</b> en bas de l’écran (le carré avec une flèche vers le haut).', 'Faites défiler et touchez <b style="font-weight:500">« Sur l’écran d’accueil »</b>.', 'Touchez <b style="font-weight:500">Ajouter</b>, en haut à droite.', 'Ouvrez ensuite votre espace depuis la nouvelle icône Phénix.']
+    : ['Touchez le menu du navigateur : les <b style="font-weight:500">trois points ⋮</b> en haut à droite.', 'Touchez <b style="font-weight:500">« Ajouter à l’écran d’accueil »</b> ou <b style="font-weight:500">« Installer l’application »</b>.', 'Confirmez avec <b style="font-weight:500">Ajouter</b>.', 'L’icône Phénix apparaît avec vos applications.'];
+  const el = document.createElement('div'); el.id = 'aide-inst';
+  el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'aide-inst-t');
+  el.style.cssText = 'position:fixed;inset:0;z-index:61;display:flex;align-items:flex-end;justify-content:center;padding:16px;background:rgba(5,14,36,.62)';
+  el.innerHTML = `<div class="voile" style="width:100%;max-width:440px;padding:26px 22px 18px;border:.75px solid #3b5f96;border-radius:22px;background:#0b1f4a;margin-bottom:max(12px,env(safe-area-inset-bottom))">
+    <div style="font-size:11px;letter-spacing:6px;color:var(--or)">PHÉNIX</div>
+    <h2 id="aide-inst-t" class="ital" style="margin:14px 0 14px;font-size:26px;line-height:1.1;color:var(--t1)">Ajouter Phénix à l’écran d’accueil</h2>
+    <ol style="margin:0 0 18px;padding-left:20px;font-size:14px;line-height:1.55;color:var(--t3)">${etapes.map(t => `<li style="margin-bottom:8px">${t}</li>`).join('')}</ol>
+    <button class="btn-or" type="button" id="aide-inst-ok" style="width:100%">J’ai compris</button></div>`;
+  document.body.appendChild(el);
+  document.getElementById('aide-inst-ok').onclick = () => el.remove();
+  setTimeout(() => { const b = document.getElementById('aide-inst-ok'); if (b) b.focus(); }, 50);
 }
 // [28/11/2026] À la première ouverture, on explique au client pourquoi activer les notifications.
 // « Plus tard » : on le lui reproposera dans 7 jours ; le bouton reste toujours dans « Le fil ».
 function inviterPush() {
-  if (!pushPossible() || pushActif() || document.getElementById('inv-push')) return;
-  try { if (Notification.permission === 'denied') return; const t = Number(localStorage.getItem('phx_push_plustard') || 0); if (t && Date.now() - t < 7 * 864e5) return; } catch (e) { return; }
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) && !(window.matchMedia && matchMedia('(display-mode: standalone)').matches) && !navigator.standalone;
+  // Sur iPhone hors écran d'accueil, Safari n'a pas de notifications : on propose quand même d'ajouter Phénix à l'écran d'accueil.
+  if (!(pushPossible() || (estIOS() && installPossible())) || pushActif() || document.getElementById('inv-push') || window._invVue) return;
+  try { if ('Notification' in window && Notification.permission === 'denied') return; const t = Number(localStorage.getItem('phx_push_plustard') || 0); if (t && Date.now() - t < 7 * 864e5) return; } catch (e) { return; }
+  const ios = estIOS() && !estInstalle();   // sur iPhone, les notifications n'existent qu'une fois Phénix sur l'écran d'accueil
+  window._invVue = true;   // une seule fois par ouverture
   const el = document.createElement('div'); el.id = 'inv-push';
   el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'inv-push-t');
   el.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;padding:16px;background:rgba(5,14,36,.62)';
@@ -187,16 +237,18 @@ function inviterPush() {
     <div style="font-size:11px;letter-spacing:6px;color:var(--or)">PHÉNIX</div>
     <h2 id="inv-push-t" class="ital" style="margin:14px 0 10px;font-size:28px;line-height:1.1;color:var(--t1)">Suivez chaque étape de votre projet</h2>
     <p style="margin:0 0 10px;font-size:14px;line-height:1.55;color:var(--t3)">Activez les notifications : vous serez prévenu sur ce téléphone à chaque étape de votre projet, à chaque nouveau document et à chaque message de Phénix.</p>
-    <p style="margin:0 0 18px;font-size:12px;line-height:1.5;color:var(--t5)">${ios ? 'Sur iPhone : touchez d’abord Partager › « Sur l’écran d’accueil », puis rouvrez votre espace depuis l’icône Phénix.' : 'Vous pourrez les couper à tout moment dans les réglages de votre téléphone.'}</p>
+    <p style="margin:0 0 18px;font-size:12px;line-height:1.5;color:var(--t5)">${ios ? 'Sur iPhone, ajoutez d’abord Phénix à l’écran d’accueil, puis rouvrez votre espace depuis l’icône : vous pourrez alors activer les notifications.' : 'Ajoutez aussi Phénix à l’écran d’accueil : vous retrouverez votre espace d’un geste, comme une application. Vous pourrez couper les notifications à tout moment.'}</p>
     <div style="display:flex;flex-direction:column;gap:8px">
-      <button class="btn-or" type="button" id="inv-push-ok">Activer les notifications</button>
+      ${ios ? '' : '<button class="btn-or" type="button" id="inv-push-ok">Activer les notifications</button>'}
+      ${installPossible() ? `<button class="${ios ? 'btn-or' : 'btn-ligne'}" type="button" id="inv-inst">Ajouter Phénix à l’écran d’accueil</button>` : ''}
       <button class="btn-discret" type="button" id="inv-push-non">Plus tard</button>
     </div></div>`;
   document.body.appendChild(el);
   const fermer = () => el.remove();
-  document.getElementById('inv-push-ok').onclick = () => { fermer(); activerPush(); };
+  const ok = document.getElementById('inv-push-ok'); if (ok) ok.onclick = async () => { const r = await activerPush(); if (r) { const ib = document.getElementById('inv-inst'); if (ib) { ok.remove(); ib.className = 'btn-or'; return; } fermer(); rendreClient(); } };
+  const ib = document.getElementById('inv-inst'); if (ib) ib.onclick = () => { fermer(); installerPhenix(); };
   document.getElementById('inv-push-non').onclick = () => { try { localStorage.setItem('phx_push_plustard', String(Date.now())); } catch (e) {} fermer(); toast('Vous retrouverez le bouton dans « Le fil ».'); };
-  setTimeout(() => { const b = document.getElementById('inv-push-ok'); if (b) b.focus(); }, 50);
+  setTimeout(() => { const b = document.getElementById('inv-push-ok') || document.getElementById('inv-inst'); if (b) b.focus(); }, 50);
 }
 const pushActif = () => { try { return localStorage.getItem('phx_push') === '1' && Notification.permission === 'granted'; } catch (e) { return false; } };
 
@@ -283,10 +335,23 @@ function vueConnexion(msg) {
       <button class="btn-or" type="submit" style="margin-top:16px;width:100%">Recevoir mon lien de connexion</button>
     </form>
     <div id="msg" role="status" style="margin-top:18px;max-width:380px;font-size:13px;line-height:1.6;color:var(--or2)">${esc(msg || '')}</div>
+    ${estInstalle() ? `<form id="f-coller" style="margin-top:26px;max-width:380px">
+      <label class="lib" for="lien-colle">Vous avez ouvert Phénix depuis l’icône ? Après avoir reçu l’e-mail, gardez le doigt appuyé sur le lien, choisissez « Copier », puis collez-le ici.</label>
+      <input class="champ" id="lien-colle" type="url" inputmode="url" autocomplete="off" placeholder="Collez le lien reçu par e-mail">
+      <button class="btn-ligne" type="submit" style="margin-top:12px;width:100%">Me connecter ici</button>
+    </form>` : ''}
     <p class="meta" style="margin-top:46px">Une question ? <a href="${TEL_LIEN}">${TEL}</a></p>
   </main>`;
   let e0 = ''; try { e0 = localStorage.getItem('phx_client_email') || ''; } catch (e) {}
   document.getElementById('email').value = e0;
+  const fc = document.getElementById('f-coller');
+  if (fc) fc.onsubmit = async ev => {
+    ev.preventDefault(); const lien = document.getElementById('lien-colle').value.trim(); const em = (document.getElementById('email').value || '').trim().toLowerCase();
+    if (!isSignInWithEmailLink(auth, lien)) { document.getElementById('msg').textContent = 'Ce n’est pas le lien de connexion. Copiez bien le lien du dernier e-mail reçu.'; return; }
+    if (!em) { document.getElementById('msg').textContent = 'Indiquez aussi votre adresse e-mail, au-dessus.'; return; }
+    try { await signInWithEmailLink(auth, em, lien); try { localStorage.setItem('phx_client_email', em); } catch (e) {} }
+    catch (e) { console.warn(e); document.getElementById('msg').textContent = 'Ce lien a déjà servi ou a expiré. Demandez-en un nouveau, il arrive en quelques secondes.'; }
+  };
   document.getElementById('f-lien').onsubmit = async ev => {
     ev.preventDefault(); const em = document.getElementById('email').value;
     const b = ev.target.querySelector('button'); b.disabled = true; b.textContent = 'Envoi…';
@@ -535,6 +600,7 @@ function htmlFil(d) {
     <section style="margin-top:46px">
       <div class="voile" style="display:inline-block;padding:6px 10px;margin-left:-10px"><h1 class="h1" style="font-size:40px">Le fil de votre projet</h1><div style="margin-top:6px;font-size:13px;color:var(--t4)">Tout ce qui s’est passé, du plus récent au plus ancien</div></div>
       ${pushPossible() && !pushActif() ? `<div class="voile" style="margin-top:28px;padding:10px 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px;font-size:13px;color:var(--t2)">Être prévenu sur ce téléphone à chaque nouveauté de votre projet.</span><button class="btn-ligne" type="button" id="b-push">Activer les notifications</button></div>` : ''}
+      ${installPossible() ? `<div class="voile" style="margin-top:12px;padding:10px 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px;font-size:13px;color:var(--t2)">Retrouver votre espace d’un geste, avec l’icône Phénix sur votre téléphone.</span><button class="btn-ligne" type="button" id="b-inst">Ajouter à l’écran d’accueil</button></div>` : ''}
       ${S.apercu ? '' : `<form id="f-msg" class="voile" style="margin-top:28px;padding:10px 12px"><label class="lib" for="msg-tx" style="margin-top:0">Écrire à Phénix</label><textarea class="champ" id="msg-tx" rows="3" placeholder="Une question, une précision… Phénix vous répond ici."></textarea><button class="btn-ligne" type="submit" style="margin-top:10px">Envoyer</button></form>`}
       <ol class="fil">${lis}</ol></section></main>`;
 }
@@ -551,6 +617,7 @@ function brancherClient(d) {
   const dec = document.getElementById('dec'); if (dec) dec.onclick = () => S.apercu ? window.close() : signOut(auth);
   document.querySelectorAll('[data-carnet]').forEach(b => b.onclick = ouvrirCarnet);
   const bp = document.getElementById('b-push'); if (bp) bp.onclick = activerPush;
+  const bi = document.getElementById('b-inst'); if (bi) bi.onclick = installerPhenix;
   const fm = document.getElementById('f-msg');
   if (fm) fm.onsubmit = async ev => { ev.preventDefault(); const ta = document.getElementById('msg-tx'), t = ta.value.trim(); if (!t) return; const b = fm.querySelector('button'); b.disabled = true;
     if (await envoyerAPhenix(t)) { ta.value = ''; toast('Message envoyé à Phénix. Vous aurez la réponse ici.'); } b.disabled = false; };
