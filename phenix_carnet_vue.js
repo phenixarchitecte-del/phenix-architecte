@@ -237,7 +237,12 @@
   }
 
   // ── rendu ──
-  function ui(h) { var u = $('pcv-ui'); if (u) u.innerHTML = h; }
+  function ui(h) {   // [29/11/2026] garder la position dans la liste des choix (sinon chaque choix ramenait tout en haut)
+    var u = $('pcv-ui'); if (!u) return;
+    var l = u.querySelector('.opts'), k = l ? (u.querySelector('.pan h2') || {}).textContent : null, y = l ? l.scrollTop : 0;
+    u.innerHTML = h;
+    var l2 = u.querySelector('.opts'); if (l2 && k !== null && (u.querySelector('.pan h2') || {}).textContent === k) l2.scrollTop = y;
+  }
   function navHtml() {
     var b = function (id, lib, ic) { return '<button data-nav="' + id + '"' + (id === 'carnet' ? ' aria-current="page"' : '') + '>' + ic + lib + '</button>'; };
     return '<nav class="pcv-nav" aria-label="Mon espace">' + b('avancement', 'Avancement', IC.av) + b('documents', 'Documents', IC.doc) + b('carnet', 'Carnet', IC.car) + b('fil', 'Le fil', IC.fil) + '</nav>';
