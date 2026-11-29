@@ -175,6 +175,8 @@
     if (S && S.unsub) { try { S.unsub(); } catch (e) {} }
     try { if (eng) eng.setActive(false); } catch (e) {}
     window.removeEventListener('resize', disposition); document.removeEventListener('keydown', echap);
+    // [29/11/2026] la maquette 3D ne se crée qu'une fois : on garde son cadre pour le remettre à la prochaine ouverture du carnet
+    try { var h3 = $('pcv-3d'); if (h3 && eng && eng.ready) { h3.parentNode.removeChild(h3); CADRE3D = { el: h3, e: eng }; } } catch (e) {}
     if (root && root.parentNode) root.parentNode.removeChild(root);
     root = null; eng = null; S = null;
     if (!silence) {}
@@ -216,13 +218,15 @@
           E.cfg = m;
         }
         var host = $('pcv-3d'); var ch = $('pcv-ch'); if (ch) ch.parentNode.removeChild(ch);
-        E.init(host, P.HZ, function (id) { ouvrirQuestion(id); });
+        if (E.ready && CADRE3D && CADRE3D.e === E) { host.parentNode.replaceChild(CADRE3D.el, host); host = CADRE3D.el; }   // réouverture : on remet la maquette déjà créée
+        else E.init(host, P.HZ, function (id) { ouvrirQuestion(id); });
         eng = E; majMaquette(); E.setActive(true); dessiner();
         setTimeout(function () { try { E.overview(); } catch (e) {} }, 600);
       } catch (e) { console.warn('3D :', e); echec3d(); }
     });
     window.addEventListener('px3d-fail', echec3d, { once: true });
   }
+  var CADRE3D = null;
   function echec3d() {
     var h = $('pcv-3d'); if (!h) return;
     h.innerHTML = '<div class="chargement" style="pointer-events:auto;flex-direction:column;gap:6px;text-align:center;padding:0 20%"><b style="font-weight:400;color:#fff">La maquette 3D n’a pas pu s’afficher sur cet appareil.</b><span>Vous pouvez faire tous vos choix avec « Mes choix ».</span></div>';

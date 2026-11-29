@@ -2428,7 +2428,7 @@ var ISO={verre:{n:'Laine de verre soufflée',l:0.041,b:0.62,co:0.23},ouate:{n:'O
 
   // ── plus-value (en %, jamais en euros pour le client) ──
   var ISO_E = { comb: [300, 350, 400, 450, 500], ramp: [200, 240, 300] };
-  var PORTES_ACOU_PCT = 40;   // [29/11/2026] portes acoustiques : + 40 % sur le prix des portes choisies (à ajuster)
+  var PORTES_ACOU_PCT = 10;   // [29/11/2026] portes acoustiques : + 10 % sur le prix des portes choisies (à ajuster)
   function epaisseurs(st) { return ISO_E[sel(st, BY.isoltoit) === 'ramp' ? 'ramp' : 'comb']; }
   function epaisseur(st) { var l = epaisseurs(st), t = st.thick.isol; return l.indexOf(t) >= 0 ? t : (l === ISO_E.ramp ? 300 : 400); }
   function prix(st, c, id) {
