@@ -127,7 +127,10 @@ details.pq p{margin:12px 0 0;font-size:13px;line-height:1.6;color:var(--t2)}
 .toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);z-index:50;padding:10px 16px;border-radius:14px;background:var(--bar);border:.75px solid var(--or);color:var(--or2);font-size:13px;max-width:90vw}
 @media (min-width:900px){ #app.large{max-width:980px} #app.large .page{padding-left:40px;padding-right:40px} }
 @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
-ol.fil > li[hidden],#fil-q-eff[hidden]{display:none!important}   /* [29/11/2026] recherche dans le fil */
+#fil-q-eff[hidden],#fil-nav[hidden]{display:none!important}   /* [29/11/2026] recherche dans le fil */
+.fil-cherche{position:sticky;top:0;z-index:15;padding:10px 12px 6px;margin-left:-12px;margin-right:-12px;background:rgba(11,31,74,.96);border-radius:0 0 16px 16px}
+mark.fq{background:transparent;color:inherit;border-radius:3px;box-shadow:inset 0 -2px 0 var(--or)}
+mark.fq.fq-ici{background:var(--or);color:var(--bg);box-shadow:0 0 0 2px var(--or2);font-weight:500}
 </style>
 </head>
 <body>
@@ -673,14 +676,49 @@ async function envoyerAPhenix(texte) {
 // [29/11/2026] Recherche dans le fil : retrouver une conversation, une validation, un document
 const normQ = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 const qFil = x => esc(normQ([dateFr(x.date), x.titre, x.texte, x.type, x.etape ? 'étape franchie validation' : '', x.msg ? (x.de === 'phenix' ? 'phénix message' : 'vous message') : ''].join(' ')));
-function filtrerFil() {
+// Recherche façon « Rechercher dans la page » : tout le fil reste visible, chaque mot trouvé est surligné,
+// le premier est pointé, et les flèches passent au suivant / au précédent (« 2 / 5 »).
+const _DIAC = /[̀-ͯ]/g;
+function _effacerMarques() {
+  document.querySelectorAll('ol.fil mark.fq').forEach(m => { const p = m.parentNode; p.replaceChild(document.createTextNode(m.textContent), m); p.normalize(); });
+}
+function _marquer(racine, mots) {
+  const w = document.createTreeWalker(racine, NodeFilter.SHOW_TEXT, { acceptNode: n => n.nodeValue.trim() && !(n.parentNode.closest && n.parentNode.closest('svg,mark')) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+  const noeuds = []; while (w.nextNode()) noeuds.push(w.currentNode);
+  noeuds.forEach(n => {
+    const t = n.nodeValue; let norm = '', idx = [];
+    for (let i = 0; i < t.length; i++) { const c = t[i].normalize('NFD').replace(_DIAC, '').toLowerCase(); for (let k = 0; k < c.length; k++) { norm += c[k]; idx.push(i); } }
+    const zones = [];
+    mots.forEach(m => { let p = 0; while ((p = norm.indexOf(m, p)) !== -1) { zones.push([idx[p], idx[p + m.length - 1] + 1]); p += m.length; } });
+    if (!zones.length) return;
+    zones.sort((a, b) => a[0] - b[0]); const fus = []; zones.forEach(z => { const l = fus[fus.length - 1]; if (l && z[0] <= l[1]) l[1] = Math.max(l[1], z[1]); else fus.push(z.slice()); });
+    const frag = document.createDocumentFragment(); let pos = 0;
+    fus.forEach(([d, e]) => { if (d > pos) frag.appendChild(document.createTextNode(t.slice(pos, d))); const mk = document.createElement('mark'); mk.className = 'fq'; mk.textContent = t.slice(d, e); frag.appendChild(mk); pos = e; });
+    if (pos < t.length) frag.appendChild(document.createTextNode(t.slice(pos)));
+    n.parentNode.replaceChild(frag, n);
+  });
+}
+function _pointer(i, defiler) {
+  const ms = [...document.querySelectorAll('ol.fil mark.fq')]; const r = document.getElementById('fil-res');
+  const nav = document.getElementById('fil-nav');
+  if (!ms.length) { S.filIdx = 0; if (nav) nav.hidden = true; return; }
+  S.filIdx = (i + ms.length) % ms.length;
+  ms.forEach((m, k) => m.classList.toggle('fq-ici', k === S.filIdx));
+  if (nav) nav.hidden = false;
+  const c = document.getElementById('fil-pos'); if (c) c.textContent = (S.filIdx + 1) + ' / ' + ms.length;
+  if (r) r.textContent = ms.length + ' résultat' + (ms.length > 1 ? 's' : '') + (ms.length > 1 ? ' : flèches pour passer de l’un à l’autre' : '');
+  if (defiler) ms[S.filIdx].scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+function filtrerFil(defiler) {
   const inp = document.getElementById('fil-q'); if (!inp) return;
   S.filQ = inp.value; const mots = normQ(inp.value).split(' ').filter(Boolean);
-  let n = 0; const lis = document.querySelectorAll('ol.fil > li[data-q]');
-  lis.forEach(li => { const ok = !mots.length || mots.every(m => li.dataset.q.includes(m)); li.hidden = !ok; if (ok) n++; });
-  const r = document.getElementById('fil-res');
-  if (r) r.textContent = !mots.length ? '' : (n ? n + ' résultat' + (n > 1 ? 's' : '') : 'Aucun résultat. Essayez un autre mot, par exemple « devis », « plan » ou une date.');
+  _effacerMarques();
+  const r = document.getElementById('fil-res'), nav = document.getElementById('fil-nav');
   const x = document.getElementById('fil-q-eff'); if (x) x.hidden = !inp.value;
+  if (!mots.length) { if (r) r.textContent = ''; if (nav) nav.hidden = true; S.filIdx = 0; return; }
+  document.querySelectorAll('ol.fil > li .corps').forEach(c => _marquer(c, mots));
+  if (!document.querySelector('ol.fil mark.fq')) { if (r) r.textContent = 'Aucun résultat. Essayez un autre mot, par exemple « devis », « plan » ou une date.'; if (nav) nav.hidden = true; return; }
+  _pointer(defiler === false ? (S.filIdx || 0) : 0, defiler !== false);
 }
 function htmlFil(d) {
   const msgs = (S.msgs || []).map(m => ({ msg: true, de: m.de, canal: m.canal, date: String(m.t || '').slice(0, 10), t: m.t || '', texte: m.texte || '' }));
@@ -699,11 +737,18 @@ function htmlFil(d) {
       ${pushPossible() && !pushActif() ? `<div class="voile" style="margin-top:28px;padding:10px 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px;font-size:13px;color:var(--t2)">Être prévenu sur ce téléphone à chaque nouveauté de votre projet.</span><button class="btn-ligne" type="button" id="b-push">Activer les notifications</button></div>` : ''}
       ${installPossible() ? `<div class="voile" style="margin-top:12px;padding:10px 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px;font-size:13px;color:var(--t2)">Installez l’application « Phénix » sur votre téléphone : votre espace s’ouvrira d’un geste.</span><button class="btn-ligne" type="button" id="b-inst">Ajouter à l’écran d’accueil</button></div>` : ''}
       ${S.apercu ? '' : `<form id="f-msg" class="voile" style="margin-top:28px;padding:10px 12px"><label class="lib" for="msg-tx" style="margin-top:0">Écrire à Phénix</label><textarea class="champ" id="msg-tx" rows="3" placeholder="Une question, une précision… Phénix vous répond ici."></textarea><button class="btn-ligne" type="submit" style="margin-top:10px">Envoyer</button></form>`}
-      ${f.length > 2 ? `<div role="search" style="margin-top:28px;position:relative;max-width:520px">
+      ${f.length > 2 ? `<div role="search" class="fil-cherche" style="margin-top:28px;max-width:520px">
         <label class="lib" for="fil-q" style="margin-top:0">Rechercher dans le fil</label>
         <div style="position:relative"><input class="champ" id="fil-q" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="Un mot : devis, plan, carrelage, une date…" value="${esc(S.filQ || '')}" style="padding-right:48px">
         <button type="button" id="fil-q-eff" aria-label="Effacer la recherche" ${S.filQ ? '' : 'hidden'} style="position:absolute;right:4px;top:50%;transform:translateY(-50%);width:44px;height:44px;border:none;background:none;color:var(--t3);font-size:20px">×</button></div>
-        <div id="fil-res" role="status" aria-live="polite" style="margin-top:8px;font-size:12px;color:var(--t4)"></div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:8px;min-height:44px">
+          <div id="fil-res" role="status" aria-live="polite" style="flex:1;font-size:12px;color:var(--t4)"></div>
+          <div id="fil-nav" hidden style="display:flex;align-items:center;gap:6px">
+            <span id="fil-pos" style="font-size:13px;color:var(--or2);min-width:44px;text-align:center"></span>
+            <button type="button" class="btn-ligne" id="fil-prec" aria-label="Résultat précédent" style="min-width:44px;padding:0;font-size:18px">↑</button>
+            <button type="button" class="btn-ligne" id="fil-suiv" aria-label="Résultat suivant" style="min-width:44px;padding:0;font-size:18px">↓</button>
+          </div>
+        </div>
       </div>` : ''}
       <ol class="fil">${lis}</ol></section></main>`;
 }
@@ -719,7 +764,15 @@ function brancherClient(d) {
   document.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { S.cat = b.dataset.cat; S.apercu ? rendreApercu() : rendreClient(); });
   const dec = document.getElementById('dec'); if (dec) dec.onclick = () => S.apercu ? window.close() : signOut(auth);
   document.querySelectorAll('[data-carnet]').forEach(b => b.onclick = ouvrirCarnet);
-  const fq = document.getElementById('fil-q'); if (fq) { fq.oninput = filtrerFil; filtrerFil(); const fx = document.getElementById('fil-q-eff'); if (fx) fx.onclick = () => { fq.value = ''; filtrerFil(); fq.focus(); }; }
+  const fq = document.getElementById('fil-q');
+  if (fq) {
+    fq.oninput = () => filtrerFil(true); if (fq.value) filtrerFil(false);
+    fq.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); _pointer((S.filIdx || 0) + (e.shiftKey ? -1 : 1), true); } };
+    const fx = document.getElementById('fil-q-eff'); if (fx) fx.onclick = () => { fq.value = ''; filtrerFil(); fq.focus(); };
+    const fp = document.getElementById('fil-prec'), fs = document.getElementById('fil-suiv');
+    if (fp) fp.onclick = () => _pointer((S.filIdx || 0) - 1, true);
+    if (fs) fs.onclick = () => _pointer((S.filIdx || 0) + 1, true);
+  }
   const bp = document.getElementById('b-push'); if (bp) bp.onclick = activerPush;
   const bi = document.getElementById('b-inst'); if (bi) bi.onclick = installerPhenix;
   const fm = document.getElementById('f-msg');
