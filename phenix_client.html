@@ -191,7 +191,23 @@ async function activerPush() {
 // ══ [29/11/2026] Phénix sur l'écran d'accueil : une icône comme une vraie appli, pour retrouver son espace ══
 let _installEvt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); _installEvt = e; if (S.role === 'client' && S.onglet === 'fil' && !document.getElementById('inv-push')) rendreClient(); });
-window.addEventListener('appinstalled', () => { _installEvt = null; toast('Phénix est sur votre écran d’accueil.'); if (S.role === 'client') rendreClient(); });
+window.addEventListener('appinstalled', () => { _installEvt = null; confirmerInstallation(); if (S.role === 'client') rendreClient(); });
+// [29/11/2026] Après l'installation : dire clairement que l'application s'appelle « Phénix », pour que le client la retrouve.
+function confirmerInstallation() {
+  if (document.getElementById('inst-ok')) return;
+  const el = document.createElement('div'); el.id = 'inst-ok';
+  el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'inst-ok-t');
+  el.style.cssText = 'position:fixed;inset:0;z-index:62;display:flex;align-items:flex-end;justify-content:center;padding:16px;background:rgba(5,14,36,.62)';
+  el.innerHTML = `<div class="voile" style="width:100%;max-width:440px;padding:26px 22px 18px;border:.75px solid #3b5f96;border-radius:22px;background:#0b1f4a;margin-bottom:max(12px,env(safe-area-inset-bottom))">
+    <div style="display:flex;align-items:center;gap:14px"><img src="phenix_notif_icon.png" alt="" width="56" height="56" style="border-radius:14px"><div style="font-size:11px;letter-spacing:6px;color:var(--or)">PHÉNIX</div></div>
+    <h2 id="inst-ok-t" class="ital" style="margin:16px 0 10px;font-size:28px;line-height:1.1;color:var(--t1)">C’est installé !</h2>
+    <p style="margin:0 0 10px;font-size:14px;line-height:1.55;color:var(--t3)">L’application est sur votre téléphone sous le nom <b style="font-weight:500;color:var(--t1)">« Phénix »</b>, avec ce logo. Retrouvez-la avec vos autres applications : un appui suffit pour ouvrir votre espace.</p>
+    <p style="margin:0 0 18px;font-size:12px;line-height:1.5;color:var(--t5)">Vous ne la voyez pas ? Faites glisser l’écran vers le haut et cherchez « Phénix ».</p>
+    <button class="btn-or" type="button" id="inst-ok-b" style="width:100%">Parfait</button></div>`;
+  document.body.appendChild(el);
+  document.getElementById('inst-ok-b').onclick = () => el.remove();
+  setTimeout(() => { const b = document.getElementById('inst-ok-b'); if (b) b.focus(); }, 50);
+}
 const estIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const estInstalle = () => !!((window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone);
 const estMobile = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || estIOS();
@@ -199,7 +215,7 @@ const installPossible = () => !S.apercu && !estInstalle() && (!!_installEvt || e
 async function installerPhenix() {
   if (_installEvt) {
     const e = _installEvt; _installEvt = null;
-    try { e.prompt(); const r = await e.userChoice; if (r && r.outcome !== 'accepted') _installEvt = null; } catch (x) {}
+    try { e.prompt(); const r = await e.userChoice; if (r && r.outcome === 'accepted') confirmerInstallation(); } catch (x) {}
     return;
   }
   aideInstallation();
@@ -208,8 +224,8 @@ async function installerPhenix() {
 function aideInstallation() {
   const ios = estIOS();
   const etapes = ios
-    ? ['Touchez le bouton <b style="font-weight:500">Partager</b> en bas de l’écran (le carré avec une flèche vers le haut).', 'Faites défiler et touchez <b style="font-weight:500">« Sur l’écran d’accueil »</b>.', 'Touchez <b style="font-weight:500">Ajouter</b>, en haut à droite.', 'Ouvrez ensuite votre espace depuis la nouvelle icône Phénix.']
-    : ['Touchez le menu du navigateur : les <b style="font-weight:500">trois points ⋮</b> en haut à droite.', 'Touchez <b style="font-weight:500">« Ajouter à l’écran d’accueil »</b> ou <b style="font-weight:500">« Installer l’application »</b>.', 'Confirmez avec <b style="font-weight:500">Ajouter</b>.', 'L’icône Phénix apparaît avec vos applications.'];
+    ? ['Touchez le bouton <b style="font-weight:500">Partager</b> en bas de l’écran (le carré avec une flèche vers le haut).', 'Faites défiler et touchez <b style="font-weight:500">« Sur l’écran d’accueil »</b>.', 'Touchez <b style="font-weight:500">Ajouter</b>, en haut à droite.', 'L’application apparaît sur votre écran sous le nom <b style="font-weight:500">« Phénix »</b>, avec le logo du phénix : ouvrez votre espace depuis elle.']
+    : ['Touchez le menu du navigateur : les <b style="font-weight:500">trois points ⋮</b> en haut à droite.', 'Touchez <b style="font-weight:500">« Ajouter à l’écran d’accueil »</b> ou <b style="font-weight:500">« Installer l’application »</b>.', 'Confirmez avec <b style="font-weight:500">Ajouter</b> ou <b style="font-weight:500">Installer</b>.', 'L’application apparaît avec les autres sous le nom <b style="font-weight:500">« Phénix »</b>, avec le logo du phénix.'];
   const el = document.createElement('div'); el.id = 'aide-inst';
   el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'aide-inst-t');
   el.style.cssText = 'position:fixed;inset:0;z-index:61;display:flex;align-items:flex-end;justify-content:center;padding:16px;background:rgba(5,14,36,.62)';
@@ -237,7 +253,7 @@ function inviterPush() {
     <div style="font-size:11px;letter-spacing:6px;color:var(--or)">PHÉNIX</div>
     <h2 id="inv-push-t" class="ital" style="margin:14px 0 10px;font-size:28px;line-height:1.1;color:var(--t1)">Suivez chaque étape de votre projet</h2>
     <p style="margin:0 0 10px;font-size:14px;line-height:1.55;color:var(--t3)">Activez les notifications : vous serez prévenu sur ce téléphone à chaque étape de votre projet, à chaque nouveau document et à chaque message de Phénix.</p>
-    <p style="margin:0 0 18px;font-size:12px;line-height:1.5;color:var(--t5)">${ios ? 'Sur iPhone, ajoutez d’abord Phénix à l’écran d’accueil, puis rouvrez votre espace depuis l’icône : vous pourrez alors activer les notifications.' : 'Ajoutez aussi Phénix à l’écran d’accueil : vous retrouverez votre espace d’un geste, comme une application. Vous pourrez couper les notifications à tout moment.'}</p>
+    <p style="margin:0 0 18px;font-size:12px;line-height:1.5;color:var(--t5)">${ios ? 'Sur iPhone, ajoutez d’abord Phénix à l’écran d’accueil, puis rouvrez votre espace depuis l’icône : vous pourrez alors activer les notifications.' : 'Installez aussi l’application sur votre téléphone : elle s’appellera « Phénix », avec le logo du phénix, et vous ouvrira votre espace d’un geste. Vous pourrez couper les notifications à tout moment.'}</p>
     <div style="display:flex;flex-direction:column;gap:8px">
       ${ios ? '' : '<button class="btn-or" type="button" id="inv-push-ok">Activer les notifications</button>'}
       ${installPossible() ? `<button class="${ios ? 'btn-or' : 'btn-ligne'}" type="button" id="inv-inst">Ajouter Phénix à l’écran d’accueil</button>` : ''}
@@ -638,7 +654,7 @@ function htmlFil(d) {
     <section style="margin-top:46px">
       <div class="voile" style="display:inline-block;padding:6px 10px;margin-left:-10px"><h1 class="h1" style="font-size:40px">Le fil de votre projet</h1><div style="margin-top:6px;font-size:13px;color:var(--t4)">Tout ce qui s’est passé, du plus récent au plus ancien</div></div>
       ${pushPossible() && !pushActif() ? `<div class="voile" style="margin-top:28px;padding:10px 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px;font-size:13px;color:var(--t2)">Être prévenu sur ce téléphone à chaque nouveauté de votre projet.</span><button class="btn-ligne" type="button" id="b-push">Activer les notifications</button></div>` : ''}
-      ${installPossible() ? `<div class="voile" style="margin-top:12px;padding:10px 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px;font-size:13px;color:var(--t2)">Retrouver votre espace d’un geste, avec l’icône Phénix sur votre téléphone.</span><button class="btn-ligne" type="button" id="b-inst">Ajouter à l’écran d’accueil</button></div>` : ''}
+      ${installPossible() ? `<div class="voile" style="margin-top:12px;padding:10px 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px;font-size:13px;color:var(--t2)">Installez l’application « Phénix » sur votre téléphone : votre espace s’ouvrira d’un geste.</span><button class="btn-ligne" type="button" id="b-inst">Ajouter à l’écran d’accueil</button></div>` : ''}
       ${S.apercu ? '' : `<form id="f-msg" class="voile" style="margin-top:28px;padding:10px 12px"><label class="lib" for="msg-tx" style="margin-top:0">Écrire à Phénix</label><textarea class="champ" id="msg-tx" rows="3" placeholder="Une question, une précision… Phénix vous répond ici."></textarea><button class="btn-ligne" type="submit" style="margin-top:10px">Envoyer</button></form>`}
       <ol class="fil">${lis}</ol></section></main>`;
 }
