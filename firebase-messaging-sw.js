@@ -9,9 +9,12 @@ firebase.initializeApp({
 });
 const messaging = firebase.messaging();
 messaging.onBackgroundMessage(p => {
-  const n = (p && p.notification) || {}, d = (p && p.data) || {};
-  // [28/11/2026] logo Phénix dans la notification (icon) et silhouette du phénix dans la barre d'état (badge)
-  self.registration.showNotification(n.title || 'Phénix-Architecture', { body: n.body || '', icon: 'phenix_notif_icon.png', badge: 'phenix_notif_badge.png', data: { url: d.url || 'phenix_client.html' }, tag: d.tag || 'phenix' });
+  // [29/11/2026] Correctif doublon : quand le message contient déjà une notification (titre, texte, logo envoyés par la
+  // fonction Firebase), le téléphone l'affiche tout seul. On n'en affiche une nous-mêmes QUE si elle manque, sinon 2 notifications.
+  if (p && p.notification) return;
+  const d = (p && p.data) || {};
+  if (!d.title && !d.body) return;
+  self.registration.showNotification(d.title || 'Phénix-Architecture', { body: d.body || '', icon: 'phenix_notif_icon.png', badge: 'phenix_notif_badge.png', data: { url: d.url || 'phenix_client.html' }, tag: d.tag || 'phenix' });
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
