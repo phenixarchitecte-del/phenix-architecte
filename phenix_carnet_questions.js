@@ -2428,14 +2428,14 @@ var ISO={verre:{n:'Laine de verre soufflée',l:0.041,b:0.62,co:0.23},ouate:{n:'O
 
   // ── plus-value (en %, jamais en euros pour le client) ──
   var ISO_E = { comb: [300, 350, 400, 450, 500], ramp: [200, 240, 300] };
-  var PORTES_ACOU = 8 * 120;   // [29/11/2026] portes acoustiques : environ 120 € de plus par porte, pour les 8 portes (à ajuster)
+  var PORTES_ACOU_PCT = 40;   // [29/11/2026] portes acoustiques : + 40 % sur le prix des portes choisies (à ajuster)
   function epaisseurs(st) { return ISO_E[sel(st, BY.isoltoit) === 'ramp' ? 'ramp' : 'comb']; }
   function epaisseur(st) { var l = epaisseurs(st), t = st.thick.isol; return l.indexOf(t) >= 0 ? t : (l === ISO_E.ramp ? 300 : 400); }
   function prix(st, c, id) {
     if (c.multi && String(id).indexOf('+') >= 0) return String(id).split('+').reduce(function (s, i) { return s + prix(st, c, i); }, 0);
     var o = opt(c, id);
     if (c.id === 'isolant' && ISO[o.id]) { var e = st ? epaisseur(st) : 400, surf = st && sel(st, BY.isoltoit) === 'ramp' ? RA : AREA; return (2.2 + ISO[o.id].b * e / 10) * surf; }
-    if (c.id === 'portesint') { var w = (st && st.thick.pw) || 83; return o.prix * (1 + (w - 83) * 0.004) + (st && st.thick.acou ? PORTES_ACOU : 0); }
+    if (c.id === 'portesint') { var w = (st && st.thick.pw) || 83; return o.prix * (1 + (w - 83) * 0.004) * (st && st.thick.acou ? 1 + PORTES_ACOU_PCT / 100 : 1); }
     return o.prix;
   }
   function base(c) { return prix(null, c, c.ref); }
@@ -2490,5 +2490,5 @@ var ISO={verre:{n:'Laine de verre soufflée',l:0.041,b:0.62,co:0.23},ouate:{n:'O
     cat: cat, opt: opt, etat: etat, sel: sel, setSel: setSel, estSel: estSel, basculer: basculer,
     fcat: fcat, permis: permis, impose: impose, parPhenix: parPhenix, pourquoi: pourquoi, questions: questions, aRepondre: aRepondre, appliquerFiche: appliquerFiche,
     epaisseurs: epaisseurs, epaisseur: epaisseur, prix: prix, base: base, ecart: ecart, pctChoix: pctChoix, pctOption: pctOption, pctTotal: pctTotal,
-    libelle: libelle, nbConfirmes: nbConfirmes, pct: pct, PORTES_ACOU: PORTES_ACOU, look: look, etats: etats, versDoc: versDoc };
+    libelle: libelle, nbConfirmes: nbConfirmes, pct: pct, PORTES_ACOU_PCT: PORTES_ACOU_PCT, look: look, etats: etats, versDoc: versDoc };
 })(typeof window !== 'undefined' ? window : this);
