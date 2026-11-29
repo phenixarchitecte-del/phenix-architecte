@@ -72,9 +72,12 @@ async function parPush(pid, lignes, type) {
   try { await addDoc(collection(db(), 'phenix_push_attente'), { pid: String(pid), lignes: lignes.slice(0, 8), type: type || 'maj', t: new Date().toISOString(), envoye: false }); return true; }
   catch (e) { console.warn('Notification client non préparée :', e && (e.code || e.message)); return false; }
 }
+// [29/11/2026] Les étapes clés et les documents partent par mail ET en notification immédiate sur le téléphone ;
+// le reste part en notification regroupée (toutes les 10 min).
+const pourPush = l => ({ titre: String(l.titre || '').replace(/^Votre dossier avance : /, ''), texte: l.texte || '' });
 function router(pid, lignes, type) {
   const m = lignes.filter(l => l.canal === 'mail'), p = lignes.filter(l => l.canal !== 'mail');
-  return Promise.all([parMail(pid, m, type), parPush(pid, p, type)]);
+  return Promise.all([parMail(pid, m, type), parPush(pid, p, type), parPush(pid, m.map(pourPush), 'message')]);
 }
 
 // Compare l'espace avant / après une écriture : chaque nouveauté reçoit son canal.
@@ -130,6 +133,6 @@ window.phenixNotifClient = {
   carnet(pid, statut) {
     const L = { a_revoir: { titre: 'Phénix vous propose de revoir quelques choix de votre carnet', texte: 'Prenez le temps d’y réfléchir : les explications sont dans votre carnet et dans votre fil.' },
       rouvert: { titre: 'Votre carnet est rouvert', texte: 'Vous pouvez de nouveau modifier vos choix. Phénix les validera ensuite avec vous.' } }[statut];
-    return L ? parMail(pid, [L], 'carnet') : Promise.resolve(false);
+    return L ? Promise.all([parMail(pid, [L], 'carnet'), parPush(pid, [L], 'message')]) : Promise.resolve(false);
   }
 };
