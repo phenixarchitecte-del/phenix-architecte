@@ -128,7 +128,11 @@ details.pq p{margin:12px 0 0;font-size:13px;line-height:1.6;color:var(--t2)}
 @media (min-width:900px){ #app.large{max-width:980px} #app.large .page{padding-left:40px;padding-right:40px} }
 @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
 #fil-q-eff[hidden],#fil-nav[hidden]{display:none!important}   /* [29/11/2026] recherche dans le fil */
-.fil-cherche{position:sticky;top:0;z-index:15;padding:10px 12px 6px;margin-left:-12px;margin-right:-12px;background:rgba(11,31,74,.96);border-radius:0 0 16px 16px}
+.fil-loupe{position:fixed;top:max(14px,env(safe-area-inset-top));right:14px;z-index:30;width:46px;height:46px;border-radius:50%;border:.75px solid var(--or);background:rgba(11,31,74,.88);color:var(--or2);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 16px rgba(3,10,30,.5)}
+.fil-loupe[hidden],.fil-barre[hidden]{display:none!important}
+.fil-barre{position:fixed;top:max(10px,env(safe-area-inset-top));right:10px;left:10px;margin-left:auto;max-width:560px;z-index:31;padding:10px 12px 6px;border-radius:20px;border:.75px solid var(--line2);background:rgba(11,31,74,.97);box-shadow:0 10px 30px rgba(3,10,30,.6);transform-origin:top right;transform:scale(.2,.6);opacity:0;transition:transform .22s ease,opacity .18s ease}
+.fil-barre.ouvert{transform:none;opacity:1}
+@media (prefers-reduced-motion:reduce){.fil-barre{transition:none}}
 mark.fq{background:transparent;color:inherit;border-radius:3px;box-shadow:inset 0 -2px 0 var(--or)}
 mark.fq.fq-ici{background:var(--or);color:var(--bg);box-shadow:0 0 0 2px var(--or2);font-weight:500}
 </style>
@@ -709,6 +713,14 @@ function _pointer(i, defiler) {
   if (r) r.textContent = ms.length + ' résultat' + (ms.length > 1 ? 's' : '') + (ms.length > 1 ? ' : flèches pour passer de l’un à l’autre' : '');
   if (defiler) ms[S.filIdx].scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
+// [29/11/2026] Loupe en haut à droite : un appui la déplie en barre par-dessus l'écran ; « Fermer » la replie et efface le surlignage.
+function basculerRecherche(ouvrir) {
+  S.filOuvert = !!ouvrir;
+  const bar = document.getElementById('fil-barre'), lp = document.getElementById('fil-loupe'), fq = document.getElementById('fil-q');
+  if (!bar || !lp) return;
+  if (ouvrir) { bar.hidden = false; requestAnimationFrame(() => bar.classList.add('ouvert')); lp.hidden = true; lp.setAttribute('aria-expanded', 'true'); setTimeout(() => fq && fq.focus(), 60); if (fq && fq.value) filtrerFil(true); }
+  else { if (fq) fq.value = ''; filtrerFil(); bar.classList.remove('ouvert'); bar.hidden = true; lp.hidden = false; lp.setAttribute('aria-expanded', 'false'); lp.focus(); }
+}
 function filtrerFil(defiler) {
   const inp = document.getElementById('fil-q'); if (!inp) return;
   S.filQ = inp.value; const mots = normQ(inp.value).split(' ').filter(Boolean);
@@ -737,11 +749,14 @@ function htmlFil(d) {
       ${pushPossible() && !pushActif() ? `<div class="voile" style="margin-top:28px;padding:10px 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px;font-size:13px;color:var(--t2)">Être prévenu sur ce téléphone à chaque nouveauté de votre projet.</span><button class="btn-ligne" type="button" id="b-push">Activer les notifications</button></div>` : ''}
       ${installPossible() ? `<div class="voile" style="margin-top:12px;padding:10px 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:200px;font-size:13px;color:var(--t2)">Installez l’application « Phénix » sur votre téléphone : votre espace s’ouvrira d’un geste.</span><button class="btn-ligne" type="button" id="b-inst">Ajouter à l’écran d’accueil</button></div>` : ''}
       ${S.apercu ? '' : `<form id="f-msg" class="voile" style="margin-top:28px;padding:10px 12px"><label class="lib" for="msg-tx" style="margin-top:0">Écrire à Phénix</label><textarea class="champ" id="msg-tx" rows="3" placeholder="Une question, une précision… Phénix vous répond ici."></textarea><button class="btn-ligne" type="submit" style="margin-top:10px">Envoyer</button></form>`}
-      ${f.length > 2 ? `<div role="search" class="fil-cherche" style="margin-top:28px;max-width:520px">
-        <label class="lib" for="fil-q" style="margin-top:0">Rechercher dans le fil</label>
-        <div style="position:relative"><input class="champ" id="fil-q" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="Un mot : devis, plan, carrelage, une date…" value="${esc(S.filQ || '')}" style="padding-right:48px">
-        <button type="button" id="fil-q-eff" aria-label="Effacer la recherche" ${S.filQ ? '' : 'hidden'} style="position:absolute;right:4px;top:50%;transform:translateY(-50%);width:44px;height:44px;border:none;background:none;color:var(--t3);font-size:20px">×</button></div>
-        <div style="display:flex;align-items:center;gap:8px;margin-top:8px;min-height:44px">
+      ${f.length > 2 ? `<button type="button" id="fil-loupe" class="fil-loupe" aria-label="Rechercher dans le fil" aria-expanded="${S.filOuvert ? 'true' : 'false'}" aria-controls="fil-barre" ${S.filOuvert ? 'hidden' : ''}><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12.6 12.6 L17 17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+      <div role="search" id="fil-barre" class="fil-barre${S.filOuvert ? ' ouvert' : ''}" ${S.filOuvert ? '' : 'hidden'}>
+        <div style="display:flex;gap:8px;align-items:center">
+          <div style="position:relative;flex:1"><input class="champ" id="fil-q" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" aria-label="Rechercher dans le fil" placeholder="Un mot : devis, plan, une date…" value="${esc(S.filQ || '')}" style="margin:0;padding-right:48px">
+            <button type="button" id="fil-q-eff" aria-label="Effacer la recherche" ${S.filQ ? '' : 'hidden'} style="position:absolute;right:4px;top:50%;transform:translateY(-50%);width:44px;height:44px;border:none;background:none;color:var(--t3);font-size:20px">×</button></div>
+          <button type="button" class="btn-ligne" id="fil-fermer" style="padding:0 14px">Fermer</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:6px;min-height:44px">
           <div id="fil-res" role="status" aria-live="polite" style="flex:1;font-size:12px;color:var(--t4)"></div>
           <div id="fil-nav" hidden style="display:flex;align-items:center;gap:6px">
             <span id="fil-pos" style="font-size:13px;color:var(--or2);min-width:44px;text-align:center"></span>
@@ -764,11 +779,14 @@ function brancherClient(d) {
   document.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { S.cat = b.dataset.cat; S.apercu ? rendreApercu() : rendreClient(); });
   const dec = document.getElementById('dec'); if (dec) dec.onclick = () => S.apercu ? window.close() : signOut(auth);
   document.querySelectorAll('[data-carnet]').forEach(b => b.onclick = ouvrirCarnet);
+  const fl = document.getElementById('fil-loupe'); if (fl) fl.onclick = () => basculerRecherche(true);
   const fq = document.getElementById('fil-q');
   if (fq) {
+    fq.onkeyup = e => { if (e.key === 'Escape') basculerRecherche(false); };
     fq.oninput = () => filtrerFil(true); if (fq.value) filtrerFil(false);
     fq.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); _pointer((S.filIdx || 0) + (e.shiftKey ? -1 : 1), true); } };
     const fx = document.getElementById('fil-q-eff'); if (fx) fx.onclick = () => { fq.value = ''; filtrerFil(); fq.focus(); };
+    const fe = document.getElementById('fil-fermer'); if (fe) fe.onclick = () => basculerRecherche(false);
     const fp = document.getElementById('fil-prec'), fs = document.getElementById('fil-suiv');
     if (fp) fp.onclick = () => _pointer((S.filIdx || 0) - 1, true);
     if (fs) fs.onclick = () => _pointer((S.filIdx || 0) + 1, true);
