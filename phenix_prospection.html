@@ -11,6 +11,8 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_prospection.html
 ──────────────────────────────────────────────────────────────────────
+ 30/11/2026 — [Marché] Ventes récentes filtrées par distance (moins de 10 km, 10 à 15, 15 à 20, 20 à 25 km) au lieu du type de bien ;
+   communes classées de la plus proche à la plus lointaine, regroupées par tranche de distance.
  29/11/2026 (5) — [Marché] Section 5 « Marché immobilier » : ventes publiques des 12 derniers mois dans 25 km (DVF : commune,
    rue, type, surface, prix), synthèse par commune (prix médian, €/m², locaux professionnels) et agences immobilières actives
    (communes où elles affichent des biens). Document « marche » de phenix_prospection_annuaire, écrit par le pont du PC.
@@ -254,6 +256,8 @@ dialog p{color:var(--text2);font-size:13px;margin-bottom:10px}
 .filtres-a select{flex:0 1 240px;min-width:0}
 .tete-a,.lignes.tab-a .ligne{grid-template-columns:minmax(0,2fr) 1fr 1.4fr 1.5fr 1.3fr}
 .lignes.tab-a .ligne{cursor:default}
+.tranche{list-style:none;padding:12px 6px 4px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--or);font-weight:600;border-top:1px solid var(--border)}
+.tranche span{color:var(--text3);font-weight:500;text-transform:none;letter-spacing:0}
 .tete-m,.lignes.tab-m .ligne{grid-template-columns:minmax(0,2fr) .7fr .7fr .8fr 1.2fr 1fr}
 @media (max-width:760px){
   .tete-m{display:none}
@@ -348,7 +352,7 @@ var TEINTE = { envoye:['#24426b','#f2f6fb'], relance:['#3a6699','#f2f6fb'], repo
 var CIBLES = { commerce:'Commerce', sante:'Santé', agricole:'Agricole', pme:'Artisans et PME', autre:'Autre' };
 var DELAI_RELANCE = 7;
 
-var S = { user:'', liste:[], focus:null, sel:null, recherche:'', cible:'', brouillons:[], brErr:'', annu:[], annuMaj:'', annuErr:'', af:{ etat:'', act:'', com:'', q:'', dist:'', sig:'' }, apage:0, marche:null, mf:{ com:'', type:'', tout:false }, mpage:0 };
+var S = { user:'', liste:[], focus:null, sel:null, recherche:'', cible:'', brouillons:[], brErr:'', annu:[], annuMaj:'', annuErr:'', af:{ etat:'', act:'', com:'', q:'', dist:'', sig:'' }, apage:0, marche:null, mf:{ com:'', type:'', dist:'', tout:false }, mpage:0 };
 var $ = function(id){ return document.getElementById(id); };
 function esc(x){ return String(x == null ? '' : x).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
 function auj(){ var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
@@ -557,20 +561,29 @@ function sectionMarche(){
   var tot = C.reduce(function(s, c){ return s + c[2]; }, 0), mais = C.reduce(function(s, c){ return s + c[3]; }, 0), loc = C.reduce(function(s, c){ return s + c[5]; }, 0);
   h += '<p class="rien" style="padding-top:0">Ventes publiques des 12 derniers mois (fichier DVF de l’État, mis à jour chaque semestre) : <b style="color:#fff">' + tot.toLocaleString('fr-FR') + '</b> ventes, dont <b style="color:#fff">' + mais + '</b> maisons et <b style="color:#fff">' + loc + '</b> locaux professionnels. Clique sur une commune pour voir ses ventes.</p>';
   // communes
-  var lc = S.mf.tout ? C : C.slice(0, 12);
+  // [Marché] de la plus proche à la plus lointaine, par tranche de distance
+  C = C.slice().sort(function(a, b){ return (a[1] - b[1]) || (b[2] - a[2]); });
+  var tranche = function(d){ return d < 10 ? 'Moins de 10 km' : d < 15 ? '10 à 15 km' : d < 20 ? '15 à 20 km' : '20 à 25 km'; };
+  var lc = S.mf.tout ? C : C.slice(0, 12), trPrec = '';
   h += '<div class="tete-liste tete-m" aria-hidden="true"><span>Commune · distance</span><span>Ventes</span><span>Maisons</span><span>Locaux pro</span><span>Prix médian maison</span><span>€ / m² maison</span></div><ul class="lignes tab tab-m">';
   lc.forEach(function(c){
+    var tr = tranche(c[1]);
+    if (tr !== trPrec) { trPrec = tr; h += '<li class="tranche" aria-hidden="false">' + tr + ' <span>· ' + C.filter(function(x){ return tranche(x[1]) === tr; }).length + ' communes</span></li>'; }
     var on = S.mf.com === c[0];
     h += '<li class="ligne cliquable' + (on ? ' sel' : '') + '" onclick="PR.mcom(\'' + esc(c[0]).replace(/'/g, "\\'") + '\')"><span class="corps"><span class="l1">' + esc(c[0]) + '</span><span class="l2">' + Math.round(c[1]) + ' km · dernière vente ' + moisAn(c[9]) + '</span></span>' +
       '<span class="n">' + c[2] + '</span><span class="date">' + c[3] + '</span><span class="date">' + (c[5] ? '<b style="color:var(--or)">' + c[5] + '</b>' : '0') + '</span><span class="date">' + euros(c[7]) + '</span><span class="date">' + euros(c[8]) + '</span></li>';
   });
   h += '</ul>' + (C.length > 12 ? '<div class="pages-a"><button class="b petit" type="button" onclick="PR.mtout()">' + (S.mf.tout ? 'Voir moins' : 'Voir les ' + C.length + ' communes') + '</button></div>' : '');
   // ventes
-  var lv = V.filter(function(v){ return (!S.mf.com || v[1].toLowerCase() === S.mf.com.toLowerCase()) && (!S.mf.type || v[3] === S.mf.type); });
+  var TR = { a:[0, 10], b:[10, 15], c:[15, 20], d:[20, 999] };
+  var dansTr = function(v, k){ var t = TR[k]; return v[8] >= t[0] && v[8] < t[1] || (k === 'a' && v[8] < 10); };
+  var base = V.filter(function(v){ return !S.mf.com || v[1].toLowerCase() === S.mf.com.toLowerCase(); });
+  var lv = base.filter(function(v){ return !S.mf.dist || dansTr(v, S.mf.dist); });
   var N = 25, pages = Math.max(1, Math.ceil(lv.length / N)); S.mpage = Math.min(S.mpage, pages - 1);
   h += '<h3 class="h3" id="t-mv" style="margin-top:16px">Ventes récentes' + (S.mf.com ? ' · ' + esc(S.mf.com) : '') + '</h3><div class="onglets">';
-  [['', 'Tous les biens'], ['Maison', '⌂ Maisons'], ['Local professionnel', '▣ Locaux professionnels'], ['Appartement', '▤ Appartements']].forEach(function(t){
-    h += '<button type="button" class="onglet' + (S.mf.type === t[0] ? ' on' : '') + '" onclick="PR.mtype(\'' + t[0] + '\')">' + t[1] + '</button>';
+  [['', 'Toutes distances'], ['a', '◎ Moins de 10 km'], ['b', '◉ 10 à 15 km'], ['c', '◌ 15 à 20 km'], ['d', '○ 20 à 25 km']].forEach(function(t){
+    var n = t[0] ? base.filter(function(v){ return dansTr(v, t[0]); }).length : base.length;
+    h += '<button type="button" class="onglet' + (S.mf.dist === t[0] ? ' on' : '') + '" aria-pressed="' + (S.mf.dist === t[0]) + '" onclick="PR.mdist(\'' + t[0] + '\')">' + t[1] + ' <b>' + n + '</b></button>';
   });
   if (S.mf.com) h += '<button type="button" class="onglet" onclick="PR.mcom(\'' + esc(S.mf.com).replace(/'/g, "\\'") + '\')">✕ ' + esc(S.mf.com) + '</button>';
   h += '</div><ul class="lignes">';
@@ -584,7 +597,7 @@ function sectionMarche(){
   if (A.length) {
     var etatDe = function(nom){ var r = S.annu.filter(function(x){ return x[0] === nom; })[0]; return r ? r[7] : ''; };
     h += '<h3 class="h3" style="margin-top:16px">Agences immobilières de la zone · ' + A.length + '</h3><ul class="lignes">';
-    A.slice().sort(function(a, b){ var na = (a[6] || []).reduce(function(s, x){ return s + x[1]; }, 0), nb = (b[6] || []).reduce(function(s, x){ return s + x[1]; }, 0); return (nb - na) || ((a[2] || 99) - (b[2] || 99)); }).forEach(function(a){
+    A.slice().sort(function(a, b){ var na = (a[6] || []).reduce(function(s, x){ return s + x[1]; }, 0), nb = (b[6] || []).reduce(function(s, x){ return s + x[1]; }, 0); return ((a[2] == null ? 99 : a[2]) - (b[2] == null ? 99 : b[2])) || (nb - na); }).forEach(function(a){
       var c = (a[6] || []).map(function(x){ return esc(x[0]) + ' (' + x[1] + ')'; }).join(', '), e = etatDe(a[0]);
       h += '<li class="ligne"><span class="ic" aria-hidden="true">⌂</span><span class="corps"><span class="l1">' + esc(a[0]) + ' <span class="disc">· ' + esc(a[1] || '') + (a[2] != null ? ' · ' + Math.round(a[2]) + ' km' : '') + '</span></span>' +
         '<span class="l2">' + (c ? 'Biens affichés : ' + c : (a[4] ? 'Site sans commune de la zone repérée' : 'Pas de site internet')) + '</span>' +
@@ -787,6 +800,7 @@ window.PR = {
   // [Marché]
   mcom: function(c){ S.mf.com = S.mf.com === c ? '' : c; S.mpage = 0; rendre(); var t = $('t-mv'); if (t && S.mf.com) t.scrollIntoView({ block:'start' }); },
   mtype: function(t){ S.mf.type = S.mf.type === t ? '' : t; S.mpage = 0; rendre(); },
+  mdist: function(t){ S.mf.dist = S.mf.dist === t ? '' : t; S.mpage = 0; rendre(); },
   mtout: function(){ S.mf.tout = !S.mf.tout; rendre(); },
   mpage: function(d){ S.mpage = Math.max(0, S.mpage + d); rendre(); var t = $('t-mv'); if (t) t.scrollIntoView({ block:'start' }); },
   araz: function(){ S.af = { etat:'', act:'', com:'', q:'', dist:'', sig:'' }; S.apage = 0; rendre(); },
