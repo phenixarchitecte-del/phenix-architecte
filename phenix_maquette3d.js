@@ -42,7 +42,7 @@
   var Q = 1, fts = [];
   function prFor(w, h){
     var dpr = window.devicePixelRatio || 1, coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
-    var budget = (coarse ? 1.6e6 : 2.4e6) * Q;
+    var budget = (coarse ? 1.6e6 : 2.4e6) * Q * (M.leger ? .55 : 1);   /* [Allègement 30/11/2026] Chantier : moins de pixels à calculer */
     return Math.max(.75, Math.min(dpr, 2, Math.sqrt(budget / Math.max(1, w*h))));
   }
   function mesure(dt){
@@ -349,7 +349,7 @@
     try{ renderer = new THREE.WebGLRenderer({ antialias:true, alpha:false, powerPreference:'high-performance' }); }
     catch(e){ try{ renderer = new THREE.WebGLRenderer({ antialias:false, alpha:false }); } catch(e2){ if(!M.quiet) window.dispatchEvent(new Event('px3d-fail')); if(M.onfail) M.onfail(e2); return; } }
     renderer.setPixelRatio(prFor(host.clientWidth || 600, host.clientHeight || 420));
-    renderer.localClippingEnabled = true; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.localClippingEnabled = true; renderer.shadowMap.enabled = true; renderer.shadowMap.type = M.leger ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;   /* [Fluidité] ombres recalculées seulement quand la maquette change, pas à chaque image */
     renderer.setClearColor(0x0a1628, 1);
     var cv = renderer.domElement; cv.className = 'h3-cv'; cv.setAttribute('aria-label','Maquette 3D de votre projet'); cv.setAttribute('role','img'); host.appendChild(cv);
@@ -359,7 +359,7 @@
     scene = new THREE.Scene(); scene.background = new THREE.Color(0x0a1628);
     camera = new THREE.PerspectiveCamera(38, 1.4, .1, 600);
     scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x1c2a44, 1.0));
-    var sun = new THREE.DirectionalLight(0xffe7c4, 2.3); sun.name = 'px-sun'; sun.castShadow = true; sun.shadow.mapSize.set(2048,2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .05;
+    var sun = new THREE.DirectionalLight(0xffe7c4, 2.3); sun.name = 'px-sun'; sun.castShadow = true; sun.shadow.mapSize.set(M.leger ? 1024 : 2048, M.leger ? 1024 : 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .05;
     sun.position.set(14,18,10); scene.add(sun); scene.add(sun.target);
     controls = new OrbitControls(camera, cv); controls.enableDamping = true; controls.dampingFactor = .08; controls.maxPolarAngle = Math.PI/2 - .03; controls.screenSpacePanning = false;
     controls.addEventListener('change', function(){ dirty = true; kick(); });
