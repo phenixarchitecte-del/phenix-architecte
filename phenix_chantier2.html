@@ -1185,7 +1185,7 @@ function sheetLot(){
    Chaque lot du CCTP reprend le lot existant qui lui correspond (avancement, dates, montant, réserves et factures gardés) ou est créé.
    Les anciens lots en trop : « Fondre dans » un lot du CCTP (réserves, factures, pointages et messages déplacés, montant ajouté), « Garder » ou « Supprimer »
    (supprimer seulement s'ils sont vides : pas d'avancement, rien de rattaché). Rien n'est appliqué avant le bouton « Appliquer ». */
-var CCTP_MDS = '01 Gros-œuvre | LABONNE Richard\n02 Démolition |\n03 Plâtrerie | BK Finitions\n04 Électricité | BESSERVE Michael\n05 Plomberie | BESSERVE Michael\n06 Peinture | BK Finitions\n07 Revêtement sol | BK Finitions\n08 Menuiserie intérieure |';
+var CCTP_MDS = '01 Gros-œuvre | LABONNE Richard\n02 Démolition |\n03 Plâtrerie | BK Finitions\n04 Électricité | BESSERVE Michael\n05 Plomberie | BESSERVE Michael\n06 Peinture | BK Finitions\n07 Revêtement sol | BK Finitions\n08 Menuiserie intérieure | BESSERVE Michael';
 var CCTP_FAM = [['go', /gros.?oe?uvre|ma[cç]onn|fondation|terrassement|dalle|beton/], ['demol', /demol|depose|curage/], ['platr', /pl[aâ]tr|cloison|doublage|isolation|faux.?plafond/], ['elec', /electri|cfo|cfa|courant/], ['plomb', /plomb|sanitaire|evacuation/], ['chauf', /chauff|ventil|vmc|cvc|climat/], ['peint', /peint/], ['sol', /sol|carrel|faience|parquet|chape/], ['menint', /menuiserie.*int|int.*menuiserie|portes? int|agencement|mobilier/], ['menext', /menuiserie.*ext|ext.*menuiserie|fenetre|volet|coulissant/], ['charp', /charpente/], ['couv', /couverture|toiture|zinguerie/], ['vrd', /vrd|assainissement|reseaux/]];
 function cctpFam(n){ n = norm(n); var o = {}; CCTP_FAM.forEach(function(f){ if (f[1].test(n)) o[f[0]] = 1; }); if (o.menint || o.menext) { if (!/menuiserie/.test(n) || o.menint) delete o.menext; } return o; }
 function cctpNu(x){ return norm(String(x || '').replace(/^\s*(?:lot\s*)?(?:n\s*[°o]\s*)?\d+[A-Za-z]?\s*[—–\-.:]?\s*/i, '')).replace(/[^a-z0-9]+/g, ' ').trim(); }
@@ -1225,9 +1225,13 @@ function estMds(c){ var t = (c.nom || '') + ' ' + (c.client || '') + ' ' + (c.ad
 function cctpAutoMds(){
   if (FB.demo || S.role === 'chantier') return;
   D.chantiers.forEach(function(c){
-    if (c.lotsCctp || !estMds(c)) return;
-    var items = cctpParse(CCTP_MDS), plan = cctpPlan(c, items);
-    appliquerCctp(c, plan, CCTP_MDS);
+    if (!estMds(c)) return;
+    if (!c.lotsCctp) { appliquerCctp(c, cctpPlan(c, cctpParse(CCTP_MDS)), CCTP_MDS); return; }
+    /* déjà alignée : on complète seulement les entreprises ajoutées depuis (ex. 08 Menuiserie intérieure → Besserve, 30/11/2026) */
+    var n = 0;
+    cctpParse(CCTP_MDS).forEach(function(it){ if (!it.ent) return; var l = D.lots.filter(function(x){ return x.chantierId == c.id && cctpNu(x.nom) === cctpNu(it.nom); })[0];
+      if (l && !entrepriseOf(l)) { var iv = cctpIv(it.ent, l.nom); if (iv) { l.interv = iv.id; delete l.entrepriseNom; if (l.statut === 'chiffrage' || !l.statut) l.statut = 'attribue'; save('lots', l); n++; } } });
+    if (n) { toast(n + ' entreprise' + (n > 1 ? 's' : '') + ' ajoutée' + (n > 1 ? 's' : '') + ' sur les lots de la MDS.'); renderAll(); }
   });
 }
 function sheetCctp(){
