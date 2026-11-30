@@ -1020,7 +1020,7 @@ function bindRecap(){
 }
 function lotsHead(){
   return '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:12px"><h2 style="font-size:24px">' + (S.view === 'liste' ? 'Lots' : 'Planning') + '</h2>' +
-    (S.view === 'planning' ? '<span class="seg light"><button type="button" data-zoom="mois" aria-pressed="' + (S.zoom === 'mois') + '">Mois</button><button type="button" data-zoom="sem" aria-pressed="' + (S.zoom === 'sem') + '">Semaines</button></span><button class="btn" type="button" id="g-today">Aller à aujourd\'hui</button><span class="muted">Glissez une barre pour décaler un lot, tirez ses bords pour changer les dates.</span>' : '<span class="muted">' + lotsOf().length + ' lots</span>') + '<span style="flex:1"></span><button class="btn" type="button" id="g-client">Voir ce que voit le client</button>' + (S.view === 'liste' && S.role !== 'chantier' ? '<button class="btn pri" type="button" id="g-new">+ Lot</button>' : '') + '</div>';
+    (S.view === 'planning' ? '<span class="seg light"><button type="button" data-zoom="mois" aria-pressed="' + (S.zoom === 'mois') + '">Mois</button><button type="button" data-zoom="sem" aria-pressed="' + (S.zoom === 'sem') + '">Semaines</button></span><button class="btn" type="button" id="g-today">Aller à aujourd\'hui</button><span class="muted">Glissez une barre pour décaler un lot, tirez ses bords pour changer les dates.</span>' : '<span class="muted">' + lotsOf().length + ' lots</span>') + '<span style="flex:1"></span><button class="btn" type="button" id="g-client">Voir ce que voit le client</button>' + (S.view === 'liste' && S.role !== 'chantier' ? '<button class="btn" type="button" id="g-cctp">Lots selon le CCTP</button><button class="btn pri" type="button" id="g-new">+ Lot</button>' : '') + '</div>';
 }
 function viewListe(){
   var c = chantier(), open = lk('px2.maq') !== '0', sel = D.lots.filter(function(x){ return x.id == S.lotId; })[0];
@@ -1090,6 +1090,7 @@ function bindBureau(){
   if ($('g-maq')) $('g-maq').onclick = function(){ lk('px2.maq', lk('px2.maq') === '0' ? '1' : '0'); renderBureau(); };
   if ($('g-client')) $('g-client').onclick = sheetClient;
   if ($('g-new')) $('g-new').onclick = function(){ sheetLot(); };
+  if ($('g-cctp')) $('g-cctp').onclick = function(){ sheetCctp(); };
   if (b.querySelector('[data-art]') && chantier()) thQueue([chantier()]);
   q('[data-gomsg]', function(x){ x.onclick = function(){ MSG.cur = x.getAttribute('data-gomsg'); S.tab = 'messages'; renderBureau(); renderTabs(); }; });
   q('[data-rp]', function(x){ x.onclick = function(){ S.rp = x.getAttribute('data-rp'); renderBureau(); }; });
@@ -1135,6 +1136,117 @@ function sheetLot(){
     D.lots.push(l); save('lots', l); bg.remove(); toast('Lot créé'); renderBureau();
   };
 }
+/* [Lots selon le CCTP] 30/11/2026 — remet les lots d'un chantier en phase avec la liste des lots du CCTP signé.
+   Une ligne par lot : « 01 Gros-œuvre | Entreprise » (l'entreprise est facultative).
+   Chaque lot du CCTP reprend le lot existant qui lui correspond (avancement, dates, montant, réserves et factures gardés) ou est créé.
+   Les anciens lots en trop : « Fondre dans » un lot du CCTP (réserves, factures, pointages et messages déplacés, montant ajouté), « Garder » ou « Supprimer »
+   (supprimer seulement s'ils sont vides : pas d'avancement, rien de rattaché). Rien n'est appliqué avant le bouton « Appliquer ». */
+var CCTP_MDS = '01 Gros-œuvre | LABONNE Richard\n02 Démolition |\n03 Plâtrerie | BK Finitions\n04 Électricité | BESSERVE Michael\n05 Plomberie | BESSERVE Michael\n06 Peinture | BK Finitions\n07 Revêtement sol | BK Finitions\n08 Menuiserie intérieure |';
+var CCTP_FAM = [['go', /gros.?oe?uvre|ma[cç]onn|fondation|terrassement|dalle|beton/], ['demol', /demol|depose|curage/], ['platr', /pl[aâ]tr|cloison|doublage|isolation|faux.?plafond/], ['elec', /electri|cfo|cfa|courant/], ['plomb', /plomb|sanitaire|evacuation/], ['chauf', /chauff|ventil|vmc|cvc|climat/], ['peint', /peint/], ['sol', /sol|carrel|faience|parquet|chape/], ['menint', /menuiserie.*int|int.*menuiserie|portes? int|agencement|mobilier/], ['menext', /menuiserie.*ext|ext.*menuiserie|fenetre|volet|coulissant/], ['charp', /charpente/], ['couv', /couverture|toiture|zinguerie/], ['vrd', /vrd|assainissement|reseaux/]];
+function cctpFam(n){ n = norm(n); var o = {}; CCTP_FAM.forEach(function(f){ if (f[1].test(n)) o[f[0]] = 1; }); if (o.menint || o.menext) { if (!/menuiserie/.test(n) || o.menint) delete o.menext; } return o; }
+function cctpNu(x){ return norm(String(x || '').replace(/^\s*(?:lot\s*)?(?:n\s*[°o]\s*)?\d+[A-Za-z]?\s*[—–\-.:]?\s*/i, '')).replace(/[^a-z0-9]+/g, ' ').trim(); }
+function cctpParse(txt){
+  return String(txt || '').split(/\n+/).map(function(li){
+    li = li.trim(); if (!li) return null;
+    var p = li.split('|'), g = p[0].trim(), ent = (p[1] || '').trim(), m = /^(?:lot\s*)?(?:n\s*[°o]\s*)?(\d+[A-Za-z]?)\s*[—–\-.:]?\s*(.+)$/i.exec(g);
+    return { num:m ? m[1].padStart(2, '0') : '', nom:(m ? m[2] : g).trim(), ent:ent };
+  }).filter(function(x){ return x && x.nom; }).map(function(x, i){ if (!x.num) x.num = String(i + 1).padStart(2, '0'); return x; });
+}
+function cctpRefs(lid){ var n = 0; ['reserves', 'factures', 'pointages', 'messages'].forEach(function(k){ (D[k] || []).forEach(function(x){ if (x.lotId == lid) n++; }); }); return n; }
+function cctpIv(nom, lotNom){
+  nom = String(nom || '').trim(); if (!nom) return null;
+  var toks = norm(nom).split(/[^a-z0-9]+/).filter(function(t){ return t.length >= 4 && ['finitions', 'entreprise', 'societe', 'sarl', 'eurl'].indexOf(t) < 0; });
+  var iv = D.intervenants.filter(function(i){ return norm(i.nom).trim() === norm(nom).trim(); })[0]
+    || D.intervenants.filter(function(i){ var n = norm(i.nom); return toks.length && toks.some(function(t){ return n.indexOf(t) >= 0; }); })[0];
+  return iv || intervPour(nom, lotNom);
+}
+function cctpPlan(c, items){
+  var ls = D.lots.filter(function(l){ return l.chantierId == c.id; }), pris = {};
+  var sc = function(l, it){ var a = cctpNu(l.nom), b = cctpNu(it.nom); if (a === b) return 10; var fa = cctpFam(l.nom), fb = cctpFam(it.nom), k = Object.keys(fb), s = 0; k.forEach(function(x){ if (fa[x]) s += 3; }); if (s && Object.keys(fa).length === 1) s += 1; return s; };
+  var lignes = items.map(function(it){
+    var best = null, bs = 0; ls.forEach(function(l){ if (pris[l.id]) return; var s = sc(l, it); if (s > bs) { bs = s; best = l; } });
+    if (best) pris[best.id] = 1;
+    return { it:it, lot:best };
+  });
+  var reste = ls.filter(function(l){ return !pris[l.id]; }).map(function(l){
+    var fa = cctpFam(l.nom), cible = -1; lignes.forEach(function(r, i){ if (cible < 0 && Object.keys(cctpFam(r.it.nom)).some(function(k){ return fa[k]; })) cible = i; });
+    var plein = (+l.av > 0) || cctpRefs(l.id) > 0;
+    return { lot:l, act:cible >= 0 ? 'f' + cible : (plein ? 'g' : 's'), plein:plein };
+  });
+  return { lignes:lignes, reste:reste };
+}
+function sheetCctp(){
+  var c = chantier(); if (!c) return; var bg = document.createElement('div'); bg.className = 'sheetbg';
+  var mds = String(c.projetId) === '250013' || /\bmds\b|maison de sant|pontgibaud/i.test((c.nom || '') + ' ' + (c.client || '') + ' ' + (c.adresse || ''));
+  var txt = c.cctpLots || (mds ? CCTP_MDS : lotsOf().map(function(l, i){ return lotNum(l, i) + ' ' + lotLabel(l) + ' | ' + entrepriseOf(l); }).join('\n'));
+  var plan = null;
+  bg.innerHTML = '<div class="sheet" style="max-width:760px"><div class="eyebrow">Lots selon le CCTP · ' + esc(c.nom || '') + '</div>' +
+    '<p class="muted" style="margin:4px 0 10px">Une ligne par lot du CCTP : numéro, nom, puis « | » et l\'entreprise si elle est connue.' + (mds && !c.cctpLots ? ' Liste reprise du CCTP signé de la maison de santé (§ 1.5 « Liste des lots ») et des actes d\'engagement : à vérifier avant d\'appliquer.' : '') + '</p>' +
+    '<textarea id="cc-t" rows="9" style="width:100%;min-height:180px;font:inherit;line-height:1.5">' + esc(txt) + '</textarea>' +
+    '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0"><button class="btn" type="button" id="cc-p">Voir ce qui va changer</button><span style="flex:1"></span><button class="btn ghost" type="button" data-x="1">Fermer</button></div>' +
+    '<div id="cc-v"></div></div>';
+  document.body.appendChild(bg);
+  bg.onclick = function(e){ if (e.target === bg || (e.target.getAttribute && e.target.getAttribute('data-x'))) bg.remove(); };
+  var v = bg.querySelector('#cc-v');
+  function voir(){
+    var items = cctpParse(bg.querySelector('#cc-t').value); if (!items.length) { v.innerHTML = '<p class="muted">Aucun lot lu.</p>'; return; }
+    plan = cctpPlan(c, items);
+    var opts = function(sel){ return plan.lignes.map(function(r, i){ return '<option value="f' + i + '"' + (sel === 'f' + i ? ' selected' : '') + '>Fondre dans ' + esc(r.it.num + ' ' + r.it.nom) + '</option>'; }).join(''); };
+    var h = '<div class="eyebrow" style="margin-top:6px">Lots du CCTP (' + plan.lignes.length + ')</div>';
+    h += plan.lignes.map(function(r, i){
+      var l = r.lot, ent = l ? entrepriseOf(l) : '', nv = r.it.ent && (!ent || norm(ent) !== norm(r.it.ent)) ? r.it.ent : '';
+      return '<div style="border-top:1px solid var(--line);padding:8px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:baseline"><b style="flex:1 1 220px">' + esc(r.it.num + ' — ' + r.it.nom) + '</b><span class="muted" style="flex:1 1 300px;font-size:13px">' +
+        (l ? '↺ Reprend « ' + esc(l.nom) + ' »' + (+l.av ? ' · ' + l.av + ' % fait' : '') + (cctpRefs(l.id) ? ' · ' + cctpRefs(l.id) + ' élément(s) rattaché(s) gardés' : '') : '＋ Nouveau lot') +
+        (ent ? ' · entreprise : ' + esc(ent) + (r.it.ent && norm(ent) !== norm(r.it.ent) ? ' (gardée ; le CCTP indique ' + esc(r.it.ent) + ')' : '') : (r.it.ent ? ' · entreprise : ' + esc(r.it.ent) : ' · entreprise : à choisir')) + '</span></div>';
+    }).join('');
+    if (plan.reste.length) {
+      h += '<div class="eyebrow" style="margin-top:14px">Anciens lots absents du CCTP (' + plan.reste.length + ')</div>';
+      h += plan.reste.map(function(r, j){
+        var l = r.lot;
+        return '<div style="border-top:1px solid var(--line);padding:8px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span style="flex:1 1 220px"><b>' + esc(l.nom) + '</b><span class="muted" style="display:block;font-size:13px">' + (+l.av ? l.av + ' % fait · ' : '') + (cctpRefs(l.id) ? cctpRefs(l.id) + ' élément(s) rattaché(s)' : 'rien de rattaché') + (+l.ht ? ' · montant reporté si fondu' : '') + '</span></span>' +
+          '<select data-cc="' + j + '" style="min-height:44px;flex:1 1 260px">' + opts(r.act) + '<option value="g"' + (r.act === 'g' ? ' selected' : '') + '>Garder tel quel</option>' + (r.plein ? '' : '<option value="s"' + (r.act === 's' ? ' selected' : '') + '>Supprimer (lot vide)</option>') + '</select></div>';
+      }).join('');
+    }
+    h += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="btn pri big" type="button" id="cc-ok">✓ Appliquer au chantier</button></div>';
+    v.innerHTML = h;
+    [].forEach.call(v.querySelectorAll('[data-cc]'), function(s){ s.onchange = function(){ plan.reste[+s.getAttribute('data-cc')].act = s.value; }; });
+    v.querySelector('#cc-ok').onclick = function(){ appliquerCctp(c, plan, bg.querySelector('#cc-t').value); bg.remove(); };
+  }
+  bg.querySelector('#cc-p').onclick = voir;
+  bg.querySelector('#cc-t').oninput = function(){ v.innerHTML = ''; };
+  voir();
+}
+function appliquerCctp(c, plan, txt){
+  var cr = 0, up = 0, fo = 0, su = 0, cibles = [];
+  plan.lignes.forEach(function(r){
+    var it = r.it, nom = it.num + ' — ' + it.nom, l = r.lot;
+    if (l) { if (l.nom !== nom) { l.nom = nom; up++; } }
+    else { l = { id:uid(), chantierId:c.id, nom:nom, cat:'Autre', interv:null, statut:'chiffrage', av:0, debut:'', fin:'', notes:'Créé d\'après le CCTP le ' + new Date().toLocaleDateString('fr-FR') }; D.lots.push(l); cr++; }
+    if (it.ent && !entrepriseOf(l)) { var iv = cctpIv(it.ent, nom); if (iv) { l.interv = iv.id; delete l.entrepriseNom; if (l.statut === 'chiffrage' || !l.statut) l.statut = 'attribue'; } }
+    l.cctp = true; save('lots', l); cibles.push(l);
+  });
+  plan.reste.forEach(function(r){
+    var l = r.lot, a = r.act;
+    if (a && a.charAt(0) === 'f') {
+      var t = cibles[+a.slice(1)]; if (!t) return;
+      ['reserves', 'factures', 'pointages', 'messages'].forEach(function(k){ (D[k] || []).forEach(function(x){ if (x.lotId == l.id) { x.lotId = t.id; save(k, x); } }); });
+      if (+l.ht) { t.ht = (+t.ht || 0) + (+l.ht); if (!t.tva && l.tva) t.tva = l.tva; }
+      if (!t.interv && l.interv) t.interv = l.interv;
+      if (+l.av > +t.av && !(+t.av)) t.av = l.av;
+      if (!t.debut && l.debut) { t.debut = l.debut; t.fin = l.fin || l.debut; }
+      t.notes = ((t.notes ? t.notes + '\n' : '') + 'Reprend l\'ancien lot « ' + l.nom + ' » (CCTP, ' + new Date().toLocaleDateString('fr-FR') + ')');
+      save('lots', t);
+      D.lots = D.lots.filter(function(x){ return x.id !== l.id; }); if (!FB.demo) FB.del('lots', l.id).catch(function(e){ toast('⚠ Suppression impossible : ' + (e && e.message || e)); });
+      fo++;
+    } else if (a === 's' && !r.plein) {
+      D.lots = D.lots.filter(function(x){ return x.id !== l.id; }); if (!FB.demo) FB.del('lots', l.id).catch(function(e){ toast('⚠ Suppression impossible : ' + (e && e.message || e)); });
+      su++;
+    }
+  });
+  c.cctpLots = String(txt || '').trim(); c.lotsCctp = new Date().toISOString(); save('chantiers', c);
+  toast('Lots alignés sur le CCTP : ' + [up && up + ' renommé' + (up > 1 ? 's' : ''), cr && cr + ' créé' + (cr > 1 ? 's' : ''), fo && fo + ' fondu' + (fo > 1 ? 's' : ''), su && su + ' supprimé' + (su > 1 ? 's' : '')].filter(Boolean).join(', ') + '.');
+  renderAll();
+}
 /* [Chiffrage → Chantier] 13/11/2026 — la synthèse envoyée par Phénix Chiffrage (phenix_chantier_import/{projetId}) est reprise TOUTE SEULE :
    - dossier sans chantier ouvert depuis la Synthèse : le chantier est créé avec ses lots (creerDepuisChiffrage) ;
    - chantier existant : à l'ouverture, si Chiffrage a envoyé une synthèse plus récente que la dernière reprise (c.chiffrageMaj), on l'applique.
@@ -1164,6 +1276,8 @@ function appliquerChiffrage(c, data){
       if (it.debut && it.fin && !l.datesManuelles && (l.debut !== it.debut || l.fin !== it.fin) && !(+l.av > 0)) { l.debut = it.debut; l.fin = it.fin; av = true; }
       if ((l.statut === 'chiffrage' || l.statut === 'attribue' || !l.statut) && l.statut !== st && !(+l.av > 0)) { l.statut = st; av = true; }
       if (av) up++;
+    } else if (c.lotsCctp) {
+      return;   /* [CCTP] lots déjà alignés sur le CCTP : on ne recrée pas les anciens lots du chiffrage */
     } else {
       l = { id:uid(), chantierId:c.id, nom:nom, cat:'Autre', interv:null, statut:st, ht:it.montantHt, tva:it.tva, av:0, debut:it.debut || '', fin:it.fin || '', notes:'Importé depuis Phénix Chiffrage le ' + new Date().toLocaleDateString('fr-FR') };
       D.lots.push(l); pris[l.id] = 1; cr++; av = true;
