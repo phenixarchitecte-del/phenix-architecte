@@ -1175,9 +1175,20 @@ function cctpPlan(c, items){
   });
   return { lignes:lignes, reste:reste };
 }
+function estMds(c){ var t = (c.nom || '') + ' ' + (c.client || '') + ' ' + (c.adresse || ''); return String(c.projetId || '').indexOf('250013') >= 0 || /\bmds\b|maison de sant|\bapsv\b/i.test(t); }
+/* [CCTP MDS] 30/11/2026 — demandé par Maxime : la MDS Pontgibaud est alignée TOUTE SEULE sur son CCTP signé, une fois, à l'ouverture de Chantier
+   (lots repris, créés, anciens lots du chiffrage fondus ou supprimés s'ils sont vides). Ensuite, le bouton « Lots selon le CCTP » reste disponible. */
+function cctpAutoMds(){
+  if (FB.demo || S.role === 'chantier') return;
+  D.chantiers.forEach(function(c){
+    if (c.lotsCctp || !estMds(c)) return;
+    var items = cctpParse(CCTP_MDS), plan = cctpPlan(c, items);
+    appliquerCctp(c, plan, CCTP_MDS);
+  });
+}
 function sheetCctp(){
   var c = chantier(); if (!c) return; var bg = document.createElement('div'); bg.className = 'sheetbg';
-  var mds = String(c.projetId) === '250013' || /\bmds\b|maison de sant|pontgibaud/i.test((c.nom || '') + ' ' + (c.client || '') + ' ' + (c.adresse || ''));
+  var mds = estMds(c);
   var txt = c.cctpLots || (mds ? CCTP_MDS : lotsOf().map(function(l, i){ return lotNum(l, i) + ' ' + lotLabel(l) + ' | ' + entrepriseOf(l); }).join('\n'));
   var plan = null;
   bg.innerHTML = '<div class="sheet" style="max-width:760px"><div class="eyebrow">Lots selon le CCTP · ' + esc(c.nom || '') + '</div>' +
@@ -2805,7 +2816,7 @@ function cliStart(){
 }
 function startData(){
   var n = 0, any = function(){ ensureChantier(); if (S.screen === 'home') { renderTop(); renderHome(); return; } renderTop(); renderTabs(); renderBureau(); renderTiles(); applyStage(); renderGx(); };
-  ['chantiers', 'lots', 'intervenants', 'reserves', 'crs', 'factures', 'plans', 'messages', 'pointages'].forEach(function(k){ FB.listen(k, function(a, pend){ D[k] = a; S.pending = !!pend; if (k === 'chantiers') cliStart(); if (k === 'intervenants' || k === 'lots' || k === 'chantiers') { n |= { chantiers:1, lots:2, intervenants:4 }[k]; if (n === 7 && !S.loaded) { S.loaded = true; ouvrirVoulu(); } } any(); }); });
+  ['chantiers', 'lots', 'intervenants', 'reserves', 'crs', 'factures', 'plans', 'messages', 'pointages'].forEach(function(k){ FB.listen(k, function(a, pend){ D[k] = a; S.pending = !!pend; S.vusCol = S.vusCol || {}; S.vusCol[k] = 1; if (Object.keys(S.vusCol).length === 9 && !S.cctpFait) { S.cctpFait = true; setTimeout(function(){ try{ cctpAutoMds(); }catch(e){ console.warn('CCTP MDS', e); } }, 0); } if (k === 'chantiers') cliStart(); if (k === 'intervenants' || k === 'lots' || k === 'chantiers') { n |= { chantiers:1, lots:2, intervenants:4 }[k]; if (n === 7 && !S.loaded) { S.loaded = true; ouvrirVoulu(); } } any(); }); });
 }
 var ADMIN_EMAILS = ['contact@phenixarchitecte.fr'];   /* même repli que l'ancien Chantier */
 function authed(email){
