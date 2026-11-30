@@ -2803,6 +2803,34 @@ function ctVersClient(c, rec, cr){
     if ($('overlay').className !== 'on') renderAll();
   });
 }
+/* [Modifier 30/11/2026] Maxime : pouvoir rouvrir et modifier TOUS les comptes rendus et constats déjà enregistrés.
+   Le document est remis dans l'écran à remplir (textes, présents, points, photos, signatures) ; « Enregistrer » remplace la version
+   précédente (même n°, pas de nouvelles réserves en double). */
+function ctEditer(id){
+  var rec = D.crs.filter(function(y){ return String(y.id) === String(id); })[0]; if (!rec) return;
+  var type = rec.type === 'litige' ? 'litige' : 'cr';
+  if (rec.chantierId != S.cid) { var y = D.chantiers.filter(function(z){ return z.id == rec.chantierId; })[0]; if (y) { S.cid = y.id; lk('px2.cid', String(S.cid)); } }
+  if (ctHas(S.cid, type)) { if (!confirm('Un brouillon de ' + (type === 'cr' ? 'compte rendu' : 'constat') + ' est déjà en cours sur ce chantier.\n\nOK : le mettre de côté et modifier ' + (rec.num || 'ce document') + ' (le brouillon sera perdu).\nAnnuler : ne rien faire.')) return; }
+  toast('Ouverture de ' + (rec.num || 'ce document') + '…');
+  var src = function(x){ return ctSrc(x).then(function(du){ return du || ''; }).catch(function(){ return ''; }); };
+  var pts = rec.points || rec.desordres || [], c = chantier();
+  var jobs = [];
+  var des = pts.map(function(d, i){ var o = { id:d.id || ('d' + i), n:d.n || i + 1, lotId:d.lotId, lotNom:d.lot || '', gravite:d.gravite || 'important', titre:d.titre || '', description:d.description || '', lieu:d.lieu || '', action:d.action || '', delai:d.delai || '', photos:[], pastilles:(d.pastilles || []).slice() };
+    (d.photos || []).forEach(function(ph, k){ jobs.push(src(ph).then(function(du){ if (du) o.photos.push({ id:'f' + i + '_' + k, dataUrl:du, t:'' }); })); }); return o; });
+  var photosG = []; (rec.photos || []).filter(function(ph){ return !ph.pointId; }).forEach(function(ph, k){ jobs.push(src(ph).then(function(du){ if (du) photosG.push({ id:'g' + k, dataUrl:du, t:'' }); })); });
+  var sig = {}; Object.keys(rec.signatures || {}).forEach(function(k){ var x = rec.signatures[k]; jobs.push(src(x).then(function(du){ if (du) sig[k] = { dataUrl:du, nom:x.nom, qualite:x.qualite || '', t:x.t || '' }; })); });
+  var pim = {}; Object.keys(rec.planImgs || {}).forEach(function(k){ var x = rec.planImgs[k]; jobs.push(src(x).then(function(du){ if (du) pim[k] = { dataUrl:du, nom:x.nom, page:x.page, planId:x.planId }; })); });
+  Promise.all(jobs).then(function(){
+    var base = ctBase(c), have = {}, onIds = {}; (rec.presentsListe || []).forEach(function(q){ onIds[q.id] = 1; });
+    base.forEach(function(q){ have[q.id] = q; q.on = !!onIds[q.id]; });
+    (rec.destinataires || []).concat(rec.presentsListe || []).forEach(function(q){ if (!have[q.id]) { have[q.id] = { id:q.id, nom:q.nom, qualite:q.qualite || '', on:!!onIds[q.id] }; base.push(have[q.id]); } if (q.mail) have[q.id].mail = q.mail; });
+    var avl = {}; (rec.propositions || []).forEach(function(q){ avl[q.lotId] = q.a; });
+    CT = { type:type, id:rec.id, cid:S.cid, editId:rec.id, editNum:rec.num, date:rec.date || ctDay(), heure:rec.heure || '', objet:rec.objet || CT_K[type].obj, meteo:rec.meteo || '', presents:base, desordres:des, avancement:rec.avancement || '', avLots:avl, decisions:rec.decisions || '',
+      photosG:photosG, prochaineDate:rec.prochaineDate || '', prochaineHeure:rec.prochaineHeure || '', prochaineNote:rec.prochaineDate || rec.prochaineHeure ? (rec.prochaineNote || '') : (rec.prochaineNote || rec.prochaine || ''), conclusion:rec.conclusion || '', signatures:sig, planImgs:pim, reserves:false, creeLe:rec.createdAt || new Date().toISOString() };
+    CTS.open = null; S.ctDrafts = S.ctDrafts || {}; ctPut(); ctPrefill(); ctRender(); ctLibs().catch(function(){}); pdfLib().catch(function(){});
+    toast('Vous modifiez ' + (rec.num || 'ce document') + ' : « Enregistrer » remplacera la version précédente.');
+  });
+}
 function ctSave(){
   if (!CT || CTS.busy) return; var c = chantier(); if (!c) return; var cr = CT.type === 'cr', it = ctItem(true);
   if (!cr && !CT.desordres.length && !confirm('Aucun désordre saisi. Enregistrer quand même le constat ?')) return;
@@ -2810,15 +2838,22 @@ function ctSave(){
   if (vide.length && !confirm('Le ' + it + ' n° ' + vide.map(function(d){ return d.n; }).join(', ') + ' n\'a pas de description. Enregistrer quand même ?')) return;
   var nm = ctNbMemos(); if (nm && !confirm(nm + ' mémo' + (nm > 1 ? 's' : '') + ' vocal' + (nm > 1 ? 'aux' : '') + ' pas encore retranscrit' + (nm > 1 ? 's' : '') + '. Enregistrer quand même ? Les mémos seront joints au document, à écouter dans l\'onglet « Comptes rendus ».')) return;
   CTS.busy = true; ctStopMic();
-  var rec = ctRecord(true);
-  D.crs.push(rec); save('crs', rec);
-  if (cr) { if (!rec.aValider) validerCR(rec.id); }
+  var rec = ctRecord(true), edite = CT.editId != null;
+  rec.prochaineDate = CT.prochaineDate || ''; rec.prochaineHeure = CT.prochaineHeure || ''; rec.prochaineNote = CT.prochaineNote || '';
+  if (edite) {   /* [Modifier] même document : on remplace la version précédente, sans nouvelles réserves ni nouvelle validation */
+    var old = D.crs.filter(function(y){ return String(y.id) === String(CT.editId); })[0] || {};
+    rec.id = old.id != null ? old.id : CT.editId; rec.num = old.num || CT.editNum || rec.num; rec.createdAt = old.createdAt || rec.createdAt; rec.modifieLe = new Date().toISOString();
+    rec.memos = (old.memos || []).concat(rec.memos || []); if (old.client) rec.client = old.client; if (old.envois) rec.envois = old.envois; rec.aValider = !!old.aValider; if (old.auteur) rec.auteur = old.auteur;
+    D.crs = D.crs.filter(function(y){ return String(y.id) !== String(rec.id); }); D.crs.push(rec); save('crs', rec);
+  } else { D.crs.push(rec); save('crs', rec); }
+  if (edite) {}
+  else if (cr) { if (!rec.aValider) validerCR(rec.id); }
   else if (CT.reserves) { var n = D.reserves.filter(function(r){ return r.chantierId == c.id; }).length;
     rec.desordres.forEach(function(d){ n++; var rs = { id:uid(), chantierId:c.id, ref:'R' + String(n).padStart(2, '0'), titre:d.titre || (d.description.length > 70 ? d.description.slice(0, 67) + '…' : d.description) || 'Désordre n° ' + d.n, description:d.description + (d.action ? '\nReprise demandée : ' + d.action : ''), lieu:d.lieu, lotId:d.lotId, intervId:(ctLot(d.lotId) || {}).interv || null, priorite:d.gravite === 'bloquant' ? 'haute' : 'normale', origine:'constat ' + rec.num, echeance:d.delai || '', statut:'ouverte', dateLevee:'', photos:d.photos.slice(0, 6).map(function(p){ return { mediaId:p.mediaId, caption:'' }; }) }; D.reserves.push(rs); save('reserves', rs); }); }
   ctDel(ctKey(CT.cid, CT.type)); var K = CT_K[CT.type], nb = rec.desordres ? rec.desordres.length : rec.points.length; CT = null; CTS.busy = false; CTS.open = null;
   var o = $('overlay'); o.className = ''; o.innerHTML = ''; document.body.classList.remove('ct-on'); renderAll();
   var bg = document.createElement('div'); bg.className = 'sheetbg';
-  bg.innerHTML = '<div class="sheet"><div class="eyebrow">' + K.court + ' ' + esc(rec.num) + ' enregistré</div><h2 style="font-size:24px">' + nb + ' ' + it + (nb > 1 ? 's' : '') + (cr ? ' relevé' : ' constaté') + (nb > 1 ? 's' : '') + '</h2><div class="muted">' + (S.online ? 'Envoyé dans le dossier du chantier' : '⚠ Hors ligne : il partira dès le retour du réseau. Gardez l\'onglet ouvert') + '. ' + (cr && rec.aValider ? 'Il attend la validation au bureau. ' : '') + 'Vous le retrouvez dans l\'onglet « Comptes rendus ».</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn big pri" type="button" id="cts-mail">✉ Envoyer par mail</button><button class="btn big" type="button" id="cts-cli">👁 Montrer au client</button><button class="btn big" type="button" id="cts-pdf">📄 Télécharger le PDF</button><button class="btn big ghost" type="button" data-x="1">Fermer</button></div></div>';
+  bg.innerHTML = '<div class="sheet"><div class="eyebrow">' + K.court + ' ' + esc(rec.num) + (edite ? ' modifié' : ' enregistré') + '</div><h2 style="font-size:24px">' + nb + ' ' + it + (nb > 1 ? 's' : '') + (cr ? ' relevé' : ' constaté') + (nb > 1 ? 's' : '') + '</h2><div class="muted">' + (S.online ? 'Envoyé dans le dossier du chantier' : '⚠ Hors ligne : il partira dès le retour du réseau. Gardez l\'onglet ouvert') + '. ' + (cr && rec.aValider ? 'Il attend la validation au bureau. ' : '') + 'Vous le retrouvez dans l\'onglet « Comptes rendus ».</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn big pri" type="button" id="cts-mail">✉ Envoyer par mail</button><button class="btn big" type="button" id="cts-cli">👁 Montrer au client</button><button class="btn big" type="button" id="cts-pdf">📄 Télécharger le PDF</button><button class="btn big ghost" type="button" data-x="1">Fermer</button></div></div>';
   document.body.appendChild(bg);
   bg.onclick = function(e){ if (e.target === bg || (e.target.getAttribute && e.target.getAttribute('data-x'))) bg.remove(); };
   $('cts-pdf').onclick = function(){ ctPdf(rec); };
@@ -2991,7 +3026,7 @@ function ctEnvoyer(rec){
 function ctListHtml(){
   var l = D.crs.filter(function(c){ return c.type === 'litige' && c.chantierId == S.cid; }).sort(function(a, b){ return String(b.date + b.heure).localeCompare(String(a.date + a.heure)); });
   var v = D.crs.filter(function(c){ return c.type !== 'litige' && c.chantierId == S.cid; }).sort(function(a, b){ return String(b.date + (b.heure || '')).localeCompare(String(a.date + (a.heure || ''))); });
-  var row = function(c, sub){ return '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:10px"><span style="flex:1 1 260px"><b>' + esc(c.num || 'CR') + ' · ' + frDate(c.date) + (c.heure ? ' à ' + esc(c.heure) : '') + '</b><span class="muted" style="display:block">' + sub + '</span></span>' + (c.memos || []).map(function(m, i){ return '<button class="btn" type="button" data-memo="' + esc(c.id) + '|' + i + '" title="' + esc(m.champ || '') + '">🔊 Mémo ' + (i + 1) + '</button>'; }).join('') + '<button class="btn" type="button" data-ctpdf="' + esc(c.id) + '">📄 PDF</button><button class="btn" type="button" data-ctmail="' + esc(c.id) + '">✉ Envoyer</button><button class="btn" type="button" data-ctcli="' + esc(c.id) + '" aria-pressed="' + !!c.client + '">' + (c.client ? '✓ Visible par le client · Retirer' : '👁 Montrer au client') + '</button></div>' + (c.envois && c.envois.length ? '<span class="muted" style="flex-basis:100%;font-size:13px">✉ Mail préparé le ' + frDate(String(c.envois[c.envois.length - 1].le).slice(0, 10)) + ' pour ' + c.envois[c.envois.length - 1].a.length + ' destinataire' + (c.envois[c.envois.length - 1].a.length > 1 ? 's' : '') + '</span>' : ''); };
+  var row = function(c, sub){ return '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:10px"><span style="flex:1 1 260px"><b>' + esc(c.num || 'CR') + ' · ' + frDate(c.date) + (c.heure ? ' à ' + esc(c.heure) : '') + '</b>' + (c.modifieLe ? '<span class="muted" style="font-size:12px"> · modifié le ' + frDate(c.modifieLe) + '</span>' : '') + '<span class="muted" style="display:block">' + sub + '</span></span>' + '<button class="btn pri" type="button" data-ctedit="' + esc(c.id) + '">✎ Modifier</button>' + (c.memos || []).map(function(m, i){ return '<button class="btn" type="button" data-memo="' + esc(c.id) + '|' + i + '" title="' + esc(m.champ || '') + '">🔊 Mémo ' + (i + 1) + '</button>'; }).join('') + '<button class="btn" type="button" data-ctpdf="' + esc(c.id) + '">📄 PDF</button><button class="btn" type="button" data-ctmail="' + esc(c.id) + '">✉ Envoyer</button><button class="btn" type="button" data-ctcli="' + esc(c.id) + '" aria-pressed="' + !!c.client + '">' + (c.client ? '✓ Visible par le client · Retirer' : '👁 Montrer au client') + '</button></div>' + (c.envois && c.envois.length ? '<span class="muted" style="flex-basis:100%;font-size:13px">✉ Mail préparé le ' + frDate(String(c.envois[c.envois.length - 1].le).slice(0, 10)) + ' pour ' + c.envois[c.envois.length - 1].a.length + ' destinataire' + (c.envois[c.envois.length - 1].a.length > 1 ? 's' : '') + '</span>' : ''); };
   var br = ['cr', 'litige'].filter(function(t){ return ctHas(S.cid, t); });
   var hb = br.length ? '<div class="card" style="max-width:720px;margin-bottom:14px;display:flex;flex-direction:column;gap:10px;border:2px solid rgba(252,211,77,.7)"><div class="eyebrow">Brouillons en cours · gardés sur cet appareil, pas encore enregistrés</div>' + br.map(function(t){ return '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1 1 240px"><b>' + (t === 'cr' ? 'Compte rendu de chantier' : 'Constat des désordres') + '</b><span class="muted" style="display:block">Repris là où vous l\'avez laissé ; « Enregistrer » à la fin pour le classer.</span></span><button class="btn pri" type="button" data-ctgo="' + t + '">Reprendre</button></div>'; }).join('') + '</div>' : '';
   var h = hb + '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px"><button class="btn big pri" type="button" data-ctgo="cr">📋 ' + (ctHas(S.cid, 'cr') ? 'Reprendre le compte rendu' : 'Compte rendu de chantier') + '</button><button class="btn big" type="button" data-ctgo="litige" style="border-color:rgba(252,211,77,.6)">⚠ ' + (ctHas(S.cid, 'litige') ? 'Reprendre le constat' : 'Constat des désordres') + '</button></div>';
@@ -3003,6 +3038,7 @@ function ctListBind(root){
   [].forEach.call(root.querySelectorAll('[data-memo]'), function(b){ b.onclick = function(){ var p = b.getAttribute('data-memo').split('|'), c = D.crs.filter(function(y){ return String(y.id) === p[0]; })[0], m = c && (c.memos || [])[+p[1]]; if (!m) return; ctSrc(m).then(function(du){ if (du) new Audio(du).play(); else toast('Mémo introuvable (réseau ?).'); }); }; });
   [].forEach.call(root.querySelectorAll('[data-ctpdf]'), function(b){ b.onclick = function(){ var c = D.crs.filter(function(y){ return String(y.id) === b.getAttribute('data-ctpdf'); })[0]; if (c) ctPdf(c); }; });
   [].forEach.call(root.querySelectorAll('[data-ctgo]'), function(b){ b.onclick = function(){ ctOpen(b.getAttribute('data-ctgo')); }; });
+  [].forEach.call(root.querySelectorAll('[data-ctedit]'), function(b){ b.onclick = function(){ ctEditer(b.getAttribute('data-ctedit')); }; });
   [].forEach.call(root.querySelectorAll('[data-ctcli]'), function(b){ b.onclick = function(){ var c = D.crs.filter(function(y){ return String(y.id) === b.getAttribute('data-ctcli'); })[0]; if (c) { b.disabled = true; ctClientBascule(c, !c.client); } }; });
   [].forEach.call(root.querySelectorAll('[data-ctmail]'), function(b){ b.onclick = function(){ var c = D.crs.filter(function(y){ return String(y.id) === b.getAttribute('data-ctmail'); })[0]; if (c) ctEnvoyer(c); }; });
 }
