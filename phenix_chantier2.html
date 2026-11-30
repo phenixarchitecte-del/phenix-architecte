@@ -691,7 +691,7 @@ function loadMaquette(){
   if (!c || FB.demo || !c.projetId) { px3Free(); M3.why = 'pid'; showTiles(true); return; }
   if (M3.cid === c.id) return; M3.cid = c.id; px3Free(); showTiles(false);
   FB.fiche(c.projetId).then(function(f){
-    var m = f && f.maquette; if (!(m && m.on && (m.n || m.url))) { M3.why = 'off'; showTiles(true); return; }
+    var m = f && f.maquette; if (!(m && (m.n || m.url))) { M3.why = 'off'; showTiles(true); return; }   /* [30/11/2026] Chantier est interne : la maquette s'affiche même si elle n'est pas encore montrée au client */
     S.maq = m;
     var go = function(){
       try{
@@ -2265,6 +2265,16 @@ function gxDock(c, x){
     return '<button type="button" class="dk" data-gdk="' + t[0] + '"' + (act === t[0] ? ' aria-current="page"' : '') + '>' + gxI(t[1], null, 20) + '<span>' + t[2] + '</span>' + (t[3] ? '<em>' + esc(t[3]) + '</em>' : '') + '</button>';
   }).join('') + '</nav>';
 }
+/* [30/11/2026] « ↻ Maquette 3D » : ouvre l'Atelier du carnet de ce dossier directement (déposer .obj + .mtl, Enregistrer) ;
+   au retour sur l'onglet Chantier, la nouvelle maquette est rechargée. */
+function gxMajMaquette(c){
+  if (!c || !c.projetId) { toast('Ce chantier n\'est pas relié à un dossier : pas de maquette à mettre à jour.'); return; }
+  var w = window.open('phenix_carnet.html?projet=' + encodeURIComponent(c.projetId) + '&atelier=1', '_blank');
+  if (!w) { toast('Autorisez l\'ouverture d\'un nouvel onglet pour accéder à l\'Atelier.'); return; }
+  toast('Atelier ouvert dans un nouvel onglet : déposez le .obj et le .mtl, puis « Enregistrer ». La maquette se recharge ici à votre retour.');
+  var re = function(){ if (document.visibilityState !== 'visible') return; document.removeEventListener('visibilitychange', re); M3.cid = null; M3.failed = false; setTimeout(function(){ boot2(); }, 800); };
+  setTimeout(function(){ document.addEventListener('visibilitychange', re); }, 1500);
+}
 /* l'interface du plateau */
 function renderGx(){
   var hud = $('gx-hud'); if (!hud) return;
@@ -2277,7 +2287,7 @@ function renderGx(){
   h += '<span class="gx-sync" title="' + (!S.online ? 'Hors ligne' : S.pending ? 'Envoi en cours' : 'Synchronisé') + '">' + (!S.online ? '⚠ Hors ligne' : S.pending ? '⟳' : gxI('done', '#2fc47a', 14)) + '</span>' + (VIS ? '<span class="gx-sub" style="color:var(--gx-sky)">● Visite · ' + visAge() + '</span>' : '') + (c.dossierUrl ? '<a class="gx-ib" href="' + esc(c.dossierUrl) + '" target="_blank" rel="noopener noreferrer" title="Ouvrir le dossier" aria-label="Ouvrir le dossier">↗</a>' : '') + '</div>';
   if (S.gxPlan && !S.vis) h += gxPlanning();
   /* commandes de la maquette : petites, à droite, jamais par-dessus les lots */
-  if (!M3.failed && !S.drawer) h += '<div id="gx-ctl"><button type="button" class="gx-ib" id="gx-over" title="Vue d\'ensemble" aria-label="Vue d\'ensemble">' + gxI('home', null, 18) + '</button><button type="button" class="gx-ib" data-gin="' + (S.in3d === 'in' ? 'out' : 'in') + '" title="' + (S.in3d === 'in' ? 'Revenir à l\'extérieur' : 'Voir l\'intérieur') + '" style="width:auto;padding:0 12px;font:600 12.5px var(--gx-sans)">' + (S.in3d === 'in' ? 'Extérieur' : 'Intérieur') + '</button></div>';
+  if (!S.drawer) h += '<div id="gx-ctl">' + (c.projetId && S.role !== 'chantier' ? '<button type="button" class="gx-ib" id="gx-mq" title="Mettre à jour la maquette 3D (Atelier du carnet)" style="width:auto;padding:0 12px;font:600 12.5px var(--gx-sans)">↻ Maquette 3D</button>' : '') + (M3.failed ? '' : '<button type="button" class="gx-ib" id="gx-over" title="Vue d\'ensemble" aria-label="Vue d\'ensemble">' + gxI('home', null, 18) + '</button><button type="button" class="gx-ib" data-gin="' + (S.in3d === 'in' ? 'out' : 'in') + '" title="' + (S.in3d === 'in' ? 'Revenir à l\'extérieur' : 'Voir l\'intérieur') + '" style="width:auto;padding:0 12px;font:600 12.5px var(--gx-sans)">' + (S.in3d === 'in' ? 'Extérieur' : 'Intérieur') + '</button>') + '</div>';
   if (!S.vis) h += gxLotsPanel(c, x).replace('<div id="gx-lots" class="gx-pan">', '<div id="gx-lots" class="gx-pan"' + (S.gxPlan && window.innerWidth > 900 ? ' style="top:' + (76 + gxPlanH() + 10) + 'px"' : '') + '>');
 
   if (S.vis) {
@@ -2300,6 +2310,7 @@ function renderGx(){
   var fls = gxFlags(x); [].forEach.call(hud.querySelectorAll('[data-mis]'), function(b){ b.onclick = function(){ var f = fls[+b.getAttribute('data-mis')]; if (!f) return; if (f.tab) gxOpen(f.tab); else if (/visite|compte rendu/i.test(f.txt)) ctOpen('cr'); else sheetEtape(c.etape || 1); }; });
   [].forEach.call(hud.querySelectorAll('[data-glot]'), function(b){ b.onclick = function(){ var l = D.lots.filter(function(y){ return y.id == b.getAttribute('data-glot'); })[0]; if (!l) return; S.lotId = l.id; S.gxSel = ''; try{ var z = zoneOf(l); if (z && PX() && PX().ready && M3.inited) PX().focus(z); }catch(e){} gxOpen('lots'); renderGx(); }; });
   on('gx-newlot', function(){ sheetLot(); });
+  on('gx-mq', function(){ gxMajMaquette(c); });
   [].forEach.call(hud.querySelectorAll('[data-gdoc]'), function(b){ b.onclick = function(){ ctOpen(b.getAttribute('data-gdoc')); }; });
   [].forEach.call(hud.querySelectorAll('[data-gbr]'), function(b){ b.onclick = function(){ var p = b.getAttribute('data-gbr').split('|'), y = D.chantiers.filter(function(z){ return String(z.id) === p[0]; })[0]; if (!y) return; S.cid = y.id; lk('px2.cid', String(S.cid)); S.lotId = null; M3.cid = null; gxClose(); boot2(); setTimeout(function(){ ctOpen(p[1] || 'litige'); }, 400); }; });
   [].forEach.call(hud.querySelectorAll('[data-gdk]'), function(b){ b.onclick = function(){ var t = b.getAttribute('data-gdk');
