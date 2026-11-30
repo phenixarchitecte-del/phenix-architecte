@@ -474,7 +474,8 @@ function ico(k){
 /* ═══════════ Utilitaires ═══════════ */
 function $(id){ return document.getElementById(id); }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
-function uid(){ return Date.now() * 1000 + Math.floor(Math.random() * 1000); }
+var UID_LAST = 0;
+function uid(){ var v = Date.now() * 1000 + Math.floor(Math.random() * 1000); if (v <= UID_LAST) v = UID_LAST + 1; UID_LAST = v; return v; }   /* [30/11/2026] jamais deux fois le même n°, même créés dans la même milliseconde */
 function today(){ return new Date().toISOString().slice(0, 10); }
 function frDate(iso){ if (!iso) return ''; var p = String(iso).slice(0, 10).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : iso; }
 function norm(s){ return String(s || '').toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae').normalize('NFD').replace(/[̀-ͯ]/g, ''); }
@@ -1232,6 +1233,36 @@ function cctpAutoMds(){
     cctpParse(CCTP_MDS).forEach(function(it){ if (!it.ent) return; var l = D.lots.filter(function(x){ return x.chantierId == c.id && cctpNu(x.nom) === cctpNu(it.nom); })[0];
       if (l && !entrepriseOf(l)) { var iv = cctpIv(it.ent, l.nom); if (iv) { l.interv = iv.id; delete l.entrepriseNom; if (l.statut === 'chiffrage' || !l.statut) l.statut = 'attribue'; save('lots', l); n++; } } });
     if (n) { toast(n + ' entreprise' + (n > 1 ? 's' : '') + ' ajoutée' + (n > 1 ? 's' : '') + ' sur les lots de la MDS.'); renderAll(); }
+    /* [30/11/2026] Maxime : « supprime les lots en double ». La MDS doit avoir exactement les 8 lots du CCTP :
+       - deux lots au même nom → on garde le plus rempli, l'autre y est fondu (réserves, factures, pointages, messages déplacés) puis supprimé ;
+       - un lot hors CCTP → fondu dans le lot du CCTP du même métier (sinon supprimé s'il est vide, gardé s'il contient quelque chose). */
+    var items = cctpParse(CCTP_MDS), cles = items.map(function(it){ return cctpNu(it.nom); });
+    var poids = function(l){ return (+l.av || 0) * 1000 + cctpRefs(l.id) * 100 + (+l.ht ? 10 : 0) + (entrepriseOf(l) ? 1 : 0); };
+    var fondre = function(l, t){
+      ['reserves', 'factures', 'pointages', 'messages'].forEach(function(k){ (D[k] || []).forEach(function(x){ if (x.lotId == l.id) { x.lotId = t.id; save(k, x); } }); });
+      if (+l.ht && !(+t.ht)) { t.ht = l.ht; if (!t.tva && l.tva) t.tva = l.tva; }
+      if (!t.interv && l.interv) t.interv = l.interv;
+      if (+l.av > (+t.av || 0)) t.av = l.av;
+      if (!t.debut && l.debut) { t.debut = l.debut; t.fin = l.fin || l.debut; }
+      save('lots', t); suppr(l);
+    };
+    var suppr = function(l){ D.lots = D.lots.filter(function(x){ return x.id !== l.id; }); if (!FB.demo) FB.del('lots', l.id).catch(function(e){ toast('⚠ Suppression impossible : ' + (e && e.message || e)); }); m++; };
+    var m = 0, garde = {};
+    D.lots.filter(function(x){ return x.chantierId == c.id; }).sort(function(a, b){ return poids(b) - poids(a); }).forEach(function(l){
+      var k = cctpNu(l.nom), i = cles.indexOf(k);
+      if (i >= 0) { if (garde[k]) fondre(l, garde[k]); else garde[k] = l; return; }
+      var fa = cctpFam(l.nom), j = -1; items.forEach(function(it, q){ if (j < 0 && Object.keys(cctpFam(it.nom)).some(function(f){ return fa[f]; })) j = q; });
+      var t = j >= 0 ? (garde[cles[j]] || D.lots.filter(function(x){ return x.chantierId == c.id && cctpNu(x.nom) === cles[j]; })[0]) : null;
+      if (t) fondre(l, t); else if (!(+l.av) && !cctpRefs(l.id)) suppr(l);
+    });
+    /* un lot du CCTP manquant (deux lots créés avec le même n° le 30/11 : l'un a écrasé l'autre) → recréé */
+    var cr = 0;
+    items.forEach(function(it){ if (D.lots.some(function(x){ return x.chantierId == c.id && cctpNu(x.nom) === cctpNu(it.nom); })) return;
+      var nl = { id:uid(), chantierId:c.id, nom:it.num + ' — ' + it.nom, cat:'Autre', interv:null, statut:'chiffrage', av:0, debut:'', fin:'', cctp:true, notes:'Créé d\'après le CCTP le ' + new Date().toLocaleDateString('fr-FR') };
+      if (it.ent) { var iv2 = cctpIv(it.ent, nl.nom); if (iv2) { nl.interv = iv2.id; nl.statut = 'attribue'; } }
+      D.lots.push(nl); save('lots', nl); cr++; });
+    if (cr) { toast(cr + ' lot' + (cr > 1 ? 's' : '') + ' du CCTP recréé' + (cr > 1 ? 's' : '') + ' sur la MDS.'); renderAll(); }
+    if (m) { toast(m + ' lot' + (m > 1 ? 's' : '') + ' en double retiré' + (m > 1 ? 's' : '') + ' de la MDS : il reste les ' + items.length + ' lots du CCTP.'); renderAll(); }
   });
 }
 function sheetCctp(){
