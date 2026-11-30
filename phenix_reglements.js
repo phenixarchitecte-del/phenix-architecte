@@ -16,6 +16,9 @@
      sinon : « à rattacher » (liste dans la Trésorerie de la Synthèse).
    Un « à confirmer » compte déjà comme réglé, mais il est signalé « ? à confirmer » avec deux boutons.
 
+   30/11/2026 [Règlements rétro] : corrigerMeg ajoute une facture « lue sur le relevé » pour chaque règlement rattaché à un dossier
+   sans facture MEG (tous les relevés déjà importés comptent) : la mission « € Facturer » ne redemande plus une étape payée.
+
    Utilisé par : phenix_synthese.html (fiche du dossier, Trésorerie) et phenix_dossier.html (Facturation).
    Aucun accès réseau ici : les modules passent leurs données et la fonction d'écriture.
    ═══════════════════════════════════════════════════════════════════════════════ */
@@ -315,6 +318,7 @@
   function corrigerMeg(tresorerie, res) {
     if (!res || res.source !== 'MEG') return tresorerie;
     var parNum = {}; res.factures.forEach(function (f) { parNum[f.numero] = f; });
+    var reglesSansFacture = facturesDuReleve(res);   /* [Règlements rétro 30/11/2026] */
     return (tresorerie || []).map(function (d) {
       if (String(d.id || '') !== 'meg_factures' || !Array.isArray(d.factures)) return d;
       return Object.assign({}, d, { factures: d.factures.map(function (f) {
@@ -323,8 +327,31 @@
         if (regle <= num(f.regle) + 0.009) return f;
         var reste = arr(Math.max(0, num(f.ttc) - regle));
         return Object.assign({}, f, { regle: regle, reste: reste, etat: reste <= 0.009 ? 'Payée' : 'Payée partiellement', regleReleve: true });
-      }) });
+      }).concat(reglesSansFacture) });
     });
+  }
+
+  /* [Règlements rétro 30/11/2026] Un client qui a payé a forcément été facturé : chaque règlement vu sur un relevé
+     (même importé avant la mise en place du rapprochement) et rattaché à un dossier sans facture MEG correspondante
+     devient une facture « lue sur le relevé », réglée. La mission « € Facturer » de la Synthèse ne redemande donc plus
+     une étape déjà payée (ex. Gouma), et ça vaut pour tous les relevés déjà importés, sans rien réimporter.
+     La référence porte le n° de devis du dossier, sinon le client porte le nom du dossier, pour que la Synthèse
+     rattache la ligne au bon dossier. Les règlements « à rattacher » (dossier inconnu) ne sont pas concernés. */
+  function facturesDuReleve(res) {
+    var out = [];
+    Object.keys((res && res.dossiers) || {}).forEach(function (pid) {
+      var o = res.dossiers[pid], p = (res.projets || []).filter(function (x) { return String(x.id) === String(pid); })[0] || {};
+      var dv = (o.devis || []).filter(function (d) { return d.statut === 'accepte' || d.statut === 'signe'; })[0] || (o.devis || [])[0];
+      (o.libres || []).forEach(function (e) {
+        if (!(e.reste > 0.009)) return;
+        /* facture MEG du même montant mais sans dossier reconnu : c'est sans doute elle, on ne double pas le chiffre d'affaires */
+        if ((res.facturesSansDossier || []).some(function (f) { return Math.abs(f.ttc - e.reste) <= 0.01 || Math.abs(f.reste - e.reste) <= 0.01; })) return;
+        out.push({ numero: 'FAC-RELEVE-' + String(e.cle).replace(/[^A-Za-z0-9]+/g, '-'), date: e.date, client: p.client || p.nom || o.nom || '',
+          reference: dv ? 'Réf. ' + dv.numero : '', ttc: e.reste, ht: arr(e.reste / 1.2), regle: e.reste, reste: 0, etat: 'Payée',
+          releve: true, projetId: String(pid), libelle: 'Règlement lu sur le relevé · ' + String(e.libelle || '').split(' | ')[0].slice(0, 60) });
+      });
+    });
+    return out;
   }
 
   G.PhenixReglements = { analyser: analyser, corrigerMeg: corrigerMeg, htmlDossier: htmlDossier, htmlARattacher: htmlARattacher, brancher: brancher, euros: euros, cleLibelle: cleLibelle, version: '2026-11-27' };
