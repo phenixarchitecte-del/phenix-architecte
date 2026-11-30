@@ -1994,7 +1994,7 @@ function ctPrefill(){
   var c = chantier(); if (!c) return;
   if (FB.demo) { CTS.proj[c.projetId] = CTS.proj[c.projetId] || { client:'M. et Mme Faure', adresse:'12 route de Pontaumur, 63380 Saint-Hilaire' }; CTS.chf[c.projetId] = CTS.chf[c.projetId] || [{ num:'09', nom:'Carrelage, faïence', entreprise:'[Entreprise carrelage]' }];
     CTS.ann = CTS.ann || [{ id:'a1', entreprise:'[Entreprise menuiserie]', metier:'Menuiserie', nom:'M. Barre', tel:'06 00 00 00 01' }, { id:'a2', entreprise:'[Bureau de contrôle]', metier:'Contrôle technique', nom:'' }, { id:'a3', entreprise:'[Entreprise carrelage]', metier:'Carrelage', nom:'' }]; return; }
-  if (c.projetId && !CTS.proj[c.projetId] && FB.projet) FB.projet(c.projetId).then(function(p){ if (!p) return; CTS.proj[c.projetId] = p; if (CT) { ctMerge(); ctPut(); if ($('overlay').className === 'on') ctRender(); } }).catch(function(){});
+  if (c.projetId && !CTS.proj[c.projetId] && FB.projet) FB.projet(c.projetId).then(function(p){ if (!p) return; CTS.proj[c.projetId] = p; if (CT) { ctMerge(); ctPut(); if ($('overlay').className === 'on' && !CTS.sr) ctRender(); } }).catch(function(){});   /* pas de redessin pendant une dictée */
   if (c.projetId && !CTS.chf[c.projetId] && FB.chImport) {   /* chiffrage en cours + dernier envoi vers Chantier, sans doublon */
     CTS.chf[c.projetId] = [];
     Promise.all([FB.chiffrageLots ? FB.chiffrageLots(c.projetId).catch(function(){ return null; }) : null, FB.chImport(c.projetId).catch(function(){ return null; })]).then(function(r){
@@ -2026,7 +2026,7 @@ function ctClose(){ ctStopMic(); document.body.classList.remove('ct-on'); var o 
 
 /* ─── Dictée (micro de la tablette) ─── */
 function ctBtnOff(b){ if (!b) return; if (b.dataset.html != null) b.innerHTML = b.dataset.html; b.classList.remove('pri'); b.removeAttribute('aria-pressed'); if (b.parentNode) b.parentNode.classList.remove('rec'); }
-function ctStopMic(){ var d = CTS.sr, b = CTS.srBtn; CTS.sr = null; CTS.srBtn = null; if (d) d.stop(); ctBtnOff(b); }
+function ctStopMic(){ var d = CTS.sr, b = CTS.srBtn; CTS.sr = null; CTS.srBtn = null; CTS.srId = null; if (d) d.stop(); ctBtnOff(b); }
 /* [Dictée] moteur commun phenix_dictee.js : un bouton pour commencer (« 🎙 Dicter »), le même pour finir (« ■ Terminer ») ;
    pauses de réflexion possibles ; hésitations retirées ; ensuite le texte se corrige à la main, ou « ↺ Refaire » remet le texte d'avant et réécoute */
 function ctMic(btn, ta){
@@ -2037,9 +2037,12 @@ function ctMic(btn, ta){
   var row = btn.parentNode, avant = ta.value, old = row && row.querySelector('.ctredo'); if (old) old.remove();
   btn.innerHTML = '■ Terminer'; btn.setAttribute('aria-pressed', 'true'); if (row) row.classList.add('rec');
   if (!S.dicteeVu) { S.dicteeVu = 1; toast('Je vous écoute : prenez votre temps, faites des pauses ; touchez « ■ Terminer » quand vous avez fini.'); }
+  /* [30/11/2026] si le formulaire est redessiné pendant la dictée, on écrit dans le champ AFFICHÉ (même identifiant), pas dans l'ancien */
+  var champ = function(){ var t = ta.id && document.getElementById(ta.id); if (t && t !== ta) { ta = t; var b2 = document.querySelector('[data-mic="' + ta.id + '"]'); if (b2) { if (b2.dataset.html == null || b2.dataset.html.indexOf('Terminer') >= 0) b2.dataset.html = b2.dataset.html && b2.dataset.html.indexOf('Terminer') < 0 ? b2.dataset.html : '🎙 Dicter'; b2.innerHTML = '■ Terminer'; b2.setAttribute('aria-pressed', 'true'); if (b2.parentNode) b2.parentNode.classList.add('rec'); btn = b2; row = b2.parentNode; if (CTS.srBtn) CTS.srBtn = b2; } } return ta; };
   var me = PhenixDictee.ecouter({ base:ta.value,
-    onTexte:function(a){ ta.value = a; ta.dispatchEvent(new Event('input')); ta.scrollTop = ta.scrollHeight; },
+    onTexte:function(a){ var t = champ(); t.value = a; t.dispatchEvent(new Event('input')); t.scrollTop = t.scrollHeight; },
     onEtat:function(e, m, code){
+      champ();
       if (e === 'erreur' && code === 'horsligne') { if (CTS.sr === me) { CTS.sr = null; CTS.srBtn = null; ctBtnOff(btn); } ctMemoStart(btn, ta); return; }
       if (e === 'erreur') toast(m);
       if ((e === 'fin' || e === 'erreur') && CTS.sr === me) { CTS.sr = null; CTS.srBtn = null; ctBtnOff(btn); }
@@ -2048,7 +2051,7 @@ function ctMic(btn, ta){
         r.onclick = function(){ r.remove(); ta.value = avant; ta.dispatchEvent(new Event('input')); ctMic(btn, ta); };
         row.appendChild(r); ta.addEventListener('input', function kill(ev){ if (ev.isTrusted) { r.remove(); ta.removeEventListener('input', kill); } });
       } } });
-  if (me.actif()) { CTS.sr = me; CTS.srBtn = btn; }   /* sans réseau, la dictée a déjà laissé la place au mémo vocal */
+  if (me.actif()) { CTS.sr = me; CTS.srBtn = btn; CTS.srId = ta.id; }   /* sans réseau, la dictée a déjà laissé la place au mémo vocal */
 }
 /* [Hors ligne] sans réseau (et sans dictée sur l'appareil) : le micro enregistre un MÉMO VOCAL rattaché au champ ;
    au retour du réseau, « 📝 Retranscrire » le transforme en texte dans ce champ (rien n'est perdu entre-temps). */
@@ -2301,7 +2304,7 @@ function ctAvHtml(){
   }).join('') + '</div>';
 }
 function ctRender(){
-  ctStopMic();
+  /* [30/11/2026] un redessin n'arrête plus la dictée en cours : on la rebranche sur le champ redessiné (voir plus bas) */
   var o = $('overlay'), c = chantier(); if (!CT || !c) return;
   var K = CT_K[CT.type], cr = CT.type === 'cr';
   o.className = 'on'; document.body.classList.add('ct-on');
@@ -2330,6 +2333,7 @@ function ctRender(){
   if ($('ct-offdl')) $('ct-offdl').onclick = function(){ var b = this; b.disabled = true; b.textContent = '⏳ Téléchargement de la dictée hors ligne…'; PhenixDictee.installerHorsLigne().then(function(ok){ toast(ok ? 'Dictée hors ligne prête : le micro marchera sans réseau.' : 'Ce navigateur ne propose pas la dictée hors ligne en français : sans réseau, le micro enregistrera des mémos vocaux.'); if ($('ct-off')) { $('ct-off').innerHTML = ctOffHtml(); } }); };
   q('[data-ctg]', function(x){ x.oninput = function(){ CT[x.getAttribute('data-ctg')] = x.value; ctPutSoon(); }; });
   q('[data-mic]', function(b){ b.onclick = function(){ var t = $(b.getAttribute('data-mic')); if (t) ctMic(b, t); }; });
+  if (CTS.sr && CTS.srId) { var bm = o.querySelector('[data-mic="' + CTS.srId + '"]'); if (bm) { bm.dataset.html = bm.innerHTML; bm.innerHTML = '■ Terminer'; bm.setAttribute('aria-pressed', 'true'); if (bm.parentNode) bm.parentNode.classList.add('rec'); CTS.srBtn = bm; } else ctStopMic(); }
   q('[data-ctpres]', function(b){ b.onclick = function(){ var p = CT.presents.filter(function(z){ return z.id === b.getAttribute('data-ctpres'); })[0]; if (p) { p.on = !p.on; ctPut(); ctRender(); } }; });
   $('ct-addp').onclick = ctAddPerson;
   q('[data-av]', function(b){ b.onclick = function(){ var l = ctLot(b.getAttribute('data-av')); if (!l) return; var v = CT.avLots[l.id] != null ? CT.avLots[l.id] : (+l.av || 0); v = Math.max(0, Math.min(100, Math.round((v + (+b.getAttribute('data-d'))) / 10) * 10)); if (v === (+l.av || 0)) delete CT.avLots[l.id]; else CT.avLots[l.id] = v; ctPut(); ctRender(); }; });
