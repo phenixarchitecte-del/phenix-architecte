@@ -505,25 +505,49 @@ const htmlBoutonOr = (b, style) => b.carnet ? `<button class="btn-or" data-carne
 // [Visite 3D 01/12/2026] Maxime : « une fois qu'on a cliqué sur Ouvrir ma visite 3D, on ne peut pas revenir ».
 // L'application installée (plein écran) ouvrait la visite à la place de l'espace, sans bouton retour.
 // La visite s'ouvre maintenant par-dessus l'espace, avec « ← Retour à mon espace » ; le bouton retour du téléphone la referme aussi.
+// [Visite 3D en paysage 01/12/2026] Maxime : sur téléphone la visite ne rend pas comme sur PC → comme le carnet, on fait tourner le téléphone.
+// Android : plein écran + verrouillage en paysage au clic (quand le téléphone l'accepte). iPhone et autres : écran « Tournez votre téléphone ».
 function fermerVisite(depuisHisto) {
   const o = document.getElementById('visite-ov'); if (!o) return;
   o.remove(); document.documentElement.style.overflow = '';
+  try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
+  try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {}); } catch (e) {}
   if (!depuisHisto && history.state && history.state.visite) history.back();
 }
 function ouvrirVisite(url) {
   if (!url) return; fermerVisite(true);
+  if (!document.getElementById('visite-css')) {
+    const st = document.createElement('style'); st.id = 'visite-css';
+    st.textContent = '#visite-ov .vt{position:absolute;inset:0;z-index:5;background:#0b1f4a;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:30px}' +
+      '@media (orientation:portrait) and (max-width:700px){#visite-ov:not(.portrait-ok) .vt{display:flex}}' +
+      '#visite-ov .vt svg{animation:vtr 2.2s ease-in-out infinite}@keyframes vtr{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}' +
+      '@media (prefers-reduced-motion:reduce){#visite-ov .vt svg{animation:none;transform:rotate(-90deg)}}' +
+      '@media (orientation:landscape) and (max-height:520px){#visite-ov .vbar{padding:4px 10px!important}#visite-ov #visite-retour{min-height:36px!important;font-size:13px!important}}';
+    document.head.appendChild(st);
+  }
   const o = document.createElement('div'); o.id = 'visite-ov';
   o.style.cssText = 'position:fixed;inset:0;z-index:9000;background:#0b1f4a;display:flex;flex-direction:column';
-  o.innerHTML = `<div style="display:flex;align-items:center;gap:10px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));background:#12285a;border-bottom:.75px solid #3b5f96">
+  o.innerHTML = `<div class="vbar" style="display:flex;align-items:center;gap:10px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));padding-left:max(12px,env(safe-area-inset-left));background:#12285a;border-bottom:.75px solid #3b5f96">
       <button type="button" id="visite-retour" style="min-height:44px;padding:0 18px;border-radius:22px;border:1px solid #d4b26a;background:transparent;color:#f3dca6;font:500 14px Jost,sans-serif;cursor:pointer;white-space:nowrap">← Retour à mon espace</button>
       <span style="flex:1"></span>
       <a href="${esc(url)}" target="_blank" rel="noopener" style="color:#a9c1e3;font:400 12px Jost,sans-serif;text-decoration:underline;text-align:right" title="Si la visite ne s'affiche pas">Ouvrir à part ↗</a></div>
-    <iframe src="${esc(url)}" title="Visite 3D" allow="fullscreen; xr-spatial-tracking; accelerometer; gyroscope" allowfullscreen style="flex:1;width:100%;border:0;background:#0b1f4a"></iframe>`;
+    <iframe src="${esc(url)}" title="Visite 3D" allow="fullscreen; xr-spatial-tracking; accelerometer; gyroscope" allowfullscreen style="flex:1;width:100%;border:0;background:#0b1f4a"></iframe>
+    <div class="vt" role="note"><svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="#d4b26a" stroke-width="1.5" stroke-linecap="round"><rect x="20" y="8" width="24" height="44" rx="5"/><path d="M29 46 H35"/></svg>
+      <div style="font-family:Italiana,serif;font-size:26px;color:#fff">Tournez votre téléphone</div>
+      <div style="font-size:13px;color:#a9c1e3;max-width:280px;line-height:1.5">Votre visite s’affiche mieux en largeur.</div>
+      <button type="button" id="visite-portrait" style="background:none;border:0;color:#a9c1e3;font:400 12px Jost,sans-serif;text-decoration:underline;cursor:pointer;min-height:44px">Continuer en hauteur</button>
+      <button type="button" id="visite-retour2" style="min-height:44px;padding:0 18px;border-radius:22px;border:1px solid #d4b26a;background:transparent;color:#f3dca6;font:500 14px Jost,sans-serif;cursor:pointer">← Retour à mon espace</button></div>`;
   document.body.appendChild(o); document.documentElement.style.overflow = 'hidden';
   o.querySelector('#visite-retour').onclick = () => fermerVisite(false);
+  o.querySelector('#visite-retour2').onclick = () => fermerVisite(false);
+  o.querySelector('#visite-portrait').onclick = () => o.classList.add('portrait-ok');
+  // téléphone : plein écran puis paysage (dans le clic, sinon le navigateur refuse)
+  const tel = matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) < 700;
+  if (tel && o.requestFullscreen) { try { o.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation && screen.orientation.lock ? screen.orientation.lock('landscape') : null).catch(() => {}); } catch (e) {} }
   try { history.pushState({ visite: 1 }, ''); } catch (e) {}
   try { journal('ouvre', 'visite', 'Visite 3D'); } catch (e) {}
 }
+// sortie du plein écran par le geste du téléphone : la visite reste ouverte, le bouton retour aussi
 window.addEventListener('popstate', () => fermerVisite(true));
 function ouvrirCarnet() {
   const d = S.dossier || {}, pid = String(S.apercu ? S.apercuPid : (S.acces && S.acces.projetId) || '');
