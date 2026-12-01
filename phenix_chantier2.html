@@ -332,9 +332,13 @@ body.ct-on #stage .h3-layer,body.ct-on #gx-lab{visibility:hidden}
   #terrain.gx #h3-host{inset:0 0 calc(44% + 64px) 0}
 }
 /* [Style verre 30/11/2026] Maxime : « le style un peu glacis » — tous les panneaux du plateau en verre dépoli, même langage partout */
-#terrain.gx .gx-pan,#terrain.gx #panel{background:linear-gradient(160deg,rgba(255,255,255,.10),rgba(255,255,255,.03) 38%,rgba(255,255,255,.02)),rgba(14,28,50,.52)!important;-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%);border:1px solid rgba(255,255,255,.16)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 20px 50px rgba(0,0,0,.40)!important;border-radius:22px}
+#terrain.gx .gx-pan,#terrain.gx #panel{background:linear-gradient(160deg,rgba(255,255,255,.10),rgba(255,255,255,.03) 38%,rgba(255,255,255,.02)),rgba(14,28,50,.62)!important;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.16)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 20px 50px rgba(0,0,0,.40)!important;border-radius:22px}
 #terrain.gx #gx-dock{border-radius:24px}
-#terrain.gx .gx-ib{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.18);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+/* [Fluidité 01/12/2026] le flou « verre » se recalcule à chaque image de la maquette : pendant qu'on la manipule, on le coupe
+   (panneaux un peu plus opaques), puis il revient dès qu'on lâche. La maquette ne saccade plus. */
+#terrain.gx.gx-move .gx-pan,#terrain.gx.gx-move #panel,#terrain.gx.gx-move .gx-ib{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+#terrain.gx.gx-move .gx-pan,#terrain.gx.gx-move #panel{background:linear-gradient(160deg,rgba(255,255,255,.10),rgba(255,255,255,.03) 38%,rgba(255,255,255,.02)),rgba(14,28,50,.86)!important}
+#terrain.gx .gx-ib{background:rgba(14,28,50,.6);border-color:rgba(255,255,255,.18)}
 #terrain.gx #bureau{color:#eef3fa;font-family:'IBM Plex Sans',system-ui,sans-serif;--fd:'Bricolage Grotesque',system-ui,sans-serif;--fs:'IBM Plex Sans',system-ui,sans-serif}
 #terrain.gx #bureau h1,#terrain.gx #bureau h2,#terrain.gx #bureau h3{font-family:'Bricolage Grotesque',system-ui,sans-serif;font-weight:600;letter-spacing:-.01em;color:#f4f6fa}
 #terrain.gx #bureau h2{font-size:20px}#terrain.gx #bureau h3{font-size:16px}
@@ -3175,5 +3179,18 @@ function init(){
 if (window.FB) init(); else window.addEventListener('fb-loaded', init, {once:true});
 </script>
 <script type="module" src="phenix_notif_client.js?v=20261129c"></script><!-- [Notifications client 26/11/2026] étapes clés et documents par mail, le reste en push -->
+<script>
+/* [Fluidité 01/12/2026] repère quand la maquette est manipulée (souris, doigt, molette) → classe gx-move sur #terrain */
+(function(){
+  var t = null, on = function(){ var tr = document.getElementById('terrain'); if (!tr) return; tr.classList.add('gx-move'); clearTimeout(t); t = setTimeout(function(){ tr.classList.remove('gx-move'); }, 450); };
+  var hit = function(e){ var h = document.getElementById('h3-host'); return h && e.target && h.contains(e.target); };
+  var down = false;
+  document.addEventListener('pointerdown', function(e){ if (hit(e)) { down = true; on(); } }, true);
+  document.addEventListener('pointermove', function(){ if (down) on(); }, true);
+  document.addEventListener('pointerup', function(){ down = false; }, true);
+  document.addEventListener('pointercancel', function(){ down = false; }, true);
+  document.addEventListener('wheel', function(e){ if (hit(e)) on(); }, { capture:true, passive:true });
+})();
+</script>
 </body>
 </html>
