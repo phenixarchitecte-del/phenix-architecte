@@ -5771,8 +5771,16 @@ async function ecApresCoche(p, itemId, valeur, fond) {
     const code = _ecIndex()[itemId]; if (!code) return;
     const d = await _ecLire(p.id);
     if (valeur) {
-      if (d && d.code === code) return;
-      if (d && /^S\d/.test(d.code || '') && _ecRang(code) < _ecRang(d.code)) return;   // [Statuts client v2] une case cochée en retard ne fait jamais reculer le client
+      // [Deux étapes en même temps 01/12/2026] Maxime, Moyer : déclaration administrative ET préparation de chantier en parallèle.
+      // Avant, une case « en retard » sur l'étape du client (ou déjà affichée) ne faisait rien, sans le dire.
+      // Maintenant : déjà affichée → on le dit ; étape plus ancienne → la nouvelle part dans le fil du client (notification), sans faire reculer son étape.
+      if (d && d.code === code) { if (!fond) toast_d('Espace client : le client voit déjà « ' + (d.titre || code) + ' ».'); return; }
+      if (d && /^S\d/.test(d.code || '') && _ecRang(code) < _ecRang(d.code)) {   // [Statuts client v2] une case cochée en retard ne fait jamais reculer le client
+        const st0 = _ecRemplir(code); if (!st0 || EC_CONFIRMER[code] && (fond || !confirm(EC_CONFIRMER[code]))) return;
+        const fil = (d.fil || []).concat([_ecLigneFil('Étape', st0.titre, _ecPremPhrase(st0.petit || st0.texte), false)]).slice(-120);
+        if (await _ecEcrire(p, { fil }, 'Fil · ' + st0.titre)) toast_d('✅ Espace client : « ' + st0.titre + ' » ajouté au fil du client (son étape « ' + (d.titre || d.code) + ' » ne change pas).');
+        return;
+      }
       if (EC_CONFIRMER[code]) {
         if (fond) { toast_d('Espace client : arrêté coché sur « ' + (p.nom || p.client || '') + ' », choisissez le statut dans l’onglet Espace client.'); return; }
         if (!confirm(EC_CONFIRMER[code])) return;
