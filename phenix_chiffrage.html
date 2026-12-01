@@ -8875,7 +8875,7 @@ function dlkRender(){
     const act = !actif ? '<button class="btn btn-sm btn-primary" onclick="dlkCreer(' + i + ')">🔗 ' + (lien ? 'Créer un nouveau lien' : 'Créer le lien') + '</button>'
       : '<button class="btn btn-sm btn-outline" onclick="dlkEnvoyer(' + i + ',\'mail\')"' + (mail ? '' : ' disabled title="Mail manquant dans l\'Annuaire"') + '>✉ Envoyer par mail</button>' +
         '<button class="btn btn-sm btn-outline" onclick="dlkEnvoyer(' + i + ',\'sms\')"' + (tel ? '' : ' disabled title="Téléphone manquant dans l\'Annuaire"') + '>💬 Envoyer par SMS</button>' +
-        '<button class="btn btn-sm btn-outline" onclick="dlkEnvoyer(' + i + ',\'copie\')">⧉ Copier le lien</button>' +
+        '<button class="btn btn-sm btn-outline" onclick="dlkEnvoyer(' + i + ',\'copie\')">⧉ Copier le message</button>' +
         '<button class="btn btn-sm btn-outline" onclick="dlkMajLots(' + i + ')" title="Les lots de l\'entreprise ont changé depuis l\'envoi">↻ Mettre à jour ses lots</button>' +
         '<button class="btn btn-sm btn-outline" onclick="dlkRetirer(' + i + ')" title="Désactiver ce lien">✕ Désactiver</button>';
     return '<div class="dec-row"><div class="dec-top"><div><div class="dec-nom">' + _centEsc(g.nom) + '</div><div class="dec-lots">' + lots + '</div><div class="dec-contact">' + (tel || mail ? '📞 ' + (tel ? _centEsc(tel) : '<i>téléphone manquant</i>') + ' · ✉ ' + (mail ? _centEsc(mail) : '<i>mail manquant</i>') : '<i>Coordonnées manquantes : à compléter dans l\'Annuaire (ou via « Décennales des artisans »)</i>') + '</div>' + rep + '</div>' +
@@ -8895,12 +8895,12 @@ async function dlkCreer(i){
 function dlkEnvoyer(i, canal){
   const c = _centC(), g = _dlkGroupes(c)[i], lien = g && _dlkLien(c, g); if (!lien) return;
   const url = _dlkUrl(lien.token), a = g.artisan || {}, nb = (lien.lots || []).length;
-  const msg = { sujet:'Chantier ' + (c.nom || '') + ' : vos dates d\'intervention',
-    corps:'Bonjour,\n\nPour organiser le chantier ' + (c.nom || '') + ', pourriez-vous nous indiquer vos dates d\'intervention pour ' + (nb > 1 ? 'vos ' + nb + ' lots' : 'votre lot') + ' ? Ce lien personnel, sans compte à créer, vous permet de les saisir en deux minutes depuis votre téléphone :\n' + url + '\n\nVos dates arriveront directement dans notre planning. Dès vos dates validées, nous organiserons les acomptes pour vos commandes.\n\nMerci beaucoup pour votre aide.',
-    sms:'Bonjour,\n\nPour organiser le chantier ' + (c.nom || '') + ', pouvez-vous indiquer vos dates d\'intervention ?\n\nLien simple, sans compte : ' + url + '\n\nDès vos dates validées, nous organiserons les acomptes pour vos commandes.\n\nMerci beaucoup !\n\nMaxime, Phénix-Architecture' };   /* [01/12/2026] mise en forme voulue par Maxime : paragraphes séparés */
+  /* [01/12/2026] un seul texte pour tous les canaux (validé par Maxime) ; le mail n'a pas de signature : Outlook ajoute la sienne */
+  const txt = 'Bonjour,\n\nPour organiser le chantier ' + (c.nom || '') + ', pouvez-vous indiquer vos dates d\'intervention ?\n\nLien simple, sans compte : ' + url + '\n\nDès vos dates validées, nous organiserons les acomptes pour vos commandes.\n\nMerci beaucoup !';
+  const msg = { sujet:'Chantier ' + (c.nom || '') + ' : vos dates d\'intervention', corps:txt, sms:txt + '\n\nMaxime, Phénix-Architecture' };
   if (canal === 'mail') { if (!PhenixMsg.ouvrirMail(a.email, msg)) showToast('⚠️ Mail manquant'); }
   else if (canal === 'sms') { if (!PhenixMsg.ouvrirSms(a.tel, msg)) showToast('⚠️ Téléphone manquant'); }
-  else PhenixMsg.copier(url).then(() => showToast('🔗 Lien copié'));
+  else PhenixMsg.copier(msg.sms).then(() => showToast('⧉ Message copié (avec le lien)'));
 }
 async function dlkMajLots(i){
   const c = _centC(), g = _dlkGroupes(c)[i], lien = g && _dlkLien(c, g); if (!lien) return;
