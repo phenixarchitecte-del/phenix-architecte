@@ -1813,6 +1813,7 @@ if (window.parent !== window) {
             <option value="en_attente">En attente</option>
             <option value="accepte">Accepté</option>
             <option value="refuse">Refusé</option>
+            <option value="remplace">Remplacé</option>
           </select>
         </div>
         <div class="form-group" id="fact-paye-group"><label>Montant payé HT (€)</label><input type="number" id="fact-montant-paye" placeholder="0" oninput="calcFactPaiement()"></div>
@@ -7569,6 +7570,7 @@ const STATUTS_DEVIS = {
   en_attente: {label:'En attente', cls:'badge-devis-att'},
   accepte:    {label:'Accepté',    cls:'badge-devis-ok'},
   refuse:     {label:'Refusé',     cls:'badge-devis-non'},
+  remplace:   {label:'Remplacé',   cls:'badge-devis-att'},   // [Devis signé modifié 01/12/2026] ancienne version d'un devis signé, remplacée par la dernière signée
 };
 const STATUTS_FACTURE = {
   brouillon: {label:'Brouillon',   cls:'badge-fact-brouillon'},
@@ -10379,7 +10381,7 @@ function onFactTypeChange() {
   document.getElementById('fact-statut-label').textContent = isDevis?'Statut devis':'Statut facture';
   const statSel = document.getElementById('fact-statut');
   if (isDevis) {
-    statSel.innerHTML='<option value="en_attente">En attente</option><option value="accepte">Accepté</option><option value="refuse">Refusé</option>';
+    statSel.innerHTML='<option value="en_attente">En attente</option><option value="accepte">Accepté</option><option value="refuse">Refusé</option><option value="remplace">Remplacé</option>';
   } else {
     statSel.innerHTML='<option value="brouillon">Brouillon</option><option value="emise">Émise</option><option value="partiel">Part. payée</option><option value="payee">Payée</option>';
   }
@@ -12006,6 +12008,15 @@ async function confirmImportPdf() {
     try {
       _importPdfData.id = 'fact-pdf-' + Date.now();
       const _dsi = !!_importPdfData._devisSigneImport; delete _importPdfData._devisSigneImport;
+      /* [Devis signé modifié 01/12/2026] un devis signé peut être modifié puis re-signé : le dernier importé fait foi.
+         Les devis acceptés précédents du même dossier passent « Remplacé » (gardés, PDF compris, mais plus comptés). */
+      let _remplaces = [];
+      if (_dsi && _importPdfData.projetId != null) {
+        _remplaces = stateDossier.factures.filter(f => f.type === 'devis' && f.statut === 'accepte' && String(f.projetId) === String(_importPdfData.projetId));
+        if (_remplaces.length && !confirm('Ce dossier a déjà ' + (_remplaces.length > 1 ? _remplaces.length + ' devis signés' : 'un devis signé') + ' (' + _remplaces.map(f => (f.numero || 'sans n°') + ' · ' + fmtEur_d(parseFloat(f.montantHt) || 0) + ' HT').join(', ') + ').\n\nLe nouveau devis devient la version signée en vigueur ; ' + (_remplaces.length > 1 ? 'les anciens passent' : "l'ancien passe") + ' en « Remplacé » (conservé, mais plus compté). Continuer ?')) return;
+        for (const f of _remplaces) { f.statut = 'remplace'; f.remplacePar = _importPdfData.id; f.dateRemplacement = new Date().toISOString().slice(0, 10); try { await saveFactureDb(f); } catch (e) { console.warn('Devis remplacé non enregistré', e); } }
+        if (_remplaces.length) _importPdfData.remplace = _remplaces.map(f => f.id);
+      }
       stateDossier.factures.push(_importPdfData);
       await saveFactureDb(_importPdfData);
       closeModal_d('importModal');
@@ -12017,7 +12028,7 @@ async function confirmImportPdf() {
       _importPdfData = null;
       if (devisSigneImporte) {   // [Devis signé] le contrat se prépare comme pour un devis signé par l'assistante
         const pj = stateDossier.projets.find(x => String(x.id) === String(devisSigneImporte.projetId));
-        if (pj) { try { await declencherContratDepuisDevis(pj, devisSigneImporte, { ouvrir: true }); } catch (e) { console.warn('Contrat :', e); } }
+        if (pj) { try { await declencherContratDepuisDevis(pj, devisSigneImporte, { ouvrir: true, remplace: _remplaces.length > 0 }); } catch (e) { console.warn('Contrat :', e); } }
         if (pj && typeof renderProjectFacturation === 'function' && String(currentProjectId) === String(pj.id)) setTimeout(() => renderProjectFacturation(pj.id), 900);
         return;
       }
@@ -13515,7 +13526,11 @@ async function declencherContratDepuisDevis(p, dev, opts) {
           existe = true;   // un contrat existe déjà : on ne l'écrase jamais (mais on l'ouvre)
           // [Liens 18/11/2026] brouillon sans devis : on lui donne celui qui vient d'être signé (rien d'autre n'est touché)
           const c = sn.data() || {};
-          if ((c.statut || 'brouillon') === 'brouillon' && !(c.devis && c.devis.numero) && devis.numero) {
+          if (opts.remplace && (c.statut || 'brouillon') !== 'brouillon') {   // [Devis signé modifié] contrat déjà signé : jamais touché
+            toast_d('⚠️ Le contrat ' + t.toUpperCase() + ' est déjà ' + (c.statut || 'signé') + ' avec l\'ancien devis : il n\'est pas modifié. Prévoir un avenant.');
+          } else if (opts.remplace && devis.numero) {   // [Devis signé modifié] contrat en brouillon : il reprend la dernière version signée
+            try { await fb.setDoc(fb.doc(fb.db, 'phenix_contrats', pid + '_' + t), { devis, updatedAt: new Date().toISOString() }, { merge: true }); toast_d('Contrat ' + t.toUpperCase() + ' (brouillon) mis à jour avec le nouveau devis ' + devis.numero + '.'); } catch (e2) { console.warn('Contrat : devis non remplacé', e2); }
+          } else if ((c.statut || 'brouillon') === 'brouillon' && !(c.devis && c.devis.numero) && devis.numero) {
             try { await fb.setDoc(fb.doc(fb.db, 'phenix_contrats', pid + '_' + t), { devis, updatedAt: new Date().toISOString() }, { merge: true }); } catch (e2) { console.warn('Contrat : devis non ajouté', e2); }
           }
         }
