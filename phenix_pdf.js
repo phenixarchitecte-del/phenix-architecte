@@ -214,12 +214,13 @@
     }
     entete();
     var lignes = cfg.lignes, n = lignes.length;
+    /* [01/12/2026] cfg.styles (facultatif) : un style par ligne { couleur:[r,g,b], gras:true } — ex. échéancier du contrat (missions foncées, étapes plus claires) */
     for (var i = 0; i < n; i++) {
-      var cellules = lignes[i], hauteurs = 1, mises = [];
+      var cellules = lignes[i], hauteurs = 1, mises = [], st = (cfg.styles && cfg.styles[i]) || {};
       this._sans(false, 9);
       cols.forEach(function (c, k) {
         var txt = String(cellules[k] == null ? '' : cellules[k]);
-        self._sans(!!c.gras, 9);   // [16/11/2026] mesure dans la graisse affichée (sinon le gras déborde sur la colonne voisine)
+        self._sans(!!(c.gras || st.gras), 9);   // [16/11/2026] mesure dans la graisse affichée (sinon le gras déborde sur la colonne voisine)
         var l = c.w ? d.splitTextToSize(txt, c.w) : [txt];
         mises.push(l); if (l.length > hauteurs) hauteurs = l.length;
       });
@@ -227,9 +228,9 @@
       var reserve = (cfg.total && i >= n - 2) ? h + (n - 1 - i) * 8 + 12 : h;   // dernières lignes + total ensemble
       if (this.y - 4.6 + reserve > PAGE.bas) { this.nouvellePage(); entete(); }
       if (i % 2 === 0) { d.setFillColor.apply(d, COULEURS.zebre); d.rect(PAGE.marge, this.y - 3.6, PAGE.w - 2 * PAGE.marge, h, 'F'); }
-      d.setTextColor.apply(d, COULEURS.encre);
+      d.setTextColor.apply(d, st.couleur || COULEURS.encre);
       cols.forEach(function (c, k) {
-        self._sans(!!c.gras, 9);
+        self._sans(!!(c.gras || st.gras), 9);
         d.text(mises[k], c.x, self.y, c.align ? { align: c.align } : undefined);
       });
       this.y += h;

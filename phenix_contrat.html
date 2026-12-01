@@ -12,7 +12,7 @@
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="phenix_pdf.js"></script>   <!-- [PDF] 16/11/2026 charte commune des PDF -->
+<script src="phenix_pdf.js?v=20261201"></script>   <!-- [PDF] 16/11/2026 charte commune des PDF (v : styles de ligne de l'échéancier) -->
 <title>Phénix-Architecture · Générateur de Contrats</title>
 
 <script type="module">
@@ -1366,11 +1366,14 @@ function genererPDF(){
   const CORPS = { taille: 10, pas: 5.3, apres: 3.4, couleur: GRIS };
   const paras = t => contratBlocs(t).forEach(b => { if (b.puces) px.puces(b.puces, { taille: CORPS.taille, pas: CORPS.pas, couleur: GRIS }); else px.texte(b.p, CORPS); });
   const echeancier = () => {
-    const lignes = []; e.missions.filter(m => m.on).forEach(m => { const b = parseFloat(m.montant) || 0;
-      lignes.push(['', m.titre.toUpperCase(), '', b ? euro(b) + ' HT' : '']);
-      m.rows.forEach((r, i) => lignes.push([String(i + 1), cap1(r.liv) || '—', (parseFloat(r.pct) || 0) + ' %', b ? euro(b * (parseFloat(r.pct) || 0) / 100) : '—']));
-      if (m.key === 'decl') lignes.push(['', SAV_DECL, '', '']); });
-    px.tableau({ colonnes: [{ titre: 'N°', x: 17 }, { titre: 'Livrable remis', x: 27, w: 112 }, { titre: 'Part', x: 160, align: 'right' }, { titre: 'Montant HT', x: 193, align: 'right', gras: true }], lignes });
+    // [01/12/2026] Maxime : missions (avant-projet, déclaration, chantier) foncées et en gras ; étapes plus claires,
+    // entre le texte des clauses (GRIS) et les missions.
+    const FONCE = [15, 30, 61], MOYEN = [70, 84, 106];
+    const lignes = [], styles = []; e.missions.filter(m => m.on).forEach(m => { const b = parseFloat(m.montant) || 0;
+      lignes.push(['', m.titre.toUpperCase(), '', b ? euro(b) + ' HT' : '']); styles.push({ couleur: FONCE, gras: true });
+      m.rows.forEach((r, i) => { lignes.push([String(i + 1), cap1(r.liv) || '—', (parseFloat(r.pct) || 0) + ' %', b ? euro(b * (parseFloat(r.pct) || 0) / 100) : '—']); styles.push({ couleur: MOYEN }); });
+      if (m.key === 'decl') { lignes.push(['', SAV_DECL, '', '']); styles.push({ couleur: MOYEN }); } });
+    px.tableau({ colonnes: [{ titre: 'N°', x: 17 }, { titre: 'Livrable remis', x: 27, w: 112 }, { titre: 'Part', x: 160, align: 'right' }, { titre: 'Montant HT', x: 193, align: 'right', gras: true }], lignes, styles });
   };
   const cats = []; d.parts.forEach((p, pi) => { if (pi < d.parts.length - 1 && p.cat && cats.indexOf(contratCat(p.cat)) < 0) cats.push(contratCat(p.cat)); });
   const ROM = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
