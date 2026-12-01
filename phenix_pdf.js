@@ -473,11 +473,11 @@
   P.texte = function (texte, opts) {
     opts = opts || {};
     var x = opts.x || PAGE.marge, w = opts.w || (PAGE.w - PAGE.marge - x), taille = opts.taille || 9.5, pas = opts.pas || 4.7;
-    var d = this.doc; d.setTextColor.apply(d, COULEURS.encre);
+    var d = this.doc, coul = opts.couleur || COULEURS.encre; d.setTextColor.apply(d, coul);   // [Contrat 01/12/2026] couleur optionnelle (texte plus clair)
     var lignes = this._lignesRiches(texte, w, taille), n = lignes.length;
     for (var i = 0; i < n; i++) {
       if (i === 0) this.ensure(Math.min(n, 2) * pas + (opts.suite || 0)); else if (i === n - 2 && n > 3) this.ensure(2 * pas); else this.ensure(pas);
-      d.setTextColor.apply(d, COULEURS.encre);
+      d.setTextColor.apply(d, coul);
       this._ligneRiche(lignes[i], x, this.y, taille); this.y += pas;
     }
     this.y += opts.apres == null ? 1.8 : opts.apres;
@@ -494,7 +494,7 @@
       for (var i = 0; i < lignes.length; i++) {
         if (i > 0 && i === lignes.length - 1 && lignes.length > 2) this.ensure(pas);
         else if (i > 0) this.ensure(pas);
-        d.setTextColor.apply(d, COULEURS.encre); this._ligneRiche(lignes[i], x0 + 4, this.y, taille); this.y += pas;
+        d.setTextColor.apply(d, opts.couleur || COULEURS.encre); this._ligneRiche(lignes[i], x0 + 4, this.y, taille); this.y += pas;
       }
       this.y += 0.6;
     }
