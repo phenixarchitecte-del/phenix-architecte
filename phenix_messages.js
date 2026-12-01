@@ -275,8 +275,12 @@
     var ua = (global.navigator && navigator.userAgent) || '', pc = /Windows/i.test(ua) && !/Phone|Mobile/i.test(ua);
     if (pc) {
       var n = normTel(tel).replace(/\s/g, '').replace(/^0/, '+33');
-      copier(msg.sms);
-      _ouvrir('sms:' + n);
+      /* le presse-papiers doit être rempli AVANT que Lien avec Windows prenne la main (sinon la page perd le focus et la copie échoue) :
+         copie immédiate et synchrone, puis copie moderne, et on n'ouvre la conversation qu'une fois la copie faite */
+      _copierSecours(msg.sms);
+      var go = function () { _ouvrir('sms:' + n); }, fait = false, once = function () { if (!fait) { fait = true; go(); } };
+      try { navigator.clipboard.writeText(msg.sms).then(once, once); } catch (e) { once(); }
+      setTimeout(once, 600);
       _bandeau('📋 Message copié avec sa mise en forme : dans « Lien avec Windows », cliquez dans la zone du message puis faites Ctrl + V.');
       return true;
     }
