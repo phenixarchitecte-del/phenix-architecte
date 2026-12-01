@@ -682,6 +682,7 @@ if (window.parent !== window) {
         <button class="btn btn-primary" onclick="openNewLotModal()"><i class="ti ti-plus" aria-hidden="true"></i>Nouveau lot</button>
           <button class="btn btn-outline" onclick="exportPDF(true)" style="border-color:#4A9CC7;color:#4A9CC7"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>Devis client PDF</button>
           <button class="btn btn-outline" onclick="exportPDF(false)" style="border-color:#4A9CC7;color:#4A9CC7"><i class="ti ti-list-details" aria-hidden="true"></i>Devis client PDF (synthèse)</button>
+          <button class="btn btn-outline" onclick="devisAccepteBouton()" title="Le client a signé le devis : son montant devient le montant des travaux du contrat"><i class="ti ti-circle-check" aria-hidden="true"></i>Devis accepté → contrat</button>
           <button class="btn btn-outline" onclick="exportDPGF()" style="border-color:#7DC6E8;color:#7DC6E8"><i class="ti ti-clipboard-list" aria-hidden="true"></i>DPGF consultation</button>
           <button class="btn btn-outline" onclick="openImportArtisanModalGlobal()" style="border-color:#e74c3c;color:#e74c3c"><i class="ti ti-file-import" aria-hidden="true"></i>Importer devis artisan (IA)</button>
           <button class="btn btn-outline" onclick="exportToFinancement()" style="border-color:#2D7A4F;color:#2D7A4F"><i class="ti ti-coin" aria-hidden="true"></i>Envoyer vers Financement</button>
@@ -2436,6 +2437,29 @@ async function pushChiffrageToFinancement(projetId, payload){
   await setDoc(doc(db, 'phenix_financement', String(projetId)), { chiffrage: payload }, { merge: true });
 }
 window.pushChiffrageToFinancement = pushChiffrageToFinancement;
+
+// ── [Devis accepté → Contrat 01/12/2026] Maxime : le contrat se fait sur le montant RÉEL des travaux, celui du devis accepté par le client.
+// Écrit le montant dans le brouillon de contrat du projet (maîtrise d'œuvre et/ou contractant général), jamais dans un contrat déjà envoyé ou signé.
+async function pushDevisAccepteToContrat(c, dv){
+  const pid = String(c.projetId), res = { ecrits: [], bloques: [] };
+  const travauxDevis = { ref: dv.ref, date: dv.date, ht: Math.round(dv.ht * 100) / 100, ttc: Math.round(dv.ttc * 100) / 100, accepteLe: dv.accepteLe, source: 'chiffrage' };
+  const patch = { travaux: String(travauxDevis.ht), travauxDevis, updatedAt: new Date().toISOString() };
+  let existe = false;
+  for (const t of ['cg', 'moe']) {
+    const r = doc(db, 'phenix_contrats', pid + '_' + t), sn = await getDoc(r);
+    if (!sn.exists()) continue; existe = true;
+    const st = (sn.data() || {}).statut || 'brouillon';
+    if (st !== 'brouillon') { res.bloques.push(t); continue; }
+    await setDoc(r, patch, { merge: true }); res.ecrits.push(t);
+  }
+  if (!existe) {   // aucun contrat : on prépare le brouillon de contractant général
+    const projet = { projetId: pid, nom: c.nom || '', client: c.client || '', adresse: c.adresse || '', surface: c.surface || '', type: 'cg' };
+    await setDoc(doc(db, 'phenix_contrats', pid + '_cg'), Object.assign({ projetId: pid, projet, contractType: 'cg', statut: 'brouillon', createdAt: new Date().toISOString() }, patch));
+    res.ecrits.push('cg (nouveau brouillon)');
+  }
+  return res;
+}
+window.pushDevisAccepteToContrat = pushDevisAccepteToContrat;
 
 // ── Passerelle vers Phénix Chantier (import lots budget) ────
 async function pushChiffrageToChantierImport(projetId, payload){
@@ -5980,6 +6004,45 @@ async function exportPDF(detaille){
   const nomF = ('Devis_'+(c.nom||'projet')+(detaille?'':'_synthese')+'_'+ref).replace(/[^\wÀ-ÿ\-]+/g,'_')+'.pdf';
   px.enregistrer(nomF);
   showToast('📄 Devis client enregistré en PDF');
+  // [Devis accepté → Contrat] le devis édité est mémorisé ; rien ne part au contrat sans la validation « accepté par le client »
+  c.dernierDevis = { ref, date: new Date().toISOString().slice(0,10), ht: totalHT, ttc: totalHT + totalTVA };
+  try { saveState && saveState(); } catch(e) {}
+  setTimeout(() => devisAccepteDemander(ci), 400);
+}
+function devisAccepteDemander(ci){
+  const c = state.chantiers[ci], dv = c && c.dernierDevis; if (!dv) { showToast('Éditez d’abord le devis client.'); return; }
+  const eur = n => Math.round(n).toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g,' ') + ' €';
+  let m = document.getElementById('devis-accepte-modal'); if (m) m.remove();
+  m = document.createElement('div'); m.id = 'devis-accepte-modal';
+  m.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(5,12,28,.6);display:flex;align-items:center;justify-content:center;padding:16px';
+  m.innerHTML = '<div role="dialog" aria-modal="true" aria-labelledby="dva-t" style="max-width:480px;width:100%;background:var(--surface,#12233f);color:var(--text,#e8eef8);border:1px solid var(--border,#2f4f86);border-radius:14px;padding:20px 22px;box-shadow:0 20px 60px rgba(0,0,0,.4)">' +
+    '<div id="dva-t" style="font-size:17px;font-weight:600;margin-bottom:8px">Ce devis est-il accepté par le client ?</div>' +
+    '<div style="font-size:13.5px;line-height:1.55;color:var(--text2,#cfdcef)">Devis <b>' + dv.ref + '</b> · ' + (c.nom || c.client || '') + '<br>Montant des travaux : <b>' + eur(dv.ht) + ' HT</b> (' + eur(dv.ttc) + ' TTC)</div>' +
+    '<div style="font-size:12.5px;line-height:1.5;color:var(--text3,#a9c1e3);margin-top:10px">Si oui, ce montant devient le <b>montant des travaux du contrat</b> (brouillon), avec la référence du devis. Un contrat déjà envoyé ou signé n’est jamais modifié : il faudra un avenant.</div>' +
+    (c.projetId ? '' : '<div style="font-size:12.5px;color:#e2564a;margin-top:10px">⚠ Ce chiffrage n’est relié à aucun dossier : impossible de l’envoyer au contrat.</div>') +
+    '<div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px">' +
+    '<button type="button" class="btn btn-outline" id="dva-non">Pas encore</button>' +
+    '<button type="button" class="btn btn-accent" id="dva-oui"' + (c.projetId ? '' : ' disabled') + '>Oui, accepté : envoyer au contrat</button></div></div>';
+  document.body.appendChild(m);
+  m.querySelector('#dva-non').onclick = () => { m.remove(); showToast('Devis gardé de côté : bouton « Devis accepté » quand le client aura signé.'); };
+  m.querySelector('#dva-oui').onclick = async () => {
+    const b = m.querySelector('#dva-oui'); b.disabled = true; b.textContent = 'Envoi au contrat…';
+    try {
+      dv.accepteLe = new Date().toISOString().slice(0,10);
+      const r = await window.pushDevisAccepteToContrat(c, dv);
+      c.devisAccepte = Object.assign({}, dv); try { saveState && saveState(); } catch(e) {}
+      m.remove();
+      if (r.bloques.length && !r.ecrits.length) alert('Le contrat de ce dossier est déjà envoyé ou signé : il n’a pas été modifié. Pour changer le montant des travaux, il faut un avenant.');
+      else showToast('✅ Montant des travaux (' + eur(dv.ht) + ' HT) envoyé au contrat' + (r.bloques.length ? ' — le contrat signé n’a pas été touché' : ''));
+      try { renderAll && renderAll(); } catch(e) {}
+    } catch (e) { console.warn(e); b.disabled = false; b.textContent = 'Oui, accepté : envoyer au contrat'; alert('Envoi au contrat impossible (connexion ou règles Firestore phenix_contrats) : ' + (e.code || e.message)); }
+  };
+}
+function devisAccepteBouton(){
+  const idx = state.currentChantier, sel = document.getElementById('export-chantier-select');
+  const ci = idx !== null ? idx : (sel && sel.value !== '' ? parseInt(sel.value) : null);
+  if (ci === null) { alert('Sélectionnez un projet'); return; }
+  devisAccepteDemander(ci);
 }
 
 // ── DPGF — document de consultation des entreprises (sans prix) ──

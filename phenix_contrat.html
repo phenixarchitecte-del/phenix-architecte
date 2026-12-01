@@ -385,7 +385,7 @@ if (window.parent !== window) {
         </div>
         <div class="form-group"><label>Date du contrat</label><input type="date" id="f-date"></div>
         <div class="form-group"><label id="lbl-montant">Honoraires (€ HT)</label><input type="number" id="f-montant"></div>
-        <div class="form-group" id="travauxBlock" style="display:none"><label>Montant prévisionnel des travaux (€ HT)</label><input type="number" id="f-travaux" placeholder="Budget travaux de la fiche projet"></div>
+        <div class="form-group" id="travauxBlock" style="display:none"><label>Montant des travaux (€ HT) — devis accepté</label><input type="number" id="f-travaux" placeholder="Repris du devis accepté (Chiffrage)"><div id="travauxSrc" role="status" style="font-size:12px;margin-top:4px;line-height:1.45"></div></div>
         <div class="form-group"><label>Lieu de signature</label><input type="text" id="f-lieu" placeholder="Commune du projet"></div>
         <div class="form-group"><label>État du contrat</label>
           <select id="f-statut">
@@ -540,7 +540,7 @@ const CLAUSES_CG = [
   { key:'parties_cg', cat:'Parties & objet', label:"Identification des parties", defaultOn:true,
     text:"ENTRE LES SOUSSIGNÉS :\n{{firmNom}}, SIRET {{firmSiret}}, sise {{firmAdresse}}, représentée par {{firmRepresentant}}, agissant en qualité de contractant général, ci-après dénommée « le Maître d'Œuvre »,\nET\n{{client}}, pour le bien situé {{adresse}}, ci-après dénommé « le Maître d'Ouvrage »,\nIl a été convenu ce qui suit :" },
   { key:'objet_cg', cat:'Parties & objet', label:"Objet et prix", defaultOn:true,
-    text:"Le Maître d'Œuvre s'engage à encadrer et faire réaliser les travaux de l'Opération sur le bien situé {{adresse}}, d'une surface de {{surface}} m². Le présent contrat formalise et complète le devis {{devisRef}} accepté par le Maître d'Ouvrage ; en cas de contradiction, le présent contrat prévaut.\n\nLe prix comprend les honoraires des études et de la coordination des travaux ({{honosCg}}).\n\nLe montant prévisionnel des travaux est actuellement estimé à {{travauxCg}}. Ce montant est étudié une première fois lors de la consultation préliminaire des entreprises, en fin de mission d'avant-projet. Par la suite, au cours du projet et jusqu'à son achèvement, ce montant peut être adapté en fonction des souhaits et des arbitrages du Maître d'Ouvrage, sous réserve de contraintes techniques avérées. L'accompagnement du Maître d'Œuvre a précisément pour objet d'adapter au mieux le projet aux besoins du Maître d'Ouvrage : le montant des travaux peut donc évoluer sensiblement. Le Maître d'Œuvre s'engage à en informer régulièrement le Maître d'Ouvrage, dans un souci de transparence et d'honnêteté. Lorsque le Maître d'Ouvrage souhaite arrêter un nouveau montant des travaux, il en informe le Maître d'Œuvre et ce nouveau montant est fixé par un avenant écrit signé des deux parties." },
+    text:"Le Maître d'Œuvre s'engage à encadrer et faire réaliser les travaux de l'Opération sur le bien situé {{adresse}}, d'une surface de {{surface}} m². Le présent contrat formalise et complète le devis {{devisRef}} accepté par le Maître d'Ouvrage ; en cas de contradiction, le présent contrat prévaut.\n\nLe prix comprend les honoraires des études et de la coordination des travaux ({{honosCg}}).\n\nLe montant des travaux est fixé à {{travauxCg}}, conformément au devis de travaux {{travauxDevis}} accepté par le Maître d'Ouvrage. Ce montant ne peut être modifié que par un avenant écrit, chiffré et signé des deux parties, notamment en cas de modification du programme demandée par le Maître d'Ouvrage ou de contrainte technique avérée découverte en cours de travaux. Le Maître d'Œuvre s'engage à en informer le Maître d'Ouvrage sans délai, dans un souci de transparence et d'honnêteté." },
   { key:'esprit_collaboration_cg', cat:'Parties & objet', label:"Esprit de la collaboration", defaultOn:true,
     text:"Le présent contrat offre un cadre clair et équilibré à la collaboration entre les parties. Le Maître d'Ouvrage reste libre d'arrêter l'opération avant son achèvement, sans pénalité (article « Liberté d'arrêter l'opération »). En contrepartie, ce qui a été réellement réalisé (études, travaux exécutés, fournitures et engagements non annulables) reste dû, et rien d'autre : jamais de prestation non réalisée. Les engagements relatifs à la propriété du dossier technique et à la valorisation de la coordination des artisans complètent cet équilibre, dans un esprit de loyauté réciproque (articles 1103 et 1104 du Code civil)." },
   { key:'amiable_cg', cat:'Parties & objet', label:"Dialogue et résolution amiable des difficultés", defaultOn:true,
@@ -674,7 +674,7 @@ function honosSecours(){ return numFR(currentProjet && currentProjet.honoraires)
 function honosChamp(){ const el = document.getElementById('f-montant'); let n = numFR(el && el.value); if (!n) { n = honosSecours(); if (n && el) el.value = n; } return n; }
 function honosAffiche(){ return echeTotalHonos() || honosChamp(); }
 // Montant des travaux (contractant général) : champ du contrat, sinon « Budget travaux HT » de la fiche projet
-function travauxChamp(){ const el = document.getElementById('f-travaux'); let n = numFR(el && el.value); if (!n) { n = numFR(currentProjet && currentProjet.budget); if (n && el) el.value = n; } return n; }
+function travauxChamp(){ const el = document.getElementById('f-travaux'); return numFR(el && el.value); }   // [01/12/2026] plus de repli sur le budget prévisionnel : seul le devis accepté (ou une saisie) compte
 const cap1 = t => t ? t.charAt(0).toUpperCase() + t.slice(1) : '';
 function echeTexte(){
   const ms = echeCourant().missions.filter(m => m.on);
@@ -820,7 +820,7 @@ async function chargerLignesDevis(){
 function resetEtat(){
   contractType = 'moe'; selectedPhases = {}; repartState = Object.assign({}, REPARTITION_DEFAUT);
   avancState = { phases:{}, cg:{ etudes:'', travaux:'', fournitures:'', frais:'' }, acomptes:'', frais:'' };
-  contratMeta = { devis:null, createdAt:'' };
+  contratMeta = { devis:null, travauxDevis:null, createdAt:'' };
   echeState = null;
   ['f-montant','f-travaux','f-lieu','f-datesignature'].forEach(i => { const e=document.getElementById(i); if(e) e.value=''; });
   document.getElementById('f-date').value = new Date().toISOString().slice(0,10);
@@ -880,8 +880,22 @@ async function chargerContratExistant(chercherAutre){
   // contrat enregistré avant l'ajout du montant des travaux : on complète la clause « Objet et prix » sans toucher au reste du texte
   if (clauseState.objet_cg && clauseState.objet_cg.text.indexOf('{{travauxCg}}') < 0)
     clauseState.objet_cg.text = clauseState.objet_cg.text.replace("Le montant des travaux est étudié une première fois", "Le montant prévisionnel des travaux est actuellement estimé à {{travauxCg}}. Ce montant est étudié une première fois");
+  // [Devis accepté → Contrat 01/12/2026] montant RÉEL des travaux : l'ancien paragraphe « montant prévisionnel » est remplacé
+  if (clauseState.objet_cg && clauseState.objet_cg.text.indexOf(OBJET_CG_ANCIEN) >= 0) clauseState.objet_cg.text = clauseState.objet_cg.text.replace(OBJET_CG_ANCIEN, OBJET_CG_NOUVEAU);
+  contratMeta.travauxDevis = ex.travauxDevis || null;
+  majTravauxSrc();
   renderClauses();
   return true;
+}
+var OBJET_CG_ANCIEN = "Le montant prévisionnel des travaux est actuellement estimé à {{travauxCg}}. Ce montant est étudié une première fois lors de la consultation préliminaire des entreprises, en fin de mission d'avant-projet. Par la suite, au cours du projet et jusqu'à son achèvement, ce montant peut être adapté en fonction des souhaits et des arbitrages du Maître d'Ouvrage, sous réserve de contraintes techniques avérées. L'accompagnement du Maître d'Œuvre a précisément pour objet d'adapter au mieux le projet aux besoins du Maître d'Ouvrage : le montant des travaux peut donc évoluer sensiblement. Le Maître d'Œuvre s'engage à en informer régulièrement le Maître d'Ouvrage, dans un souci de transparence et d'honnêteté. Lorsque le Maître d'Ouvrage souhaite arrêter un nouveau montant des travaux, il en informe le Maître d'Œuvre et ce nouveau montant est fixé par un avenant écrit signé des deux parties.";
+var OBJET_CG_NOUVEAU = "Le montant des travaux est fixé à {{travauxCg}}, conformément au devis de travaux {{travauxDevis}} accepté par le Maître d'Ouvrage. Ce montant ne peut être modifié que par un avenant écrit, chiffré et signé des deux parties, notamment en cas de modification du programme demandée par le Maître d'Ouvrage ou de contrainte technique avérée découverte en cours de travaux. Le Maître d'Œuvre s'engage à en informer le Maître d'Ouvrage sans délai, dans un souci de transparence et d'honnêteté.";
+// Provenance du montant des travaux, en toutes lettres (jamais par la couleur seule)
+function majTravauxSrc(){
+  const el = document.getElementById('travauxSrc'); if (!el) return;
+  const td = contratMeta.travauxDevis, v = numFR(document.getElementById('f-travaux').value);
+  if (td && Math.abs((parseFloat(td.ht) || 0) - v) < 0.5) el.innerHTML = '✓ Repris du devis <b>' + escH(td.ref || '') + '</b>' + (td.accepteLe ? ', accepté le ' + dateFR(td.accepteLe) : '') + ' (Chiffrage).';
+  else if (td) el.innerHTML = '⚠ Différent du devis accepté <b>' + escH(td.ref || '') + '</b> (' + euro(td.ht) + ' HT). Vérifiez avant de signer.';
+  else el.innerHTML = '⚠ Aucun devis de travaux accepté. Dans Chiffrage, éditez le devis client puis répondez « Oui, accepté » : le montant arrivera ici.';
 }
 
 function renderPhaseChecks(){
@@ -896,6 +910,7 @@ function appliquerType(type){
   document.getElementById('typebtn-cg').classList.toggle('active', type==='cg');
   document.getElementById('phaseBlock').style.display = type==='moe' ? '' : 'none';
   document.getElementById('travauxBlock').style.display = type==='cg' ? '' : 'none';
+  try { majTravauxSrc(); } catch (e) {}
   document.getElementById('lbl-montant').textContent = type==='cg' ? 'Honoraires études et coordination (€ HT)' : 'Honoraires (€ HT)';
   if (type==='cg') travauxChamp();
   updateWarnings();
@@ -956,7 +971,8 @@ function mergeFields(text){
     delaiRestitution: '30',
     delaiAmiable: '8',
     echeancierHonoraires: echeTexte(),
-    travauxCg: (travauxChamp() ? euro(travauxChamp()) + ' HT' : "(montant à préciser après la consultation des entreprises)"),
+    travauxCg: (travauxChamp() ? euro(travauxChamp()) + ' HT' : "(montant à reprendre du devis de travaux accepté)"),
+    travauxDevis: (contratMeta.travauxDevis && contratMeta.travauxDevis.ref ? 'n° ' + contratMeta.travauxDevis.ref + (contratMeta.travauxDevis.date ? ' du ' + dateFR(contratMeta.travauxDevis.date) : '') : '(référence à compléter)'),
     honosCg: (honosAffiche() ? 'soit ' + euro(honosAffiche()) + ' HT' : 'montant précisé au devis'),
   };
   return text.replace(/\{\{(\w+)\}\}/g, (m,k) => map[k] !== undefined ? map[k] : m);
@@ -1037,6 +1053,7 @@ function collectFormData(){
     date: document.getElementById('f-date').value,
     montant: document.getElementById('f-montant').value,
     travaux: document.getElementById('f-travaux').value,
+    travauxDevis: contratMeta.travauxDevis || null,
     lieu: document.getElementById('f-lieu').value,
     statut: document.getElementById('f-statut').value,
     dateSignature: document.getElementById('f-datesignature').value,
@@ -1341,7 +1358,7 @@ function genererPDF(){
              { titre: estMoe ? 'Maître d’œuvre' : 'Maître d’œuvre · contractant général', lignes: ['**' + FIRM.nom + '**', FIRM.representant, FIRM.adresse] }]);
   const cles = [{ etiquette: 'Opération', valeur: String(P.nom || client || '—').slice(0, 34), detail: [P.surface ? P.surface + ' m²' : '', nature].filter(Boolean).join(' · ') },
     { etiquette: estMoe ? 'Honoraires' : 'Honoraires études', valeur: estMoe ? (montant ? euro(montant) + ' HT' : '—') : (honosAffiche() ? euro(honosAffiche()) + ' HT' : '—') }];
-  if (!estMoe && travauxChamp()) cles.push({ etiquette: 'Travaux (prévisionnel)', valeur: euro(travauxChamp()) + ' HT' });
+  if (!estMoe && travauxChamp()) cles.push({ etiquette: 'Travaux (devis accepté)', valeur: euro(travauxChamp()) + ' HT', detail: contratMeta.travauxDevis && contratMeta.travauxDevis.ref ? 'devis n° ' + contratMeta.travauxDevis.ref : '' });
   px.cles(cles);
   // [Lisibilité 01/12/2026] Maxime : « contrat infâme à lire, manque d'ordre, de hiérarchie et d'aération ».
   // Parties (bandeaux) par thème, articles plus aérés, texte 10 pt interligné, énumérations « … : a ; b ; c » en listes à puces.
@@ -1428,7 +1445,7 @@ document.addEventListener('input', ev => {
   if (k === 'client' || k === 'ref') document.getElementById('pageTitle').textContent = 'Contrat — ' + (currentProjet.nom || currentProjet.client || '');
 });
 document.getElementById('f-montant').addEventListener('input', () => { renderRepartition(false); renderDecompte(); renderEche(); });
-document.getElementById('f-travaux').addEventListener('input', () => renderDecompte());
+document.getElementById('f-travaux').addEventListener('input', () => { renderDecompte(); majTravauxSrc(); });
 
 // Ordre du shell : « ouvre le contrat de ce projet » (bascule automatique à la signature d'un devis)
 window.addEventListener('message', ev => {
