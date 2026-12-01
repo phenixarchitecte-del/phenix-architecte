@@ -5929,7 +5929,7 @@ function _ecDessiner(p) {
       `<div style="margin-top:14px;font-size:12px;font-weight:700;color:var(--text2)">Ajouter un document</div>
        <div style="display:grid;grid-template-columns:1fr 2fr;gap:10px">${champ('Catégorie', `<select id="ec-dcat">${EC_CATS.map(c => `<option>${c}</option>`).join('')}</select>`)}${champ('Titre', `<input id="ec-dtitre" placeholder="Plan d’aménagement">`)}</div>
        ${champ('Description courte', `<input id="ec-ddesc" placeholder="Rez-de-chaussée et étage, version 3">`)}
-       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${champ('Fichier (PDF ou image)', `<input id="ec-dfich" type="file" accept=".pdf,image/*">`)}${champ('ou lien (Dropbox en lecture seule…)', `<input id="ec-durl" type="url" placeholder="https://…">`)}</div>
+       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${champ('Fichiers (PDF ou images, plusieurs possibles)', `<input id="ec-dfich" type="file" accept=".pdf,image/*" multiple>`)}${champ('ou lien (Dropbox en lecture seule…)', `<input id="ec-durl" type="url" placeholder="https://…">`)}</div>
        <div style="margin-top:10px"><button class="btn" id="ec-dajout"><i class="ti ti-file-plus"></i> Ajouter le document</button></div>`)}
     ${_EC.sous !== 'carnet' ? '' : sec('Carnet de projet et visite 3D', 'Le carnet s’ouvre dans l’espace du client (bouton doré), avec la même connexion. Une fois validé, le bouton doré ouvre la visite 3D.',
       `<label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px"><input type="checkbox" id="ec-couv" ${(d.carnetOuvert || d.carnetUrl) ? 'checked' : ''} style="width:18px;height:18px"> Carnet ouvert au client (choix des matières)</label>` +
@@ -6216,20 +6216,31 @@ function _ecBrancher(p, candidats) {
     if (await _ecEcrire(p, { documents: d.documents.filter(y => y.id !== x.id) }, 'Document retiré : ' + x.titre)) { toast_d('Document retiré'); await recharger(); }
   }));
   on('ec-dajout', ev => verrou(ev.currentTarget, async () => {
-    const titre = document.getElementById('ec-dtitre').value.trim(), cat = document.getElementById('ec-dcat').value, desc = document.getElementById('ec-ddesc').value.trim();
-    const f = document.getElementById('ec-dfich').files[0]; let url = document.getElementById('ec-durl').value.trim();
-    if (!titre) { toast_d('⚠️ Donnez un titre au document.'); return; }
-    if (f) {
-      if (f.size > 25 * 1024 * 1024) { toast_d('⚠️ Fichier trop lourd (25 Mo maximum).'); return; }
-      const dataUrl = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = ko; r.readAsDataURL(f); });
-      const nom = f.name.replace(/[^\w.\-]+/g, '_').slice(-60);
-      url = window._fbChantier && await window._fbChantier.uploadFile('espace_client/' + p.id + '/' + Date.now() + '_' + nom, dataUrl);
-      if (!url) { toast_d('⚠️ Envoi du fichier refusé (règles Storage ?). Vous pouvez coller un lien à la place.'); return; }
-    } else if (!/^https?:\/\//.test(url)) { toast_d('⚠️ Choisissez un fichier ou collez un lien qui commence par https://'); return; }
+    // [Plusieurs fichiers 01/12/2026] Maxime : publier d'un coup toutes les images Twinmotion (Visuels) ou les iso (3D)
+    const titre0 = document.getElementById('ec-dtitre').value.trim(), cat = document.getElementById('ec-dcat').value, desc = document.getElementById('ec-ddesc').value.trim();
+    const fs = Array.from(document.getElementById('ec-dfich').files || []); let url0 = document.getElementById('ec-durl').value.trim();
+    const nomLisible = f => f.name.replace(/\.[^.]+$/, '').replace(/[_\-]+/g, ' ').trim();
+    const ajouts = [];
+    if (fs.length) {
+      for (let i = 0; i < fs.length; i++) {
+        const f = fs[i];
+        if (f.size > 25 * 1024 * 1024) { toast_d('⚠️ « ' + f.name + ' » est trop lourd (25 Mo maximum) : ignoré.'); continue; }
+        toast_d('Envoi ' + (i + 1) + ' sur ' + fs.length + '…');
+        const dataUrl = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = ko; r.readAsDataURL(f); });
+        const nom = f.name.replace(/[^\w.\-]+/g, '_').slice(-60);
+        const u = window._fbChantier && await window._fbChantier.uploadFile('espace_client/' + p.id + '/' + Date.now() + '_' + nom, dataUrl);
+        if (!u) { toast_d('⚠️ Envoi du fichier refusé (règles Storage ?). Vous pouvez coller un lien à la place.'); return; }
+        ajouts.push({ url: u, titre: titre0 ? (fs.length > 1 ? titre0 + ' — ' + (i + 1) : titre0) : nomLisible(f) });
+      }
+      if (!ajouts.length) return;
+    } else if (!titre0) { toast_d('⚠️ Donnez un titre au document.'); return; }
+    else if (!/^https?:\/\//.test(url0)) { toast_d('⚠️ Choisissez un fichier ou collez un lien qui commence par https://'); return; }
+    else ajouts.push({ url: url0, titre: titre0 });
+    const titre = ajouts.length > 1 ? ajouts.length + ' documents (' + cat + ')' : ajouts[0].titre;
     _ecLireBrouillon(); const d = (await _ecLire(p.id)) || _ecBase(p);
-    const docs = (d.documents || []).concat([{ id: _ecNid(), src: url, url, cat, titre, desc, date: _jourLocalISO() }]);
-    const fil = (d.fil || []).concat([_ecLigneFil('Document', 'Nouveau document : ' + titre, 'Il est dans vos documents, rubrique ' + cat + '.', false)]).slice(-120);
-    if (await _ecEcrire(p, { documents: docs, fil }, 'Document ajouté : ' + titre)) { toast_d('✅ Document ajouté'); await _ecPlanningAuto(p, titre, desc); await recharger(); }
+    const docs = (d.documents || []).concat(ajouts.map(a => ({ id: _ecNid(), src: a.url, url: a.url, cat, titre: a.titre, desc, date: _jourLocalISO() })));
+    const fil = (d.fil || []).concat([_ecLigneFil('Document', ajouts.length > 1 ? ajouts.length + ' nouveaux documents' : 'Nouveau document : ' + titre, (ajouts.length > 1 ? 'Ils sont' : 'Il est') + ' dans vos documents, rubrique ' + cat + '.', false)]).slice(-120);
+    if (await _ecEcrire(p, { documents: docs, fil }, 'Document ajouté : ' + titre)) { toast_d(ajouts.length > 1 ? '✅ ' + ajouts.length + ' documents ajoutés' : '✅ Document ajouté'); await _ecPlanningAuto(p, titre, desc); await recharger(); }
   }));
   // [Visite 3D 01/12/2026] Dépôt du .zip : chaque fichier va dans Storage (espace_client/<id>/visite/<date>/), puis une page de visite
   // autonome (index.html + adresses Storage en dur et window.VMAP pour les images des descentes) est envoyée ; son adresse devient le lien de la visite.
