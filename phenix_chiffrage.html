@@ -732,6 +732,7 @@ if (window.parent !== window) {
               <option value="">À choisir…</option><option value="cg">Contractant général (sous-traitance)</option><option value="moe">Maître d'œuvre (contrat direct client)</option>
             </select></label>
           <button class="btn btn-sm btn-primary" onclick="interOuvrir()">📅 Dates d'intervention</button>
+          <button class="btn btn-sm btn-primary" onclick="dlkOuvrir()" title="Envoyer à chaque entreprise un lien pour qu'elle saisisse ses dates : elles arrivent toutes seules dans les lots">📨 Demander les dates aux entreprises</button>
           <button class="btn btn-sm btn-primary" onclick="centOuvrirListe()">📄 Contrats par entreprise</button>
           <button class="btn btn-sm btn-primary" onclick="contratClientOuvrir()" title="Contrat de maîtrise d'œuvre ou de contractant général, signé par le client au démarrage du chantier">✍️ Contrat client</button>
           <button class="btn btn-sm btn-primary" onclick="chdOuvrir()"><i class="ti ti-shield-check" aria-hidden="true"></i> Décennales des artisans</button>
@@ -3662,7 +3663,7 @@ function interOuvrir(){
   m.innerHTML = '<div class="modal" style="max-width:760px;width:94%;max-height:92vh;overflow-y:auto"><div class="modal-title">📅 Dates d\'intervention — ' + _centEsc(c.nom || '') + '</div>' +
     '<div style="font-size:12.5px;color:var(--text2);margin-bottom:8px">Une date de début et une date de fin par lot. Elles sont reprises dans les contrats d\'engagement (par lot et par entreprise), dans le CCTP (calendrier et délais de chaque lot) et dans le planning envoyé à Chantier.</div>' +
     (lots.length ? '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="text-align:left;color:var(--text3);font-size:12px"><th>Lot</th><th>Début</th><th>Fin</th><th>Durée</th></tr>' + lignes + '</table></div>' : '<p>Aucun lot pour ce projet.</p>') +
-    '<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px"><button class="btn btn-outline" onclick="closeModal(\'modal-inter\')">Annuler</button><button class="btn btn-primary" onclick="interEnregistrer()">Enregistrer les dates</button></div></div>';
+    '<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px"><button class="btn btn-outline" style="margin-right:auto" onclick="closeModal(\'modal-inter\');dlkOuvrir()">📨 Les demander aux entreprises</button><button class="btn btn-outline" onclick="closeModal(\'modal-inter\')">Annuler</button><button class="btn btn-primary" onclick="interEnregistrer()">Enregistrer les dates</button></div></div>';
   m.querySelectorAll('tr[data-li]').forEach(tr => interMaj(tr.querySelector('.inter-debut')));
   m.classList.add('open');
 }
@@ -8798,6 +8799,120 @@ async function centToutExporter(){
   for (const g of centGroupes(c)){ await centExporter(g.key, true); await new Promise(r => setTimeout(r, 700)); }
   showToast('📄 Contrats générés');
 }
+</script>
+<script>
+/* ===== [Dates par lien 01/12/2026] Maxime : depuis Chiffrage, envoyer un lien à chaque entreprise pour qu'elle saisisse ses dates
+   d'intervention ; elles arrivent toutes seules dans les lots (dates d'intervention → contrats d'engagement, CCTP, Gantt de Chantier).
+   Même page publique que Chantier (phenix_dates.html?t=jeton), même collection phenix_ch_dates, avec source:'chiffrage'.
+   L'entreprise ne voit que ses lots et ses dates : jamais de montant ni d'autre entreprise. Lien valable 90 jours. ===== */
+const DLK_COL = 'phenix_ch_dates';
+let _dlk = [], _dlkUnsub = null, _dlkBusy = false, _dlkRefus = false;
+const _dlkOk = s => (/^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && !isNaN(Date.parse(s)) && s >= '2020-01-01' && s <= '2040-12-31') ? s : null;
+const _dlkFr = iso => /^\d{4}-\d{2}-\d{2}/.test(iso || '') ? String(iso).slice(0, 10).split('-').reverse().join('/') : '';
+function _dlkTok(){ const a = new Uint8Array(18); crypto.getRandomValues(a); return btoa(String.fromCharCode.apply(null, a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function _dlkUrl(t){ return new URL('phenix_dates.html', location.href).href.split('?')[0].split('#')[0] + '?t=' + t; }
+const _dlkActif = d => d && !(d.expireMs && Date.now() > d.expireMs);
+const _dlkCle = c => c ? (c.projetId ? 'p:' + c.projetId : 'n:' + String(c.nom || '').trim().toLowerCase()) : '';   /* les projets de Chiffrage n'ont pas d'identifiant propre */
+function _dlkLotId(l, i){ if (!l.dateLienId){ l.dateLienId = 'L' + Date.now().toString(36) + i + Math.random().toString(36).slice(2, 6); } return l.dateLienId; }
+async function dlkStart(){
+  if (_dlkUnsub) return;
+  try {
+    const r = await _phenixFbRefs();
+    _dlkUnsub = r.onSnapshot(r.collection(r.db, DLK_COL), snap => {
+      _dlk = []; snap.forEach(d => { const x = d.data(); if (x && x.source === 'chiffrage') _dlk.push(Object.assign({ token:d.id }, x)); });
+      dlkAppliquer(); if (document.getElementById('modal-dlk') && document.getElementById('modal-dlk').classList.contains('open')) dlkRender();
+    }, e => { _dlkUnsub = null; _dlkRefus = e && e.code === 'permission-denied'; });
+  } catch (e) { console.warn('Dates par lien', e); }
+}
+/* Réponses reçues → dates d'intervention des lots du bon projet, puis lien marqué « appliqué » */
+async function dlkAppliquer(){
+  if (_dlkBusy) return; _dlkBusy = true;
+  try {
+    const r = await _phenixFbRefs(); let total = 0;
+    for (const d of _dlk.filter(x => x.statut === 'repondu' && x.reponses && typeof x.reponses === 'object')) {
+      const c = state.chantiers.find(x => _dlkCle(x) === d.chiffrageId); if (!c) continue;
+      const maj = [], rediscuter = [];
+      (d.lots || []).forEach(lr => {
+        const rep = d.reponses[lr.id]; if (!rep || typeof rep !== 'object') return;
+        const l = (c.lots || []).find(x => x.dateLienId === lr.id); if (!l) return;
+        const note = String(rep.note || '').slice(0, 300).trim(), tag = '[Dates ' + (d.entreprise || 'entreprise') + ' ' + _dlkFr(d.repondu_le || new Date().toISOString()) + ']';
+        if (rep.indispo) rediscuter.push(l.nom || 'lot');
+        else { const a = _dlkOk(rep.debut), b = _dlkOk(rep.fin); if (a && b && b >= a) { interFixer(l, a, b); maj.push(l.nom || 'lot'); } }
+        const ligne = tag + (rep.indispo ? ' À rediscuter (indisponible sur les dates prévues).' : '') + (note ? ' ' + note : '');
+        if ((rep.indispo || note) && String(l.notes || '').indexOf(ligne) < 0) l.notes = (l.notes ? l.notes + '\n' : '') + ligne;
+      });
+      if (maj.length || rediscuter.length) { total++; showToast('📅 ' + (d.entreprise || 'Une entreprise') + (maj.length ? ' : dates reçues pour ' + maj.join(', ') : '') + (rediscuter.length ? ' · à rediscuter : ' + rediscuter.join(', ') : '')); }
+      await r.setDoc(r.doc(r.db, DLK_COL, d.token), { statut:'applique', applique_le:new Date().toISOString() }, { merge:true });
+    }
+    if (total) { saveState(); try { renderLotsTableOrCards(); _contratRenderChantier(); } catch (e) {} }
+  } catch (e) { console.warn('Dates par lien : application', e); }
+  finally { _dlkBusy = false; }
+}
+function dlkOuvrir(){
+  const c = _centC(); if (!c) { showToast('⚠️ Sélectionnez un projet'); return; }
+  let m = document.getElementById('modal-dlk');
+  if (!m) { m = document.createElement('div'); m.className = 'modal-overlay'; m.id = 'modal-dlk'; document.body.appendChild(m); }
+  m.innerHTML = '<div class="modal" style="max-width:860px;width:96%;max-height:92vh;overflow-y:auto"><div class="modal-title">📨 Demander leurs dates aux entreprises — ' + _centEsc(c.nom || '') + '</div>' +
+    '<div style="font-size:12.5px;color:var(--text2);margin-bottom:10px">Chaque entreprise reçoit un <b>lien personnel</b> (sans compte, sur son téléphone) où elle indique le début et la fin de chacun de ses lots. Ses dates arrivent <b>toutes seules</b> dans les dates d\'intervention des lots : contrats d\'engagement, CCTP et Gantt de Chantier suivent. Elle ne voit ni montant ni autre entreprise. Lien valable 90 jours.</div>' +
+    '<div id="dlk-corps"><div style="font-size:12.5px;color:var(--text3)">Chargement…</div></div>' +
+    '<div class="modal-actions"><button class="btn btn-outline" onclick="closeModal(\'modal-dlk\')">Fermer</button></div></div>';
+  m.classList.add('open');
+  (async () => { try { _annLoaded = false; await annLoad(); } catch (e) {} dlkStart(); dlkRender(); })();
+}
+function _dlkGroupes(c){ return centGroupes(c).map(g => ({ key:g.key, nom:g.nom, lots:g.lots.map(x => x.lot), artisan:annTrouve(g.nom) || null })); }
+function _dlkLien(c, g){ return _dlk.filter(d => d.chiffrageId === _dlkCle(c) && _annN(d.entreprise || '') === g.key).sort((a, b) => String(b.creeLe || '').localeCompare(String(a.creeLe || '')))[0] || null; }
+function dlkRender(){
+  const box = document.getElementById('dlk-corps'), c = _centC(); if (!box || !c) return;
+  const G = _dlkGroupes(c);
+  let h = _dlkRefus ? '<div style="border:1.5px solid #b91c1c;color:#b91c1c;border-radius:8px;padding:8px 10px;margin-bottom:8px">⚠️ Accès refusé à la collection phenix_ch_dates : la règle Firestore doit être ajoutée.</div>' : '';
+  if (!G.length) h += '<div style="font-size:12.5px;color:var(--text3)">Aucune entreprise renseignée sur les lots de ce projet : renseignez d\'abord l\'entreprise de chaque lot.</div>';
+  h += G.map((g, i) => {
+    const a = g.artisan || {}, tel = PhenixMsg.normTel(a.tel), mail = PhenixMsg.normMail(a.email), lien = _dlkLien(c, g), actif = _dlkActif(lien);
+    const recu = actif && (lien.statut === 'repondu' || lien.statut === 'applique');
+    const etat = !lien ? '○ Pas encore demandé' : !actif ? '⌛ Lien expiré' : recu ? '✔ Dates reçues le ' + _dlkFr(lien.repondu_le) + (lien.statut === 'applique' ? ' · reprises dans les lots' : '') : '➤ Envoyé, en attente de réponse';
+    const lots = g.lots.map(l => { const it = interLot(l); return _centEsc((l.num ? l.num + ' ' : '') + (l.nom || 'Lot')) + ' <span style="color:var(--text3)">(' + (it ? _dlkFr(it.debut) + ' → ' + _dlkFr(it.fin) + (it.approx ? ', à préciser' : '') : 'sans dates') + ')</span>'; }).join(' · ');
+    const rep = recu && lien.reponses ? '<div style="font-size:12px;margin-top:4px">' + (lien.lots || []).map(lr => { const r = lien.reponses[lr.id]; return r ? '<div>' + _centEsc(lr.nom) + ' : ' + (r.indispo ? '⚠ à rediscuter' : _dlkFr(r.debut) + ' → ' + _dlkFr(r.fin)) + (r.note ? ' — « ' + _centEsc(r.note) + ' »' : '') + '</div>' : ''; }).join('') + '</div>' : '';
+    const act = !actif ? '<button class="btn btn-sm btn-primary" onclick="dlkCreer(' + i + ')">🔗 ' + (lien ? 'Créer un nouveau lien' : 'Créer le lien') + '</button>'
+      : '<button class="btn btn-sm btn-outline" onclick="dlkEnvoyer(' + i + ',\'mail\')"' + (mail ? '' : ' disabled title="Mail manquant dans l\'Annuaire"') + '>✉ Envoyer par mail</button>' +
+        '<button class="btn btn-sm btn-outline" onclick="dlkEnvoyer(' + i + ',\'sms\')"' + (tel ? '' : ' disabled title="Téléphone manquant dans l\'Annuaire"') + '>💬 Envoyer par SMS</button>' +
+        '<button class="btn btn-sm btn-outline" onclick="dlkEnvoyer(' + i + ',\'copie\')">⧉ Copier le lien</button>' +
+        '<button class="btn btn-sm btn-outline" onclick="dlkMajLots(' + i + ')" title="Les lots de l\'entreprise ont changé depuis l\'envoi">↻ Mettre à jour ses lots</button>' +
+        '<button class="btn btn-sm btn-outline" onclick="dlkRetirer(' + i + ')" title="Désactiver ce lien">✕ Désactiver</button>';
+    return '<div class="dec-row"><div class="dec-top"><div><div class="dec-nom">' + _centEsc(g.nom) + '</div><div class="dec-lots">' + lots + '</div><div class="dec-contact">' + (tel || mail ? '📞 ' + (tel ? _centEsc(tel) : '<i>téléphone manquant</i>') + ' · ✉ ' + (mail ? _centEsc(mail) : '<i>mail manquant</i>') : '<i>Coordonnées manquantes : à compléter dans l\'Annuaire (ou via « Décennales des artisans »)</i>') + '</div>' + rep + '</div>' +
+      '<div class="dec-statut" role="status">' + etat + '</div></div><div class="dec-actions">' + act + '</div></div>';
+  }).join('');
+  box.innerHTML = h;
+}
+function _dlkLotsDe(g){ return g.lots.map((l, k) => { const it = interLot(l); return { id:_dlkLotId(l, k), nom:(l.num ? l.num + ' — ' : '') + (l.nom || 'Lot'), debut:it && !it.approx ? it.debut : '', fin:it && !it.approx ? it.fin : '' }; }); }
+async function dlkCreer(i){
+  const c = _centC(), g = _dlkGroupes(c)[i]; if (!c || !g) return;
+  const tok = _dlkTok(), rec = { source:'chiffrage', projetId:c.projetId ? String(c.projetId) : '', chiffrageId:_dlkCle(c), chantierId:'', chantierNom:c.nom || '', entreprise:g.nom,
+    lots:_dlkLotsDe(g), message:'', creeLe:new Date().toISOString(), expireMs:Date.now() + 90 * 864e5, statut:'envoye', reponses:{} };
+  saveState();
+  try { const r = await _phenixFbRefs(); await r.setDoc(r.doc(r.db, DLK_COL, tok), rec); _dlk.push(Object.assign({ token:tok }, rec)); showToast('🔗 Lien créé pour ' + g.nom + ' : envoyez-le par mail ou SMS'); dlkRender(); }
+  catch (e) { _dlkRefus = e && e.code === 'permission-denied'; showToast('⛔ Création impossible' + (_dlkRefus ? ' : règle Firestore phenix_ch_dates' : '')); dlkRender(); }
+}
+function dlkEnvoyer(i, canal){
+  const c = _centC(), g = _dlkGroupes(c)[i], lien = g && _dlkLien(c, g); if (!lien) return;
+  const url = _dlkUrl(lien.token), a = g.artisan || {}, nb = (lien.lots || []).length;
+  const msg = { sujet:'Chantier ' + (c.nom || '') + ' : vos dates d\'intervention',
+    corps:'Bonjour,\n\nPour organiser le chantier ' + (c.nom || '') + ', pourriez-vous nous indiquer vos dates d\'intervention pour ' + (nb > 1 ? 'vos ' + nb + ' lots' : 'votre lot') + ' ? Ce lien personnel, sans compte à créer, vous permet de les saisir en deux minutes depuis votre téléphone :\n' + url + '\n\nVos dates arriveront directement dans notre planning. Merci beaucoup pour votre aide.',
+    sms:'Bonjour, pour organiser le chantier ' + (c.nom || '') + ', pouvez-vous indiquer vos dates d\'intervention ? Lien simple, sans compte : ' + url + ' Merci beaucoup ! Maxime, Phénix-Architecture' };
+  if (canal === 'mail') { if (!PhenixMsg.ouvrirMail(a.email, msg)) showToast('⚠️ Mail manquant'); }
+  else if (canal === 'sms') { if (!PhenixMsg.ouvrirSms(a.tel, msg)) showToast('⚠️ Téléphone manquant'); }
+  else PhenixMsg.copier(url).then(() => showToast('🔗 Lien copié'));
+}
+async function dlkMajLots(i){
+  const c = _centC(), g = _dlkGroupes(c)[i], lien = g && _dlkLien(c, g); if (!lien) return;
+  try { const r = await _phenixFbRefs(); await r.setDoc(r.doc(r.db, DLK_COL, lien.token), { lots:_dlkLotsDe(g), statut:'envoye' }, { merge:true }); saveState(); showToast('Lots du lien mis à jour'); } catch (e) { showToast('⛔ Mise à jour impossible'); }
+}
+async function dlkRetirer(i){
+  const c = _centC(), g = _dlkGroupes(c)[i], lien = g && _dlkLien(c, g); if (!lien) return;
+  if (!confirm('Désactiver ce lien ? ' + g.nom + ' ne pourra plus saisir ses dates avec.')) return;
+  try { const r = await _phenixFbRefs(); await r.deleteDoc(r.doc(r.db, DLK_COL, lien.token)); _dlk = _dlk.filter(d => d.token !== lien.token); showToast('Lien désactivé'); dlkRender(); } catch (e) { showToast('⛔ Suppression impossible'); }
+}
+/* les réponses sont reprises dès que Chiffrage est ouvert, même sans ouvrir la fenêtre */
+setTimeout(() => { try { if (state && state.chantiers && state.chantiers.length) dlkStart(); } catch (e) {} }, 4000);
 </script>
 <script>
 /* ===== Décennales des artisans (demande mail/SMS, dépôt, lecture IA, contrôles) — déplacé de Financement ===== */
