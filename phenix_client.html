@@ -488,7 +488,30 @@ function boutonOr(d) {
   return null;
 }
 const htmlBoutonOr = (b, style) => b.carnet ? `<button class="btn-or" data-carnet ${style ? `style="${style}"` : ''}>${b.ic}${esc(b.lib)}</button>`
-  : `<a class="btn-or" ${style ? `style="${style}"` : ''} href="${esc(b.url)}" target="_blank" rel="noopener">${b.ic}${esc(b.lib)}</a>`;
+  : `<button class="btn-or" data-visite="${esc(b.url)}" ${style ? `style="${style}"` : ''}>${b.ic}${esc(b.lib)}</button>`;
+// [Visite 3D 01/12/2026] Maxime : « une fois qu'on a cliqué sur Ouvrir ma visite 3D, on ne peut pas revenir ».
+// L'application installée (plein écran) ouvrait la visite à la place de l'espace, sans bouton retour.
+// La visite s'ouvre maintenant par-dessus l'espace, avec « ← Retour à mon espace » ; le bouton retour du téléphone la referme aussi.
+function fermerVisite(depuisHisto) {
+  const o = document.getElementById('visite-ov'); if (!o) return;
+  o.remove(); document.documentElement.style.overflow = '';
+  if (!depuisHisto && history.state && history.state.visite) history.back();
+}
+function ouvrirVisite(url) {
+  if (!url) return; fermerVisite(true);
+  const o = document.createElement('div'); o.id = 'visite-ov';
+  o.style.cssText = 'position:fixed;inset:0;z-index:9000;background:#0b1f4a;display:flex;flex-direction:column';
+  o.innerHTML = `<div style="display:flex;align-items:center;gap:10px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));background:#12285a;border-bottom:.75px solid #3b5f96">
+      <button type="button" id="visite-retour" style="min-height:44px;padding:0 18px;border-radius:22px;border:1px solid #d4b26a;background:transparent;color:#f3dca6;font:500 14px Jost,sans-serif;cursor:pointer;white-space:nowrap">← Retour à mon espace</button>
+      <span style="flex:1"></span>
+      <a href="${esc(url)}" target="_blank" rel="noopener" style="color:#a9c1e3;font:400 12px Jost,sans-serif;text-decoration:underline;text-align:right" title="Si la visite ne s'affiche pas">Ouvrir à part ↗</a></div>
+    <iframe src="${esc(url)}" title="Visite 3D" allow="fullscreen; xr-spatial-tracking; accelerometer; gyroscope" allowfullscreen style="flex:1;width:100%;border:0;background:#0b1f4a"></iframe>`;
+  document.body.appendChild(o); document.documentElement.style.overflow = 'hidden';
+  o.querySelector('#visite-retour').onclick = () => fermerVisite(false);
+  try { history.pushState({ visite: 1 }, ''); } catch (e) {}
+  try { journal('ouvre', 'visite', 'Visite 3D'); } catch (e) {}
+}
+window.addEventListener('popstate', () => fermerVisite(true));
 function ouvrirCarnet() {
   const d = S.dossier || {}, pid = String(S.apercu ? S.apercuPid : (S.acces && S.acces.projetId) || '');
   if (!pid || !window.PhenixCarnetVue) { toast('Le carnet se charge, réessayez dans un instant.'); return; }
@@ -782,6 +805,7 @@ function brancherClient(d) {
   document.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { S.cat = b.dataset.cat; S.apercu ? rendreApercu() : rendreClient(); });
   const dec = document.getElementById('dec'); if (dec) dec.onclick = () => S.apercu ? window.close() : signOut(auth);
   document.querySelectorAll('[data-carnet]').forEach(b => b.onclick = ouvrirCarnet);
+  document.querySelectorAll('[data-visite]').forEach(b => b.onclick = () => ouvrirVisite(b.dataset.visite));
   const fl = document.getElementById('fil-loupe'); if (fl) fl.onclick = () => basculerRecherche(true);
   const fq = document.getElementById('fil-q');
   if (fq) {
