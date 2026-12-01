@@ -5788,6 +5788,19 @@ async function ecApresCoche(p, itemId, valeur, fond) {
   } catch (e) { console.warn('Espace client (case cochée) :', e); }
 }
 
+// [Rattrapage 01/12/2026] Maxime : le carnet / l'espace client affichait encore « Relevé » alors que le dossier est en DCE / chantier.
+// Le statut client ne bougeait qu'au moment où l'on coche une case : un dossier avancé AVANT l'ouverture de l'espace restait au début.
+// On compare l'étape du client à la checklist (case la plus avancée) et à la phase du dossier ; s'il est en retard, un bandeau propose de le mettre à jour en un clic.
+const EC_PHASE_DOSSIER = { ESQ:['R4','S03'], APS:['A1','S06'], APD:['A3','S08'], PC:['D2','S13'], DCE:['P4','S23'], ACT:['P2','S23'], DET:['T1','S26'], AOR:['F2','S48'] };
+function _ecCible(p, d) {
+  const v2 = d && (Number(d.v) === 2 || /^S\d/.test(d.code || ''));
+  const ph = EC_PHASE_DOSSIER[p.phase];
+  const c = [_ecMeilleurCoche(p), ph && ph[v2 ? 1 : 0]].filter(x => x && !/^X/.test(x) && _ecStatut(x))
+    .map(code => ({ code, phase: Number(_ecStatut(code)[1]) || 0 }));
+  if (!c.length) return null;
+  c.sort((a, b) => (b.phase - a.phase) || (_ecRang(b.code) - _ecRang(a.code)));
+  return c[0];
+}
 // ── Onglet « Espace client » de la fiche projet ──
 const _EC = { pid: null, d: null, acces: [], br: null, phaseSel: null, charge: false, sous: 'statut', msgs: null, unsubMsgs: null };
 function _ecStopMessages() { if (_EC.unsubMsgs) { try { _EC.unsubMsgs(); } catch (e) {} _EC.unsubMsgs = null; } }
@@ -5836,7 +5849,12 @@ function _ecDessiner(p) {
       <span style="flex:1"><b style="font-weight:600">${esc(x.titre)}</b> <span style="color:var(--text3)">· ${esc(x.cat || 'Plans')}${x.desc ? ' · ' + esc(x.desc) : ''}</span></span>
       <a href="${esc(x.url)}" target="_blank" rel="noopener" class="btn btn-sm">Ouvrir</a><button class="btn btn-sm" data-ec-retdoc="${esc(x.id)}">Retirer</button></div>`).join('');
   const fil = (d.fil || []).slice(-5).reverse().map(x => `<div style="font-size:12px;color:var(--text3);padding:2px 0">${esc(x.date || '')} · ${esc(x.titre)}</div>`).join('');
-  el.innerHTML = `
+  const cib = _ecCible(p, d), retard = cib && !d.pause && !/^X/.test(d.code || '') && (Number(d.phase) || 0) < cib.phase;
+  const PH_NOMS = ['Relevé et études', 'Avant-projet et choix', 'Chiffrage', 'Déclaration administrative', 'Préparation de chantier', 'Chantier', 'Réception'];
+  const bandeauRetard = retard ? `<div role="status" style="margin-bottom:12px;padding:12px 14px;border:2px solid #d4b26a;border-radius:10px;background:rgba(212,178,106,.10);display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      <span style="flex:1 1 320px;font-size:13px;line-height:1.5"><b>⚠ Statut client en retard.</b> Le client voit « ${esc(PH_NOMS[Number(d.phase) || 0])} », alors que le dossier est en « ${esc(PH_NOMS[cib.phase])} » (checklist / phase du dossier). Statut proposé : <b>${esc((_ecStatut(cib.code) || [])[2] || cib.code)}</b>.</span>
+      <button class="btn btn-primary" type="button" id="ec-rattraper" data-code="${esc(cib.code)}">Mettre à jour le statut client</button></div>` : '';
+  el.innerHTML = bandeauRetard + `
     <div>
       <div style="font-size:12.5px;color:var(--text2);line-height:1.5">Ce que le client voit dans son espace. Le nom, la ville et l’e-mail viennent de la fiche projet ;
         le statut change <b>tout seul</b> quand une case de la checklist liée à une étape est cochée. Jamais de montant.</div>
@@ -6068,6 +6086,13 @@ function _ecLireBrouillon() {
 }
 function _ecBrancher(p, candidats) {
   const on = (id, f) => { const e = document.getElementById(id); if (e) e.onclick = f; };
+  on('ec-rattraper', async () => {   // [Rattrapage] remet le client à l'étape réelle du dossier
+    const b = document.getElementById('ec-rattraper'), code = b && b.dataset.code; if (!code) return;
+    const st = _ecRemplir(code);
+    if (!st) { _EC.br = null; _EC.phaseSel = Number((_ecStatut(code) || [])[1]) || 0; _ecDessiner(p); toast_d('Statut « ' + ((_ecStatut(code) || [])[2] || code) + ' » : complétez la date ou le chiffre entre crochets, puis publiez.'); return; }
+    b.disabled = true;
+    if (await _ecPublierStatut(p, st, { auto: true })) { toast_d('✅ Espace client mis à jour : « ' + st.titre + ' »'); renderProjectClient(p.id); } else b.disabled = false;
+  });
   document.querySelectorAll('[data-ec-sous]').forEach(b => b.onclick = () => { _ecLireBrouillon(); _ecLireSuivi(); _EC.sous = b.dataset.ecSous; if (_EC.sous === 'messages') _ecEcouterMessages(p); _ecDessiner(p); });
   if (_EC.sous === 'messages') {
     _ecEcouterMessages(p);
