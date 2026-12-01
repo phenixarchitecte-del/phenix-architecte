@@ -260,8 +260,26 @@
     if (!normMail(dest)) return false;
     _ouvrir(lienMail(dest, msg)); return true;
   }
+  /* [01/12/2026] « Lien avec Windows » ignore les sauts de ligne passés dans le lien sms: (tout arrive en bloc).
+     Sur un ordinateur Windows : le texte mis en forme est copié, la conversation s'ouvre vide, et un bandeau dit de coller (Ctrl+V).
+     Sur téléphone, le lien garde la mise en forme : rien ne change. */
+  function _bandeau(txt) {
+    try {
+      var d = document.createElement('div'); d.setAttribute('role', 'status');
+      d.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483000;background:#0b1f4a;color:#fff;border:2px solid #d4b26a;border-radius:14px;padding:12px 18px;font:500 15px/1.4 system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.4);max-width:92vw';
+      d.textContent = txt; document.body.appendChild(d); setTimeout(function () { d.remove(); }, 9000);
+    } catch (e) {}
+  }
   function ouvrirSms(tel, msg) {
     if (!normTel(tel)) return false;
+    var ua = (global.navigator && navigator.userAgent) || '', pc = /Windows/i.test(ua) && !/Phone|Mobile/i.test(ua);
+    if (pc) {
+      var n = normTel(tel).replace(/\s/g, '').replace(/^0/, '+33');
+      copier(msg.sms);
+      _ouvrir('sms:' + n);
+      _bandeau('📋 Message copié avec sa mise en forme : dans « Lien avec Windows », cliquez dans la zone du message puis faites Ctrl + V.');
+      return true;
+    }
     _ouvrir(lienSms(tel, msg)); return true;
   }
   function copier(texte) {

@@ -552,7 +552,7 @@ if (window.parent !== window) {
     '#phenix-login,#login-overlay{display:none!important}';
 }
 </script>
-<script src="phenix_messages.js"></script>
+<script src="phenix_messages.js?v=20261201"></script>
 <script src="phenix_decennale.js"></script>
 <script src="phenix_pdf.js"></script>
 <script src="phenix_contrat_ent.js"></script>
@@ -3669,6 +3669,7 @@ function interOuvrir(){
 }
 // [Dates] dates d'intervention affichées dans la ligne du lot (clic → saisie de toutes les dates)
 function lotDatesHtml(lot){
+  if (lot && lot.datesProposees) return '<button type="button" onclick="event.stopPropagation();event.preventDefault();dlkOuvrir()" title="Dates proposées par l\'entreprise : à valider" style="all:unset;cursor:pointer;display:block;font-size:12px;line-height:1.35;font-weight:700;border:2px solid #d4b26a;border-radius:8px;padding:2px 6px">📅 Dates proposées · à valider</button>';
   const it = interLot(lot), p = it ? ctPeriode({ debutJour:it.debut, finJour:it.fin }) : null;
   if (!p) return '<button type="button" class="btn btn-sm btn-outline" style="font-size:11px;padding:2px 8px" onclick="event.stopPropagation();event.preventDefault();interOuvrir()" title="Saisir les dates d\'intervention">📅 À dater</button>';
   const c = d => d.slice(0, 6) + d.slice(8);   // 11/01/27
@@ -8837,11 +8838,11 @@ async function dlkAppliquer(){
         const l = (c.lots || []).find(x => x.dateLienId === lr.id); if (!l) return;
         const note = String(rep.note || '').slice(0, 300).trim(), tag = '[Dates ' + (d.entreprise || 'entreprise') + ' ' + _dlkFr(d.repondu_le || new Date().toISOString()) + ']';
         if (rep.indispo) rediscuter.push(l.nom || 'lot');
-        else { const a = _dlkOk(rep.debut), b = _dlkOk(rep.fin); if (a && b && b >= a) { interFixer(l, a, b); maj.push(l.nom || 'lot'); } }
+        else { const a = _dlkOk(rep.debut), b = _dlkOk(rep.fin); if (a && b && b >= a) { l.datesProposees = { debut:a, fin:b, entreprise:d.entreprise || '', le:d.repondu_le || new Date().toISOString(), note:note }; maj.push(l.nom || 'lot'); } }   /* [Sécurité 01/12/2026] proposition à valider par Maxime, plus d'inscription directe */
         const ligne = tag + (rep.indispo ? ' À rediscuter (indisponible sur les dates prévues).' : '') + (note ? ' ' + note : '');
         if ((rep.indispo || note) && String(l.notes || '').indexOf(ligne) < 0) l.notes = (l.notes ? l.notes + '\n' : '') + ligne;
       });
-      if (maj.length || rediscuter.length) { total++; showToast('📅 ' + (d.entreprise || 'Une entreprise') + (maj.length ? ' : dates reçues pour ' + maj.join(', ') : '') + (rediscuter.length ? ' · à rediscuter : ' + rediscuter.join(', ') : '')); }
+      if (maj.length || rediscuter.length) { total++; showToast('📅 ' + (d.entreprise || 'Une entreprise') + (maj.length ? ' propose ses dates pour ' + maj.join(', ') + ' : à valider (📨 Demander les dates)' : '') + (rediscuter.length ? ' · à rediscuter : ' + rediscuter.join(', ') : '')); }
       await r.setDoc(r.doc(r.db, DLK_COL, d.token), { statut:'applique', applique_le:new Date().toISOString() }, { merge:true });
     }
     if (total) { saveState(); try { renderLotsTableOrCards(); _contratRenderChantier(); } catch (e) {} }
@@ -8869,7 +8870,7 @@ function dlkRender(){
   h += G.map((g, i) => {
     const a = g.artisan || {}, tel = PhenixMsg.normTel(a.tel), mail = PhenixMsg.normMail(a.email), lien = _dlkLien(c, g), actif = _dlkActif(lien);
     const recu = actif && (lien.statut === 'repondu' || lien.statut === 'applique');
-    const etat = !lien ? '○ Pas encore demandé' : !actif ? '⌛ Lien expiré' : recu ? '✔ Dates reçues le ' + _dlkFr(lien.repondu_le) + (lien.statut === 'applique' ? ' · reprises dans les lots' : '') : '➤ Envoyé, en attente de réponse';
+    const etat = !lien ? '○ Pas encore demandé' : !actif ? '⌛ Lien expiré' : recu ? '✔ Dates reçues le ' + _dlkFr(lien.repondu_le) + (g.lots.some(l => l.datesProposees) ? ' · à valider ci-dessous' : lien.statut === 'applique' ? ' · traitées' : '') : '➤ Envoyé, en attente de réponse';
     const lots = g.lots.map(l => { const it = interLot(l); return _centEsc((l.num ? l.num + ' ' : '') + (l.nom || 'Lot')) + ' <span style="color:var(--text3)">(' + (it ? _dlkFr(it.debut) + ' → ' + _dlkFr(it.fin) + (it.approx ? ', à préciser' : '') : 'sans dates') + ')</span>'; }).join(' · ');
     const rep = recu && lien.reponses ? '<div style="font-size:12px;margin-top:4px">' + (lien.lots || []).map(lr => { const r = lien.reponses[lr.id]; return r ? '<div>' + _centEsc(lr.nom) + ' : ' + (r.indispo ? '⚠ à rediscuter' : _dlkFr(r.debut) + ' → ' + _dlkFr(r.fin)) + (r.note ? ' — « ' + _centEsc(r.note) + ' »' : '') + '</div>' : ''; }).join('') + '</div>' : '';
     const act = !actif ? '<button class="btn btn-sm btn-primary" onclick="dlkCreer(' + i + ')">🔗 ' + (lien ? 'Créer un nouveau lien' : 'Créer le lien') + '</button>'
@@ -8878,12 +8879,21 @@ function dlkRender(){
         '<button class="btn btn-sm btn-outline" onclick="dlkEnvoyer(' + i + ',\'copie\')">⧉ Copier le message</button>' +
         '<button class="btn btn-sm btn-outline" onclick="dlkMajLots(' + i + ')" title="Les lots de l\'entreprise ont changé depuis l\'envoi">↻ Mettre à jour ses lots</button>' +
         '<button class="btn btn-sm btn-outline" onclick="dlkRetirer(' + i + ')" title="Désactiver ce lien">✕ Désactiver</button>';
-    return '<div class="dec-row"><div class="dec-top"><div><div class="dec-nom">' + _centEsc(g.nom) + '</div><div class="dec-lots">' + lots + '</div><div class="dec-contact">' + (tel || mail ? '📞 ' + (tel ? _centEsc(tel) : '<i>téléphone manquant</i>') + ' · ✉ ' + (mail ? _centEsc(mail) : '<i>mail manquant</i>') : '<i>Coordonnées manquantes : à compléter dans l\'Annuaire (ou via « Décennales des artisans »)</i>') + '</div>' + rep + '</div>' +
+    const props = g.lots.map(l => { const pr = l.datesProposees; if (!pr) return ''; const li = (c.lots || []).indexOf(l);
+      return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;padding:8px 10px;border:2px solid #d4b26a;border-radius:10px"><span style="flex:1 1 260px"><b>À valider</b> · ' + _centEsc((l.num ? l.num + ' ' : '') + (l.nom || 'Lot')) + ' : ' + _dlkFr(pr.debut) + ' → ' + _dlkFr(pr.fin) + (pr.note ? ' — « ' + _centEsc(pr.note) + ' »' : '') + '</span><button class="btn btn-sm btn-primary" onclick="dlkValider(' + li + ',1)">✓ Valider ces dates</button><button class="btn btn-sm btn-outline" onclick="dlkValider(' + li + ',0)">✕ Refuser</button></div>'; }).join('');
+    return '<div class="dec-row"><div class="dec-top"><div><div class="dec-nom">' + _centEsc(g.nom) + '</div><div class="dec-lots">' + lots + '</div>' + props + '<div class="dec-contact">' + (tel || mail ? '📞 ' + (tel ? _centEsc(tel) : '<i>téléphone manquant</i>') + ' · ✉ ' + (mail ? _centEsc(mail) : '<i>mail manquant</i>') : '<i>Coordonnées manquantes : à compléter dans l\'Annuaire (ou via « Décennales des artisans »)</i>') + '</div>' + rep + '</div>' +
       '<div class="dec-statut" role="status">' + etat + '</div></div><div class="dec-actions">' + act + '</div></div>';
   }).join('');
   box.innerHTML = h;
 }
 function _dlkLotsDe(g){ return g.lots.map((l, k) => { const it = interLot(l); return { id:_dlkLotId(l, k), nom:(l.num ? l.num + ' — ' : '') + (l.nom || 'Lot'), debut:it && !it.approx ? it.debut : '', fin:it && !it.approx ? it.fin : '' }; }); }
+function dlkValider(li, ok){
+  const c = _centC(), l = c && (c.lots || [])[li]; if (!l || !l.datesProposees) return;
+  const pr = l.datesProposees;
+  if (ok) { interFixer(l, pr.debut, pr.fin); showToast('✓ Dates de ' + (pr.entreprise || 'l\'entreprise') + ' validées : ' + _dlkFr(pr.debut) + ' → ' + _dlkFr(pr.fin)); }
+  else { l.notes = (l.notes ? l.notes + '\n' : '') + '[Dates proposées par ' + (pr.entreprise || 'l\'entreprise') + ' le ' + _dlkFr(pr.le) + ' refusées : ' + _dlkFr(pr.debut) + ' → ' + _dlkFr(pr.fin) + ']'; showToast('Dates refusées : pensez à rappeler ' + (pr.entreprise || 'l\'entreprise')); }
+  delete l.datesProposees; saveState(); try { renderLotsTableOrCards(); _contratRenderChantier(); } catch (e) {} dlkRender();
+}
 async function dlkCreer(i){
   const c = _centC(), g = _dlkGroupes(c)[i]; if (!c || !g) return;
   const tok = _dlkTok(), rec = { source:'chiffrage', projetId:c.projetId ? String(c.projetId) : '', chiffrageId:_dlkCle(c), chantierId:'', chantierNom:c.nom || '', entreprise:g.nom,
