@@ -201,7 +201,7 @@
   function maquetteOn() { var m = S.fiche && S.fiche.maquette; return !!(m && m.on && (m.n || m.url)); }
   function demarrer3d() {
     var model = maquetteOn();
-    var src = model ? 'phenix_maquette3d.js?v=20261122b' : 'phenix_maison3d.js?v=20261125';
+    var src = model ? 'phenix_maquette3d.js?v=20261201' : 'phenix_maison3d.js?v=20261125';
     var ready = model ? function () { return window.PXModel; } : function () { return window.PXHouse && !window.PXHouse.isModel; };
     (ready() ? Promise.resolve() : charger(src, model ? 'px3dm-ready' : 'px3d-ready')).then(function () {
       if (!root) return;

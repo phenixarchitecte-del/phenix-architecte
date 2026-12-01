@@ -13,6 +13,7 @@
    22/11/2026 [Fluidité] tablettes : netteté plafonnée par un budget de pixels et abaissée d'elle-même si ça saccade ; ombres recalculées
    seulement quand la maquette change (pas à chaque image pendant qu'on la tourne).
    22/11/2026 [Poché] en coupe (vue intérieure, murs qui montent pendant la visite du chantier), les éléments coupés apparaissent en noir.
+   01/12/2026 [Coupe pleine] bouchon au pochoir (stencil) à la hauteur de coupe : murs, dalles, cloisons coupés en aplat NOIR plein, sans scintillement entre volumes qui se touchent.
    16/11/2026 [Plateau de jeu] option PXModel.setDecor(d) : décor de chantier de nuit comme la Synthèse 3D (parcelle à néons, camionnettes,
    cônes, barrière, grue, voisins, lampadaires) + PXModel.anchors() (positions à l'écran) + PXModel.onRender. Le Carnet ne l'appelle pas : rien ne change pour lui.
    ═══════════════════════════════════════════════════════════════════════ */
@@ -62,6 +63,35 @@
     mat.onBeforeCompile = function(sh, r){ if(prev) prev(sh, r); sh.uniforms.uPoche = POCHE;
       sh.fragmentShader = 'uniform float uPoche;\n' + sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  if(uPoche > .5 && !gl_FrontFacing) gl_FragColor = vec4(.035, .04, .05, 1.);'); };
     mat.customProgramCacheKey = function(){ return 'px-poche'; }; mat.needsUpdate = true;
+  }
+  /* [Coupe pleine 01/12/2026] Maxime : les murs coupés doivent être NOIRS et PLEINS, sans scintillement.
+     Le poché seul (faces arrière en noir) scintille quand deux volumes se touchent (couches d'un mur composite ArchiCAD, jonctions de murs) :
+     une face avant et une face arrière au même endroit se battent. On bouche donc la coupe par la technique du « bouchon » au pochoir (stencil) :
+     chaque volume découpé compte +1 par ses faces arrière et −1 par ses faces avant ; là où le compte n'est pas nul, on est DANS la matière,
+     et un plan noir posé à la hauteur de coupe y est dessiné. Résultat : un aplat noir net, comme sur un plan. */
+  var CAP_CATS = { wall:1, dalle:1, cloison:1, escalier:1, charpente:1 }, capPlane = null, capOn = false;
+  function stencilMat(side, op, cp){ return new THREE.MeshBasicMaterial({ side:side, colorWrite:false, depthWrite:false, depthTest:false, clippingPlanes:cp,
+    stencilWrite:true, stencilFunc:THREE.AlwaysStencilFunc, stencilFail:op, stencilZFail:op, stencilZPass:op }); }
+  function buildCaps(){
+    var n = 0;
+    meshes.forEach(function(o){
+      if(!o.isMesh || !CAP_CATS[o.userData.cat] || !o.material || o.material.transparent || o.material === MAT.ghost || o.userData.capDone) return;
+      var cp = o.material.clippingPlanes || [plane];
+      var b = new THREE.Mesh(o.geometry, stencilMat(THREE.BackSide, THREE.IncrementWrapStencilOp, cp)), f = new THREE.Mesh(o.geometry, stencilMat(THREE.FrontSide, THREE.DecrementWrapStencilOp, cp));
+      [b, f].forEach(function(m){ m.renderOrder = 5; m.castShadow = false; m.receiveShadow = false; m.userData.isCap = true; m.raycast = function(){}; o.add(m); });
+      o.userData.capDone = true; n++;
+    });
+    if(!n) return;
+    var w = Math.max(size.x, size.z, 10) * 3;
+    capPlane = new THREE.Mesh(new THREE.PlaneGeometry(w, w), new THREE.MeshBasicMaterial({ color:0x090a0d, stencilWrite:true, stencilRef:0, stencilFunc:THREE.NotEqualStencilFunc, stencilFail:THREE.ReplaceStencilOp, stencilZFail:THREE.ReplaceStencilOp, stencilZPass:THREE.ReplaceStencilOp }));
+    capPlane.rotation.x = -Math.PI / 2; capPlane.position.set(ctr.x, 999, ctr.z); capPlane.renderOrder = 6; capPlane.visible = false; capPlane.userData.isCap = true; capPlane.raycast = function(){};
+    capPlane.onAfterRender = function(r){ r.clearStencil(); };
+    scene.add(capPlane); capOn = true;
+  }
+  function capUpdate(){
+    if(!capPlane) return;
+    var h = Math.min(plane.constant, growPl.constant), on = POCHE.value > .5 && h < 900;
+    capPlane.visible = on; if(on) capPlane.position.y = h - .0005;
   }
   function ease(t){ return t<.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2; }
   function fly(pos, tgt, ms){
@@ -176,6 +206,7 @@
     var seen = [];
     root.traverse(function(o){ if(o.isMesh && seen.indexOf(o.material) < 0){ seen.push(o.material); o.material.clippingPlanes = (o.material === MAT.wall) ? [plane, growPl] : [plane]; o.material.clipShadows = true; } });
     root.traverse(function(o){ if(o.isMesh && POCHE_CATS[o.userData.cat] && o.material !== MAT.ghost && !o.material.transparent) poche(o.material); });   /* [Poché] */
+    try{ buildCaps(); }catch(e){ capPlane = null; }   /* [Coupe pleine] */
     meshes.forEach(function(o){ o.userData.mat0 = o.material; });   /* [Visite chantier] matière d'origine, rendue après le « fantôme » */
     /* pastilles : celles du projet, sinon automatiques d'après les noms de calques */
     var list = (cfg.spots && cfg.spots.length) ? cfg.spots : autoSpots(named);
@@ -333,7 +364,7 @@
     if(growAnim){ ombres(); var tg = Math.min(1, (now-growAnim.t0)/700); growH = growAnim.a + (growAnim.b-growAnim.a)*ease(tg); growPl.constant = growH; busy = true; dirty = true; if(tg >= 1){ growH = growAnim.b >= topH + 1 ? 999 : growAnim.b; growPl.constant = growH; growAnim = null; } }
     if(anim){ var t = Math.min(1, (now-anim.t0)/anim.ms), e = ease(t); camera.position.lerpVectors(anim.p0, anim.p1, e); controls.target.lerpVectors(anim.t0v, anim.t1, e); if(t >= 1) anim = null; busy = true; dirty = true; }
     var moved = controls.update(); if(moved) dirty = true;
-    if(dirty){ renderer.render(scene, camera); placeSpots(); if(M.onRender) try{ M.onRender(); }catch(e){} dirty = false; if(moved || busy){ loopOn = true; requestAnimationFrame(frame); } else M._lastT = 0; }
+    if(dirty){ capUpdate(); renderer.render(scene, camera); placeSpots(); if(M.onRender) try{ M.onRender(); }catch(e){} dirty = false; if(moved || busy){ loopOn = true; requestAnimationFrame(frame); } else M._lastT = 0; }
     else M._lastT = 0;
   }
   function pickAt(cx, cy){
