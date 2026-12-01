@@ -108,6 +108,19 @@ details.pq[open] summary svg{transform:rotate(90deg)}
 details.pq p{margin:12px 0 0;font-size:13px;line-height:1.6;color:var(--t2)}
 /* listes */
 .liste{padding:0 14px;background:rgba(11,31,74,.78);box-shadow:0 0 22px 14px rgba(11,31,74,.78);border-radius:14px}
+.docs-grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px}
+.doc-carte{display:flex;flex-direction:column;border:.75px solid var(--line);border-radius:18px;overflow:hidden;text-decoration:none;color:#fff;background:rgba(11,31,74,.72);transition:border-color .2s,transform .2s}
+.doc-carte:hover,.doc-carte:focus-visible{border-color:var(--or);transform:translateY(-2px)}
+.doc-carte.neuf{border:1px solid var(--or)}
+.doc-apercu{position:relative;display:block;height:150px;padding:14px;background:#0d2552;border-bottom:.5px solid var(--line)}
+.doc-apercu img{width:100%;height:100%;object-fit:cover;border-radius:8px;display:block}
+.doc-neuf{position:absolute;top:10px;left:10px;padding:4px 10px;border-radius:12px;border:1px solid var(--or);background:#0b1f4a;color:var(--or2);font-size:11px;font-weight:500;letter-spacing:.5px}
+.doc-corps{display:flex;flex-direction:column;gap:6px;padding:14px 16px 16px}
+.doc-titre{font-size:15px;font-weight:500;color:var(--t1);line-height:1.35}
+.doc-desc{font-size:12px;color:var(--t4);line-height:1.45}
+.doc-pied{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px}
+.doc-date{font-size:11px;color:var(--t5)}
+.doc-ouvrir{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border-radius:18px;border:.75px solid var(--or);color:var(--or2);font-size:13px;white-space:nowrap}
 .ligne{display:flex;align-items:center;gap:16px;padding:12px 0;border-bottom:.5px solid var(--line);text-decoration:none;color:#fff}
 .ligne:last-child{border-bottom:none}
 .puces{display:flex;flex-wrap:wrap;gap:10px}
@@ -645,10 +658,22 @@ function htmlSuivi(d) {
 function htmlDocuments(d) {
   const docs = (d.documents || []).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   const lst = docs.filter(x => (x.cat || 'Plans') === S.cat);
-  const rows = lst.length ? lst.map(x => `<a class="ligne" href="${esc(x.url)}" target="_blank" rel="noopener">
-      <span style="flex:1;display:flex;flex-direction:column"><span style="font-size:13px;font-weight:400">${esc(x.titre)}${recent(x.date) ? '<span style="margin-left:8px;font-size:11px;color:var(--or)">nouveau</span>' : ''}</span>
-      ${x.desc ? `<span style="font-size:11px;color:var(--t4);margin-top:2px">${esc(x.desc)}</span>` : ''}</span>
-      <span style="font-size:10px;color:var(--t5)">${esc(dateFr(x.date))}</span>${IC.ext}</a>`).join('')
+  // [Documents 01/12/2026] Maxime : « on ne voit pas clairement qu'il y a un plan, un petit texte, pas assez percutant ».
+  // Chaque document devient une carte : aperçu (image, ou dessin d'un plan / d'un document), titre lisible, « Nouveau » en toutes lettres, bouton « Ouvrir ».
+  const estImg = u => /\.(jpe?g|png|webp|gif|heic|avif)(\?|#|$)/i.test(String(u || ''));
+  const dessin = cat => cat === 'Plans' ? `<svg viewBox="0 0 120 84" width="100%" height="100%" fill="none" stroke="#a9c1e3" stroke-width="1.1" aria-hidden="true">
+      <rect x="8" y="8" width="104" height="68" stroke-width="2.4"/><path d="M8 40h40M48 8v22M48 40v36M48 52h30M78 52v24M78 8v30M78 38h34" stroke-width="1.6"/>
+      <path d="M48 30a10 10 0 0 1 10 10M78 38a8 8 0 0 0 -8 -8" stroke="#d4b26a" stroke-dasharray="2 2"/><path d="M20 76v4M36 76v4M20 78h16M90 4v-0M96 8V2M104 8V2" stroke-width=".8"/>
+      <text x="26" y="27" fill="#cfdcef" stroke="none" font-size="7" font-family="Jost,sans-serif">Séjour</text><text x="56" y="68" fill="#cfdcef" stroke="none" font-size="7" font-family="Jost,sans-serif">Ch.</text><text x="88" y="24" fill="#cfdcef" stroke="none" font-size="7" font-family="Jost,sans-serif">Cuis.</text></svg>`
+    : `<svg viewBox="0 0 120 84" width="100%" height="100%" fill="none" stroke="#a9c1e3" stroke-width="1.2" aria-hidden="true"><path d="M40 8h30l14 14v54H40z"/><path d="M70 8v14h14" /><path d="M48 34h28M48 42h28M48 50h28M48 58h18" stroke-width=".9"/></svg>`;
+  const rows = lst.length ? `<div class="docs-grille">` + lst.map(x => {
+      const cat = x.cat || 'Plans', neuf = recent(x.date), mot = cat === 'Plans' ? 'le plan' : 'le document';
+      return `<a class="doc-carte${neuf ? ' neuf' : ''}" href="${esc(x.url)}" target="_blank" rel="noopener" aria-label="Ouvrir ${esc(x.titre)}">
+        <span class="doc-apercu">${estImg(x.url) ? `<img src="${esc(x.url)}" alt="" loading="lazy">` : dessin(cat)}${neuf ? '<span class="doc-neuf">★ Nouveau</span>' : ''}</span>
+        <span class="doc-corps"><span class="doc-titre">${esc(x.titre)}</span>
+          ${x.desc ? `<span class="doc-desc">${esc(x.desc)}</span>` : ''}
+          <span class="doc-pied"><span class="doc-date">${esc(dateFr(x.date))}</span><span class="doc-ouvrir">Ouvrir ${mot} ${IC.ext}</span></span></span></a>`;
+    }).join('') + `</div>`
     : `<p style="padding:20px 0;margin:0;font-size:12px;color:var(--t4)">Rien dans « ${esc(S.cat)} » pour l’instant. Vos documents apparaîtront ici dès qu’ils seront prêts.</p>`;
   return `<main class="page">${enTete(d)}
     <section style="margin-top:46px">
