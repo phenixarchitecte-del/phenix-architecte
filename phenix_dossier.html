@@ -10010,6 +10010,7 @@ async function tvaConfirmerTransfert() {
 // Ouvrir l'import PDF depuis un projet spécifique
 function openImportPdfProjet(projetId, type) {
   _importFromProjetId = projetId;
+  const devisSigne = type === 'devis-signe';
   // Ouvrir le modal d'import PDF avec le projet pré-sélectionné
   openImportModal();
   // Attendre que le modal soit ouvert puis pré-sélectionner le mode IA
@@ -10019,11 +10020,12 @@ function openImportPdfProjet(projetId, type) {
     if(pdfTab) pdfTab.click();
     // Mémoriser le projet pour l'associer automatiquement
     _importPdfProjetIdForce = projetId;
+    _importDevisSigne = devisSigne;
     // Afficher le nom du projet dans le modal
     const projetNom = nomProjet(projetId);
     const statusEl = document.getElementById('pdf-status');
     if(statusEl) statusEl.innerHTML = `<div style="background:var(--accbg);border:1.5px solid var(--acc);border-radius:var(--r-md);padding:10px 14px;font-size:13px;color:var(--acc2)">
-      <i class="ti ti-building"></i> Facture associée automatiquement au dossier <strong>${projetNom}</strong>
+      <i class="ti ti-building"></i> ${devisSigne ? 'Devis signé : il sera rangé comme <strong>accepté</strong> dans le dossier' : 'Facture associée automatiquement au dossier'} <strong>${projetNom}</strong>${devisSigne ? ', et le contrat sera préparé.' : ''}
     </div>`;
   }, 300);
 }
@@ -10076,6 +10078,7 @@ function renderFactParProjet() {
           <button class="btn btn-sm btn-primary" onclick="openImportPdfProjet(${p.id},'facture')"><i class="ti ti-upload"></i> Facturer (IA)</button>
           <button class="btn btn-sm" onclick="openFactureModal('facture',${p.id})"><i class="ti ti-receipt"></i> Saisie manuelle</button>
           <button class="btn btn-sm" onclick="openFactureModal('devis',${p.id})"><i class="ti ti-file-plus"></i> Devis</button>
+          <button class="btn btn-sm" onclick="openImportPdfProjet(${p.id},'devis-signe')" title="Déposer le PDF d'un devis déjà signé"><i class="ti ti-file-check"></i> Devis signé (IA)</button>
         </div>
       </div>
 
@@ -10181,6 +10184,7 @@ function renderProjectFacturation(projetId) {
     <div style="display:flex;gap:8px;margin-bottom:1rem;flex-wrap:wrap">
       <button class="btn btn-sm btn-primary" onclick="openFactureModal('facture',${projetId})"><i class="ti ti-receipt"></i> Nouvelle facture</button>
       <button class="btn btn-sm" onclick="openFactureModal('devis',${projetId})"><i class="ti ti-file-plus"></i> Nouveau devis</button>
+      <button class="btn btn-sm" onclick="openImportPdfProjet(${projetId},'devis-signe')" title="Déposer le PDF d'un devis déjà signé : il est rangé comme accepté et le contrat se prépare"><i class="ti ti-file-check"></i> Importer le devis signé</button>
       <button class="btn btn-sm" onclick="openChargeModal('sous_traitance', ${projetId})" style="border-color:#e2564a;color:#e2564a" title="Voir le détail dans l'onglet Marge"><i class="ti ti-tool"></i> Sous-traitance / charge</button>
     </div>
     ${caTotal>0?`<div style="background:var(--bg);border-radius:var(--r-md);padding:10px 14px;margin-bottom:1rem;color:var(--text)">
@@ -11491,6 +11495,7 @@ let _importCsvData  = null;
 let _importPdfData  = null;
 let _importFromProjetId = null; // Projet source lors import PDF depuis vue projet
 let _importPdfProjetIdForce = null; // Forcer l'association à un projet
+let _importDevisSigne = false;   // [Devis signé 01/12/2026] import d'un devis déjà signé pour un dossier existant (ex. Moyer) → accepté + contrat
 
 // ── Ouvrir / fermer la modale d'import ─────────────────────
 function openImportModal() {
@@ -11806,6 +11811,7 @@ async function analyzeWithAI(base64) {
   // Récupérer et réinitialiser le projet forcé
   const forcedProjetId = _importPdfProjetIdForce || null;
   _importPdfProjetIdForce = null;
+  const forceDevisSigne = _importDevisSigne; _importDevisSigne = false;
   const status = document.getElementById('pdf-status');
   status.style.display = 'block';
   status.innerHTML = `<div style="display:flex;align-items:center;gap:10px;font-size:13px;color:var(--accent2);background:var(--accent-bg);border:1.5px solid var(--accent);border-radius:var(--r-md);padding:12px 14px"><div class="ai-loading"><div class="ai-dot"></div><div class="ai-dot"></div><div class="ai-dot"></div></div> Analyse du PDF en cours…</div>`;
@@ -11902,6 +11908,12 @@ EXEMPLE : ligne "Commissionnement 10% | Qté:0,30 | forfait | PU HT:2147,87 | Mo
       pourcentage: pct,
       baseHonoraires: base,
     };
+    if (forceDevisSigne) {   // [Devis signé] quel que soit ce que l'IA a lu : c'est un devis, signé
+      _importPdfData.type = 'devis'; _importPdfData.statut = 'accepte'; _importPdfData.montantPaye = 0; _importPdfData.datePaiement = '';
+      _importPdfData.dateAcceptation = _importPdfData.dateAcceptation || _importPdfData.dateEmission || new Date().toISOString().slice(0, 10);
+      if (!parsed.numero || parsed.type !== 'devis') _importPdfData.numero = parsed.numero || autoNumero('devis');
+      _importPdfData._devisSigneImport = true;
+    }
     status.style.display = 'none';
     const result = document.getElementById('pdf-result');
     result.style.display = 'block';
@@ -11959,14 +11971,22 @@ async function confirmImportPdf() {
     if (!_importPdfData) { toast_d("⚠️ Données non extraites. Reessayez l\'analyse."); return; }
     try {
       _importPdfData.id = 'fact-pdf-' + Date.now();
+      const _dsi = !!_importPdfData._devisSigneImport; delete _importPdfData._devisSigneImport;
       stateDossier.factures.push(_importPdfData);
       await saveFactureDb(_importPdfData);
       closeModal_d('importModal');
       renderFacturation();
       if(typeof renderDashboard_d === 'function') renderDashboard_d();
-      toast_d('✅ Document importé ! Verifiez et completez les informations.');
+      toast_d(_dsi ? '✅ Devis signé rangé dans le dossier (accepté) : préparation du contrat…' : '✅ Document importé ! Verifiez et completez les informations.');
       const savedId = _importPdfData.id;
+      const devisSigneImporte = _dsi ? _importPdfData : null;
       _importPdfData = null;
+      if (devisSigneImporte) {   // [Devis signé] le contrat se prépare comme pour un devis signé par l'assistante
+        const pj = stateDossier.projets.find(x => String(x.id) === String(devisSigneImporte.projetId));
+        if (pj) { try { await declencherContratDepuisDevis(pj, devisSigneImporte, { ouvrir: true }); } catch (e) { console.warn('Contrat :', e); } }
+        if (pj && typeof renderProjectFacturation === 'function' && String(currentProjectId) === String(pj.id)) setTimeout(() => renderProjectFacturation(pj.id), 900);
+        return;
+      }
       // Forcer le rafraîchissement complet après un délai Firebase
       setTimeout(() => {
         renderFacturation();
