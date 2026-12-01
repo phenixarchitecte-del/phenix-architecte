@@ -260,9 +260,7 @@
     if (!normMail(dest)) return false;
     _ouvrir(lienMail(dest, msg)); return true;
   }
-  /* [01/12/2026] « Lien avec Windows » ignore les sauts de ligne passés dans le lien sms: (tout arrive en bloc).
-     Sur un ordinateur Windows : le texte mis en forme est copié, la conversation s'ouvre vide, et un bandeau dit de coller (Ctrl+V).
-     Sur téléphone, le lien garde la mise en forme : rien ne change. */
+  /* [01/12/2026] essai « copier puis coller » abandonné à la demande de Maxime : le SMS s'ouvre de nouveau avec le texte déjà prêt. */
   function _bandeau(txt) {
     try {
       var d = document.createElement('div'); d.setAttribute('role', 'status');
@@ -272,18 +270,6 @@
   }
   function ouvrirSms(tel, msg) {
     if (!normTel(tel)) return false;
-    var ua = (global.navigator && navigator.userAgent) || '', pc = /Windows/i.test(ua) && !/Phone|Mobile/i.test(ua);
-    if (pc) {
-      var n = normTel(tel).replace(/\s/g, '').replace(/^0/, '+33');
-      /* le presse-papiers doit être rempli AVANT que Lien avec Windows prenne la main (sinon la page perd le focus et la copie échoue) :
-         copie immédiate et synchrone, puis copie moderne, et on n'ouvre la conversation qu'une fois la copie faite */
-      _copierSecours(msg.sms);
-      var go = function () { _ouvrir('sms:' + n); }, fait = false, once = function () { if (!fait) { fait = true; go(); } };
-      try { navigator.clipboard.writeText(msg.sms).then(once, once); } catch (e) { once(); }
-      setTimeout(once, 600);
-      _bandeau('📋 Message copié avec sa mise en forme : dans « Lien avec Windows », cliquez dans la zone du message puis faites Ctrl + V.');
-      return true;
-    }
     _ouvrir(lienSms(tel, msg)); return true;
   }
   function copier(texte) {
