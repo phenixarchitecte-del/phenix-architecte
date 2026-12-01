@@ -5828,6 +5828,21 @@ async function renderProjectClient(id) {
   try { const r = await Promise.all([_ecLire(id), window._fbClient.accesDuProjet(String(id)), window._fbClient.lireCarnet ? window._fbClient.lireCarnet(String(id)) : null, window._fbClient.lireFicheCarnet ? window._fbClient.lireFicheCarnet(String(id)) : null]); _EC.d = r[0]; _EC.acces = r[1] || []; _EC.choix = r[2]; _EC.ficheCarnet = r[3]; }
   catch (e) { console.warn(e); el.innerHTML = '<p style="font-size:13px;color:var(--red)">⚠ Espace client indisponible : vérifiez les règles Firestore (phenix_client_dossiers, phenix_client_acces).</p>'; return; }
   _ecDessiner(p);
+  _ecSyncCompteurs(p);
+}
+// [Compteur décennales 01/12/2026] à l'ouverture de l'onglet : devis, contrats et décennales recalculés (Chiffrage + Annuaire) et publiés s'ils ont changé
+async function _ecSyncCompteurs(p) {
+  try {
+    const d = _EC.d; if (!d || _EC.pid !== String(p.id)) return;
+    const c = await _ecCompteurs(p.id).catch(() => null); if (!c || _EC.pid !== String(p.id)) return;
+    const sv0 = d.suivi || {}, sv = Object.assign({}, sv0), eq = (a, b) => a && b && Number(a.x) === Number(b.x) && Number(a.n) === Number(b.n);
+    let ch = false;
+    // les décennales sont tenues par Financement (qui connaît les lots sans décennale requise) : ici seulement si rien n'est encore affiché
+    [['devis', c.devis], ['contrats', c.contrats]].concat(sv0.decennales && sv0.decennales.n ? [] : [['decennales', c.decennales]]).forEach(([k, v]) => { if (v && v.n && !eq(sv0[k], v)) { sv[k] = v; ch = true; } });
+    if (!ch) return;
+    const r = await _ecEcrire(p, { suivi: sv }, 'Compteurs du client');
+    if (r && _EC.pid === String(p.id)) { _EC.d = r; _EC.sv = null; _EC.cpt = c; toast_d('Espace client : compteurs mis à jour chez le client.'); _ecDessiner(p); }
+  } catch (e) { console.warn('Compteurs client :', e); }
 }
 function _ecDessiner(p) {
   const el = document.getElementById('projectClientBody'); if (!el || _EC.pid !== String(p.id)) return;
@@ -5940,7 +5955,7 @@ async function _ecCompteurs(pid) {
   const src = await window._fbClient.sources(String(pid)); const lots = (src.lots || []).filter(l => !l.exclu);
   if (!lots.length) return null;
   const ents = []; lots.forEach(l => { const e = String(l.entreprise || (l.contrat && l.contrat.entreprise) || '').trim(); if (e && !ents.some(x => _ecNorm(x) === _ecNorm(e))) ents.push(e); });
-  const recue = e => (src.artisans || []).some(a => [a.entreprise, a.nom].some(n => n && _ecNorm(n) === _ecNorm(e)) && a.decennaleStatut === 'recue');
+  const recue = e => (src.artisans || []).some(a => [a.entreprise, a.nom].some(n => n && _ecNorm(n) === _ecNorm(e)) && (a.decennaleStatut === 'recue' || a.decennaleAtt || a.decennaleUrl));   // même règle que Financement
   return { devis: { x: lots.filter(l => l.devisArtisan || l.entreprise || (l.contrat && l.contrat.entreprise)).length, n: lots.length },
     contrats: { x: lots.filter(l => l.contrat && l.contrat.statut === 'signe').length, n: lots.length },
     decennales: { x: ents.filter(recue).length, n: ents.length } };

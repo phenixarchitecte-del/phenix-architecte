@@ -103,6 +103,15 @@ window._fbFin = {
   async saveArtisan(rec) {
     await setDoc(doc(db, 'phenix_artisans', String(rec.id)), rec);
   },
+  // [Compteur décennales 01/12/2026] publie « X décennales sur N » dans l'espace client (seulement si l'espace du client existe)
+  async publierCompteurDecennales(projetId, x, n) {
+    const r = doc(db, 'phenix_client_dossiers', String(projetId)); const sn = await getDoc(r);
+    if (!sn.exists()) return 'absent';
+    const dc = (sn.data().suivi || {}).decennales || {};
+    if (Number(dc.x) === x && Number(dc.n) === n) return 'identique';
+    await setDoc(r, { suivi: { decennales: { x, n } }, majAt: new Date().toISOString() }, { merge: true });
+    return 'ok';
+  },
   listenDossier(projetId, callback) {
     return onSnapshot(doc(db, 'phenix_financement', String(projetId)), snap => {
       callback(snap.exists() ? snap.data() : null);
@@ -808,6 +817,19 @@ function syncChecklistDecennale(groupes) {
   let nouveau = it.status || 'manquant';
   if (tousOk) nouveau = 'obtenu'; else if (uneDemande && nouveau === 'manquant') nouveau = 'attente';
   if (nouveau !== (it.status || 'manquant')) { it.status = nouveau; renderChecklist(); scheduleAutosave(); }
+  publierCompteurClient(groupes);
+}
+// [Compteur décennales 01/12/2026] Maxime : le compteur du client se met à jour tout seul (avant : bouton à cliquer dans Dossier › Espace client).
+// Entreprises dont la décennale est requise ; reçue = attestation déposée ou fiche « Reçue » dans l'Annuaire.
+let _decPubDernier = '';
+function publierCompteurClient(groupes) {
+  try {
+    const pid = currentProjet && currentProjet.projetId; if (!pid || !window._fbFin.publierCompteurDecennales) return;
+    const req = groupes.filter(g => g.requis !== false), n = req.length, x = req.filter(g => decRecue(g.artisan)).length;
+    const cle = pid + ':' + x + '/' + n; if (!n || cle === _decPubDernier) return; _decPubDernier = cle;
+    window._fbFin.publierCompteurDecennales(pid, x, n).then(r => { if (r === 'ok') toast('Espace client : ' + x + ' décennale' + (x > 1 ? 's' : '') + ' sur ' + n + ' affichée' + (x > 1 ? 's' : '') + ' au client'); })
+      .catch(e => { _decPubDernier = ''; console.warn('Compteur client :', e && (e.code || e.message)); });
+  } catch (e) { console.warn(e); }
 }
 
 function genererPDF() {
