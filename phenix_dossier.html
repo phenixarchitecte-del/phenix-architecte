@@ -6,6 +6,8 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_dossier.html
 ──────────────────────────────────────────────────────────────────────
+ 01/12/2026 — [Visite 3D] Espace client › Carnet et visite : bouton « Déposer la visite » (fichier .zip préparé par Claude). Les fichiers
+   vont dans Storage (espace_client/<id>/visite/<date>/), une page de visite autonome est créée et son adresse devient le lien de la visite.
  27/11/2026 — [Dictée] CR vocal de réunion et tâche vocale passent par phenix_dictee.js (moteur commun) : pauses de réflexion possibles,
    rien n'est validé avant le 2e appui sur le micro ; plus de répétitions sur Android ; ponctuation dite (virgule, point, à la ligne…).
  25/11/2026 — [Centre client] L'onglet Espace client s'ouvre en grand avec 4 sous-onglets : Statut et accès, Échanges (conversation avec le
@@ -5895,6 +5897,9 @@ function _ecDessiner(p) {
       `</div>` +
       `<label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13px"><input type="checkbox" id="ec-cval" ${d.carnetValide ? 'checked' : ''} style="width:18px;height:18px"> Carnet rempli et validé par Phénix</label>` +
       champ('Lien de la visite 3D (vide tant qu’elle n’existe pas)', `<input id="ec-visite" type="url" value="${esc(d.visiteUrl || '')}">`) +
+      // [Visite 3D 01/12/2026] dépôt direct du .zip de la visite (iso → descentes → Twinmotion) : plus besoin de passer par GitHub
+      `<div style="display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end">${champ('ou déposer la visite (fichier .zip préparé par Claude)', `<input id="ec-vzip" type="file" accept=".zip,application/zip">`)}<button class="btn" id="ec-vdepot" style="margin-bottom:2px"><i class="ti ti-upload"></i> Déposer la visite</button></div>` +
+      `<div id="ec-vprog" style="font-size:12px;color:var(--text2);margin-top:6px;min-height:16px"></div>` +
       `<div style="margin-top:10px"><button class="btn" id="ec-cok"><i class="ti ti-device-floppy"></i> Enregistrer</button></div>`)}
     ${_EC.sous !== 'carnet' ? '' : sec('Réglages du carnet et maquette 3D', 'Fiche du carnet (choix imposés, spécificités), dépôt de la maquette ArchiCAD et Atelier : ici même, sans changer d’écran.',
       `<iframe title="Réglages du carnet et Atelier maquette" src="${esc(EC_URL_CARNET(p.id))}&centre=1" style="display:block;width:100%;height:78vh;margin-top:10px;border:1px solid var(--border);border-radius:var(--r-md);background:#0a1628" loading="lazy" allow="fullscreen"></iframe>`)}`;
@@ -6177,6 +6182,41 @@ function _ecBrancher(p, candidats) {
     const docs = (d.documents || []).concat([{ id: _ecNid(), src: url, url, cat, titre, desc, date: _jourLocalISO() }]);
     const fil = (d.fil || []).concat([_ecLigneFil('Document', 'Nouveau document : ' + titre, 'Il est dans vos documents, rubrique ' + cat + '.', false)]).slice(-120);
     if (await _ecEcrire(p, { documents: docs, fil }, 'Document ajouté : ' + titre)) { toast_d('✅ Document ajouté'); await _ecPlanningAuto(p, titre, desc); await recharger(); }
+  }));
+  // [Visite 3D 01/12/2026] Dépôt du .zip : chaque fichier va dans Storage (espace_client/<id>/visite/<date>/), puis une page de visite
+  // autonome (index.html + adresses Storage en dur et window.VMAP pour les images des descentes) est envoyée ; son adresse devient le lien de la visite.
+  on('ec-vdepot', ev => verrou(ev.currentTarget, async () => {
+    const f = document.getElementById('ec-vzip').files[0], prog = document.getElementById('ec-vprog'), dit = t => { if (prog) prog.textContent = t; };
+    if (!f) { toast_d('⚠️ Choisissez le fichier .zip de la visite.'); return; }
+    if (typeof JSZip === 'undefined') { toast_d('⚠️ Bibliothèque de compression indisponible (vérifiez la connexion).'); return; }
+    if (!window._fbChantier) { toast_d('⚠️ Stockage indisponible, rechargez la page.'); return; }
+    let zip; try { zip = await JSZip.loadAsync(f); } catch (e) { toast_d('⚠️ Ce fichier n’est pas un .zip lisible.'); return; }
+    const noms = Object.keys(zip.files).filter(n => !zip.files[n].dir && !/(^|\/)(__MACOSX|\.)/.test(n));
+    const idx = noms.filter(n => /(^|\/)index\.html$/i.test(n)).sort((a, b) => a.length - b.length)[0];
+    if (!idx) { toast_d('⚠️ Pas de index.html dans le zip : est-ce bien une visite ?'); return; }
+    const base = idx.slice(0, idx.length - 'index.html'.length);
+    const MIME = { webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', mp4: 'video/mp4', svg: 'image/svg+xml', json: 'application/json' };
+    const rep = 'espace_client/' + p.id + '/visite/' + Date.now() + '/';
+    const fichiers = noms.filter(n => n.startsWith(base) && n !== idx && n !== base + 'textes.json');
+    const map = {}; let fait = 0, ko = 0;
+    const envoyer = async n => {
+      const rel = n.slice(base.length), ext = (rel.split('.').pop() || '').toLowerCase();
+      const url = await window._fbChantier.uploadFile(rep + rel, 'data:' + (MIME[ext] || 'application/octet-stream') + ';base64,' + await zip.files[n].async('base64'));
+      if (url) map[rel] = url; else ko++;
+      dit('Envoi de la visite… ' + (++fait) + ' / ' + fichiers.length + ' fichiers');
+    };
+    for (let i = 0; i < fichiers.length; i += 6) await Promise.all(fichiers.slice(i, i + 6).map(envoyer));
+    if (ko) { dit(''); toast_d('⚠️ ' + ko + ' fichier(s) refusé(s) par Storage. Réessayez.'); return; }
+    let html = await zip.files[idx].async('string'), textes = {};
+    if (zip.files[base + 'textes.json']) { try { textes = JSON.parse(await zip.files[base + 'textes.json'].async('string')) || {}; } catch (e) {} }
+    Object.keys(map).sort((a, b) => b.length - a.length).forEach(k => { html = html.split('"' + k + '"').join('"' + map[k] + '"').split("'" + k + "'").join("'" + map[k] + "'"); });
+    const js = o => JSON.stringify(o).replace(/</g, '\\u003c');
+    html = html.replace(/<head[^>]*>/i, m => m + '<script>window.VMAP=' + js(map) + ';window.VTEXTES=' + js(textes) + ';<\/script>');
+    const url = await window._fbChantier.uploadFile(rep + 'index.html', 'data:text/html;base64,' + btoa(unescape(encodeURIComponent(html))));
+    if (!url) { dit(''); toast_d('⚠️ Envoi de la page de visite refusé (règles Storage ?).'); return; }
+    document.getElementById('ec-visite').value = url;
+    dit('✓ Visite déposée (' + fichiers.length + ' fichiers). Vérifiez-la avec le lien ci-dessus, elle est enregistrée.');
+    document.getElementById('ec-cok').click();
   }));
   // Carnet et visite 3D (A5 à l'ouverture du carnet, A6 à sa validation)
   on('ec-cok', ev => verrou(ev.currentTarget, async () => {
