@@ -1279,7 +1279,7 @@ function assembleDocument(){
   const date = dateFR(document.getElementById('f-date').value) || '';
   const lieu = document.getElementById('f-lieu').value || '';
   const parts = defs.filter(c => clauseState[c.key] && clauseState[c.key].on).map((c,i) => ({
-    numero: i+1, titre: c.label, texte: mergeFields(clauseState[c.key].text)
+    numero: i+1, titre: c.label, cat: c.cat || '', texte: mergeFields(clauseState[c.key].text)
   }));
   let annexe = null;
   if (contractType === 'moe') {
@@ -1290,6 +1290,32 @@ function assembleDocument(){
 }
 
 // PDF : même mise en page que le devis / la synthèse de Chiffrage (document HTML imprimé en PDF)
+// [Lisibilité 01/12/2026] thème d'un article (les variantes « Fin de mission / Fin de l'opération » ne font qu'une partie)
+function contratCat(c) { c = String(c || '').trim(); return /^Fin de (mission|l.op)/i.test(c) ? 'Fin de l’opération et travail réalisé' : c.replace(/\s*&\s*/g, ' et ').replace(/'/g, '’'); }
+// Découpe un texte d'article en blocs lisibles : paragraphes, lignes « - » en puces, énumérations « intro : a ; b ; c. » en puces
+function contratBlocs(t) {
+  const out = [], maj = x => x.charAt(0).toUpperCase() + x.slice(1);
+  String(t || '').replace(/\r/g, '').split(/\n\n+/).forEach(bloc => {
+    let puces = [];
+    const vider = () => { if (puces.length) { out.push({ puces }); puces = []; } };
+    bloc.split('\n').forEach(l => {
+      const s = l.trim(); if (!s) return;
+      const m = /^[-•–*]\s+(.*)$/.exec(s); if (m) { puces.push(m[1]); return; }
+      vider();
+      const k = s.indexOf(' : '), reste = k > 12 ? s.slice(k + 3) : '';
+      if (reste && (reste.match(/\s;\s/g) || []).length >= 2) {
+        let items = reste.split(/\s*;\s+/), suite = '';
+        const der = items[items.length - 1], f = der.search(/\.\s+[A-ZÀ-ÖØ-Þ]/);
+        if (f >= 0) { items[items.length - 1] = der.slice(0, f); suite = der.slice(f + 1).trim(); }
+        out.push({ p: s.slice(0, k) + ' :' });
+        out.push({ puces: items.map(x => maj(x.trim().replace(/[.;,]\s*$/, ''))).filter(Boolean) });
+        if (suite) out.push({ p: suite });
+      } else out.push({ p: s });
+    });
+    vider();
+  });
+  return out;
+}
 function genererPDF(){
   const d = assembleDocument();
   const P = currentProjet || {};
@@ -1317,7 +1343,10 @@ function genererPDF(){
     { etiquette: estMoe ? 'Honoraires' : 'Honoraires études', valeur: estMoe ? (montant ? euro(montant) + ' HT' : '—') : (honosAffiche() ? euro(honosAffiche()) + ' HT' : '—') }];
   if (!estMoe && travauxChamp()) cles.push({ etiquette: 'Travaux (prévisionnel)', valeur: euro(travauxChamp()) + ' HT' });
   px.cles(cles);
-  const paras = t => String(t || '').split(/\n\n+/).forEach(x => { if (x.trim()) px.texte(x.replace(/\n/g, ' ')); });
+  // [Lisibilité 01/12/2026] Maxime : « contrat infâme à lire, manque d'ordre, de hiérarchie et d'aération ».
+  // Parties (bandeaux) par thème, articles plus aérés, texte 10 pt interligné, énumérations « … : a ; b ; c » en listes à puces.
+  const CORPS = { taille: 10, pas: 5.3, apres: 3.4 };
+  const paras = t => contratBlocs(t).forEach(b => { if (b.puces) px.puces(b.puces, { taille: CORPS.taille, pas: CORPS.pas }); else px.texte(b.p, CORPS); });
   const echeancier = () => {
     const lignes = []; e.missions.filter(m => m.on).forEach(m => { const b = parseFloat(m.montant) || 0;
       lignes.push(['', m.titre.toUpperCase(), '', b ? euro(b) + ' HT' : '']);
@@ -1325,9 +1354,20 @@ function genererPDF(){
       if (m.key === 'decl') lignes.push(['', SAV_DECL, '', '']); });
     px.tableau({ colonnes: [{ titre: 'N°', x: 17 }, { titre: 'Livrable remis', x: 27, w: 112 }, { titre: 'Part', x: 160, align: 'right' }, { titre: 'Montant HT', x: 193, align: 'right', gras: true }], lignes });
   };
+  const cats = []; d.parts.forEach((p, pi) => { if (pi < d.parts.length - 1 && p.cat && cats.indexOf(contratCat(p.cat)) < 0) cats.push(contratCat(p.cat)); });
+  const ROM = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+  if (cats.length > 1) {   // sommaire : les grandes parties et leurs articles
+    px.section('Sommaire', 30);
+    cats.forEach((c, i) => { const ns = d.parts.filter((p, pi) => pi < d.parts.length - 1 && contratCat(p.cat) === c).map(p => p.numero);
+      px.texte('**' + ROM[i] + '. ' + c + '**   ·   article' + (ns.length > 1 ? 's ' + ns[0] + ' à ' + ns[ns.length - 1] : ' ' + ns[0]), { taille: 10, pas: 5.3, apres: 1.6 }); });
+    px.y += 4;
+  }
+  const vues = [];
   d.parts.forEach((p, pi) => {
     if (pi === d.parts.length - 1) return;
-    px.article('Article ' + p.numero + ' — ' + p.titre);
+    const c = contratCat(p.cat);
+    if (cats.length > 1 && c && vues.indexOf(c) < 0) { vues.push(c); px.partie('Titre ' + ROM[cats.indexOf(c)], c); }
+    px.article('Article ' + p.numero + ' — ' + p.titre, 32, { avant: 5, apres: 6.5, taille: 12 });
     const k = eT ? p.texte.indexOf(eT) : -1;
     if (k >= 0) { paras(p.texte.slice(0, k)); echeancier(); paras(p.texte.slice(k + eT.length)); } else paras(p.texte);
   });
@@ -1336,7 +1376,7 @@ function genererPDF(){
     px.tableau({ colonnes: [{ titre: 'Phase', x: 17, w: 120 }, { titre: 'Part', x: 160, align: 'right' }, { titre: 'Honoraires HT', x: 193, align: 'right', gras: true }],
       lignes: d.annexe.rows.map(r => [r.ph + ' — ' + r.label, r.pct.toFixed(1).replace('.', ',') + ' %', euro(r.montant)]), total: ['Total', '100 %', euro(d.annexe.total)] });
   }
-  if (d.parts.length) { const p = d.parts[d.parts.length - 1]; px.article('Article ' + p.numero + ' — ' + p.titre, 60); paras(p.texte); }
+  if (d.parts.length) { const p = d.parts[d.parts.length - 1]; px.article('Article ' + p.numero + ' — ' + p.titre, 60, { avant: 5, apres: 6.5, taille: 12 }); paras(p.texte); }
   px.texte('**Fait à ' + (d.lieu || '—') + ', le ' + (d.date || '—') + ', en deux exemplaires.**', { suite: 50 });
   px.signatures([{ titre: 'Le maître d’œuvre', qualite: FIRM.representant + ' — Phénix-Architecture' }, { titre: 'Le maître d’ouvrage', qualite: client }]);
   px.enregistrer(((estMoe ? 'Contrat_MOE_' : 'Contrat_CG_') + (client || P.nom || 'client')).replace(/[^\wÀ-ÿ\-]+/g, '_') + '.pdf');

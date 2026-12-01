@@ -443,15 +443,29 @@
   };
 
   /* Titre d'article : jamais seul en bas de page (réserve de quoi écrire au moins 3 lignes derrière). */
-  P.article = function (titre, reserve) {
-    this.ensure(reserve || 26);
+  P.article = function (titre, reserve, opts) {
+    opts = opts || {};   // [Contrat 01/12/2026] options : avant / apres (mm), taille (pt) — sans option, rendu inchangé pour les autres PDF
+    this.ensure((reserve || 26) + (opts.avant || 0));
     var d = this.doc;
-    this.y += 2;
-    this._serif(11.5); d.setTextColor.apply(d, COULEURS.titre);
+    this.y += 2 + (opts.avant || 0);
+    this._serif(opts.taille || 11.5); d.setTextColor.apply(d, COULEURS.titre);
     d.text(titre, PAGE.marge, this.y);
     this.y += 1.8;
     d.setDrawColor.apply(d, COULEURS.filet); d.setLineWidth(0.25); d.line(PAGE.marge, this.y, PAGE.w - PAGE.marge, this.y);
-    this.y += 5;
+    this.y += opts.apres || 5;
+    d.setTextColor.apply(d, COULEURS.encre); this._sans(false, 9.5);
+  };
+  /* [Contrat 01/12/2026] Grande partie d'un document long (ex. « TITRE II · PRIX ET PAIEMENT ») : bandeau marine pleine largeur, texte blanc. */
+  P.partie = function (surtitre, titre) {
+    this.ensure(52);
+    var d = this.doc, h = 13;
+    this.y += 6;
+    d.setFillColor.apply(d, COULEURS.marine); d.rect(PAGE.marge, this.y - 8.5, PAGE.w - 2 * PAGE.marge, h, 'F');
+    d.setFillColor.apply(d, COULEURS.accent); d.rect(PAGE.marge, this.y - 8.5, 1.4, h, 'F');
+    this._sans(true, 7.5); d.setTextColor(255, 255, 255);
+    var st = String(surtitre || '').toUpperCase(); d.text(st, PAGE.marge + 5, this.y - 1.2);
+    var xt = PAGE.marge + 5 + d.getTextWidth(st) + 4; this._serif(12.5); d.text(String(titre || ''), xt, this.y - 1.2);
+    this.y += h - 4;   // l'article qui suit apporte son propre espace
     d.setTextColor.apply(d, COULEURS.encre); this._sans(false, 9.5);
   };
 
