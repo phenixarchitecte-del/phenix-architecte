@@ -505,7 +505,7 @@ onAuthStateChanged(auth, async user => {
     { const nj = document.querySelector('.shell-nav-item[data-module="journal"]'); if (nj) nj.style.display = (me === SHELL_ADMIN_EMAIL.toLowerCase()) ? '' : 'none'; }   // [Journal]
     { const ns = document.querySelector('.shell-nav-item[data-module="synthese"]'); if (ns) ns.style.display = (me === SHELL_ADMIN_EMAIL.toLowerCase() || (window._phenixModules || []).indexOf('synthese') >= 0) ? '' : 'none'; }   // [Synthèse 3D]
     try { if (!sessionStorage.getItem('phenix_jrn_conn')) { sessionStorage.setItem('phenix_jrn_conn', '1'); window.phenixJournal('shell', 'connexion', 'application', 'Connexion à Phénix'); } } catch (e) {}
-    if (!_restreint) { startListeners(); startNotifs(); startNotifsTaches(); startNotifsCentre(me === SHELL_ADMIN_EMAIL.toLowerCase()); startMoteurConversion(me === SHELL_ADMIN_EMAIL.toLowerCase()); }
+    if (!_restreint) { startListeners(); startNotifs(); startNotifsTaches(); startNotifsCentre(me === SHELL_ADMIN_EMAIL.toLowerCase()); startNotifsDates(); startMoteurConversion(me === SHELL_ADMIN_EMAIL.toLowerCase()); }
     // Dossier = page d'accueil du shell, ouverte automatiquement à la connexion (Relances pour un compte restreint)
     const _accueil = _restreint ? window._phenixAccueil : (me === SHELL_ADMIN_EMAIL.toLowerCase() ? 'synthese' : 'dossier');   // [Synthèse 3D] page d'accueil de l'administrateur
     shellOpenModule(_accueil, document.querySelector('.shell-nav-item[data-module="' + _accueil + '"]'));
@@ -554,7 +554,7 @@ window.doLogout = function() {
 };
 
 // ═══ [Centre de notifications] une seule cloche : devis, tâches, messages artisans, messages client ═══
-const NC = { devis: [], taches: [], art: [], cli: [], ent: [] };
+const NC = { devis: [], taches: [], art: [], cli: [], ent: [], dates: [] };
 const CLASSE_LIB = { decennale: 'Décennale', rdv: 'Rendez-vous', retard_probleme: 'Retard / problème', question: 'Question', devis_facture: 'Devis / facture', validation: 'Accord / refus', information: 'Information' };
 function _ncEsc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 window._NC = NC;
@@ -569,6 +569,7 @@ function renderNC() {
   NC.ent.filter(x => x.type !== 'rdv_calendly').forEach(x => x.type === 'echange'
     ? items.push({ raw: x, kind: 'ent', ico: x.source === 'sms' ? '💬' : '✉️', t: x.recuLe || x.creeLe, h: (x.source === 'sms' ? 'SMS · ' : 'Mail · ') + _nomExp(x) + (x.expediteurType === 'client' ? ' (client)' : '') + (x.urgence === 'haute' ? ' · urgent' : ''), txt: (CLASSE_LIB[x.classe] ? CLASSE_LIB[x.classe] + ' — ' : '') + _txtRep(x, x.resume || x.objet || ''), go: 'valider', valId: x._id, col: 'phenix_entrants', id: x._id, patch: { statut: 'lu' } })
     : items.push({ raw: x, kind: 'ent', ico: x.source === 'sms' ? '💬' : x.resultat === 'bloquant' ? '⚠️' : x.resultat === 'conforme' ? '📄' : '📬', t: x.recuLe || x.creeLe, h: (x.source === 'sms' ? 'Reçu par SMS · ' : 'Reçu par mail · ') + (x.artisanNom || x.de || 'artisan'), txt: (x.titre || 'Nouveau message') + (x.objet ? ' — « ' + x.objet + ' »' : ''), go: x.resultat === 'a_rattacher' ? 'valider' : 'annuaire', valId: x._id, col: 'phenix_entrants', id: x._id, patch: { statut: 'lu' } }));
+  NC.dates.forEach(x => items.push({ raw: x, kind: 'dates', ico: '📅', t: x.repondu_le, h: 'Dates proposées · ' + (x.entreprise || 'entreprise'), txt: (x.chantierNom || 'chantier') + ' : ' + ((x.lots || []).length > 1 ? (x.lots || []).length + ' lots' : 'son lot') + ' — à valider dans Chiffrage (📨 Demander les dates)', go: 'chiffrage', col: 'phenix_ch_dates', id: x._id, patch: { vuPhenix: true } }));
   items.sort((a, b) => String(b.t || '').localeCompare(String(a.t || '')));
   const n = items.length;
   bell.style.display = ''; { const eb = document.getElementById('ecpBtn'); if (eb) eb.style.display = ''; }   // [Espace client] bouton « Clients » à côté de la cloche
@@ -594,6 +595,7 @@ window.ncOpen = function(i) {
   const x = (NC._items || [])[i]; if (!x) return; document.getElementById('ncPanel').classList.remove('open');
   if (x.go === 'valider') { ouvrirValidation(x.valId); return; }
   if (x.kind === 'cli' && x.raw && x.raw.pid) { _ncMarquer(x); window.ecOuvrirFiche(String(x.raw.pid), x.raw.type === 'carnet' ? 'carnet' : 'messages'); return; }   // [Conversation] message du client → ses échanges
+  if (x.kind === 'dates') _ncMarquer(x);   // [Dates artisans] ouverte = lue ; la proposition reste à valider dans Chiffrage
   const mod = x.go === 'msg' ? 'chantier' : x.go;
   const _deja = x.order && shellCurrentModule === mod && shellCurrentFrame;
   shellOpenModule(mod, document.querySelector('.shell-nav-item[data-module="' + mod + '"]'), x.order || undefined);
@@ -1438,6 +1440,29 @@ function startNotifs() {
       premier = false;
     }, err => console.warn('Notifications :', err && err.message));
   } catch (e) { console.warn('Notifications :', e); }
+}
+
+// ─── [Dates artisans 01/12/2026] une entreprise a répondu au lien « vos dates d'intervention » : notification dans la cloche
+//     (+ message à l'écran, + notification Windows si elle est autorisée). Disparaît quand on la marque lue.
+let unsubDates = null;
+function startNotifsDates() {
+  if (unsubDates) { unsubDates(); unsubDates = null; }
+  let premier = true;
+  try {
+    unsubDates = onSnapshot(query(collection(db, 'phenix_ch_dates'), where('statut', 'in', ['repondu', 'applique'])), snap => {
+      NC.dates = snap.docs.map(d => ({ _id: d.id, ...(d.data() || {}) })).filter(x => !x.vuPhenix && x.repondu_le);
+      renderNC();
+      if (!premier) snap.docChanges().forEach(ch => {
+        const d = ch.doc.data() || {}; if (ch.type === 'removed' || d.vuPhenix || !d.repondu_le) return;
+        if (ch.type === 'modified' && d.statut !== 'repondu') return;
+        const t = '📅 ' + (d.entreprise || 'Une entreprise') + ' a proposé ses dates · ' + (d.chantierNom || 'chantier');
+        toast(t);
+        try { if (window.Notification && Notification.permission === 'granted') new Notification('Phénix · dates reçues', { body: (d.entreprise || 'Une entreprise') + ' a proposé ses dates d\'intervention (' + (d.chantierNom || 'chantier') + '). À valider dans Chiffrage.', icon: 'phenix_notif_icon.png', tag: 'dates-' + ch.doc.id }); } catch (e) {}
+      });
+      premier = false;
+    }, err => console.warn('Notifications dates :', err && err.message));
+  } catch (e) { console.warn('Notifications dates :', e); }
+  try { if (window.Notification && Notification.permission === 'default') document.addEventListener('click', function ask() { document.removeEventListener('click', ask, true); try { Notification.requestPermission(); } catch (e) {} }, true); } catch (e) {}
 }
 
 // ─── [Espace assistante] Notifications de tâches ───
