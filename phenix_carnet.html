@@ -1508,7 +1508,7 @@ function renderSend(){
     '<p class="cap" id="send-msg" role="status">'+esc(S.msg||statutTxt())+'</p></div>';
 }
 function renderDock(){
-  if(!pub()){$('dock').innerHTML='';return}
+  if(!pub()||choixOff()){$('dock').innerHTML='';return}
   var d=allDelta();
   $('dock').innerHTML='<div class="dk"><div><b>'+(pctTxt(d)||'Proposition Phénix')+'</b><small>'+(pctTxt(d)==null?'Aucun écart avec vos choix':'sur le budget, avec vos choix')+' · '+nConf()+'/'+CATS.length+' confirmés</small></div><button class="btn solid" data-act="cat" data-id="'+(S.tab==='choix'&&S.cat?(S.cat==='send'?'':'send'):'')+'">'+(S.tab==='choix'&&S.cat&&S.cat!=='send'?'Récapitulatif':(S.tab==='choix'&&S.cat==='send'?'Mes choix':'Faire mes choix'))+'</button></div>';
 }
@@ -1554,6 +1554,7 @@ function cfgAct(a,el){
   if(a==='opt'&&!pub())return true;
   if(a==='opt'){var cid=el.getAttribute('data-cat'),c=catById(cid);if(isImposed(c)||allowed(c).indexOf(id)<0)return true;askChange(c,c.multi||!isSel(c,id),function(){var chg=!!S.conf[cid]&&!S.owner;if(c.multi)togSel(c,id);else setSel(c,id);S.conf[cid]=true;saveLocal();var oo=findOpt(c,id);afterChoice(c,c.t+' : '+oo.n+(c.thick?' '+isoThick()+' mm':'')+' ('+(pctTxt(catDelta(c))||'sans écart')+' sur le budget par rapport à la proposition).',chg);renderAll()});return true}
   if(a==='thick'){S.thick.isol=parseInt(id,10);afterChoice(catById('isolant'),'Isolant : épaisseur '+S.thick.isol+' mm.');renderAll();return true}
+  if(choixOff()&&(a==='hguide'||a==='hcat'||a==='cat'||a==='opt'||a==='thick'||a==='send'))return true;   /* [Choix en pause] */
   if(a==='hcat'||a==='house'||a==='hmode'||a==='hfocus'||a==='hreno'||a==='hstage'||a==='hcut'||a==='hroom'||a==='hmenu'||a==='hguide')return houseAct(a,el);
   if(a==='send'){sendChoix();return true}
   if(a==='dl'){dlChoix();return true}
@@ -2279,6 +2280,7 @@ var ST=[
   '.h3-sp.done .h3-lab b::after{content:" ✓";color:#2fb37c}',
   '.h3-sp.room .h3-dot{background:#fff;border-color:var(--accent);animation:none}.h3-sp.room .h3-dot::after{content:"+";color:#0a1628;font:700 16px/18px var(--fs-body)}.h3-rooms{width:100%;display:flex;gap:6px;flex-wrap:wrap}.h3-rooms .btn{padding:5px 10px;font-size:12.5px}',
   '.h3-bar{z-index:5;position:absolute;left:10px;right:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}',
+  'body.no-choix .h3-sp{display:none!important}',   /* [Choix en pause] pastilles masquées pour le client */
   '.h3-bar .btn{pointer-events:auto;background:rgba(10,22,40,.82);backdrop-filter:blur(6px);color:#fff;border-color:rgba(255,255,255,.25)}',
   '.h3-bar .btn.on{background:var(--accent);border-color:var(--accent);color:#0a1628}',
   '.h3-hint{z-index:5;position:absolute;left:10px;right:10px;bottom:10px;text-align:center;font:500 12.5px var(--fs-body);color:#cfe0f3;pointer-events:none;text-shadow:0 1px 3px #000}',
@@ -2455,7 +2457,7 @@ function houseStageHtml(){
    '<div id="h3-cap">'+houseCap()+'</div>'+
    '<input id="h3-range" type="range" min="1" max="'+stSteps().length+'" step="1" value="'+(stIdx(HS.stage)+1)+'" aria-label="Étape de construction">'+
    '<div class="h3-stn"><button class="btn" data-act="hstage" data-id="prev">← Précédente</button><button class="btn" id="h3-play" data-act="hstage" data-id="play">'+(HS.timer?'⏸ Pause':'▶ Lecture')+'</button><button class="btn solid" data-act="hstage" data-id="next">Suivante →</button></div>'+
-   (REAL.etape?'<div class="h3-stn" style="margin-top:6px"><button class="btn" data-act="tab" data-id="plans">Mes plans'+(plcNb()?' ●'+plcNb():'')+'</button><button class="btn" data-act="hguide" data-id="open">Mes choix</button></div>':'')+'</div>';
+   (REAL.etape?'<div class="h3-stn" style="margin-top:6px"><button class="btn" data-act="tab" data-id="plans">Mes plans'+(plcNb()?' ●'+plcNb():'')+'</button>'+(choixOff()?'':'<button class="btn" data-act="hguide" data-id="open">Mes choix</button>')+'</div>':'')+'</div>';
 }
 var STCUT={5:['dalle','Dalle en coupe'],6:['dalle','Liaison en coupe'],9:['mur','Murs en coupe'],14:['toit','Toiture en coupe'],16:['mur','Doublage en coupe'],17:['plafond','Sous-plafonds en coupe']};
 function houseCap(){
@@ -2513,8 +2515,8 @@ function houseBar(){
   var b=$('h3-bar');if(!b)return;
   var m=(HS.stage!=null?'':HS.mode);
   var h='';
-  if(HS.stage==null&&pub()){var gn=houseGQ().length,gk=nConf();h+='<button class="h3-pill" data-act="hguide" data-id="open"><span>'+(phase()==='chantier'&&!S.owner?'Mes choix · '+gk+' sur '+gn:(gk?'Mon projet · '+gk+' sur '+gn+' choix':'Commencer mon projet'))+'</span><b>'+(phase()==='chantier'&&!S.owner?'Voir ou modifier':(gk>=gn?'Mon récapitulatif':(gk?'Reprendre':'Commencer')))+' ›</b></button>';if(gk>=gn)h=h.replace('data-id="open"','data-id="recap"');}
-  if(!HS.hintDone)h+='<div class="h3-hint" id="h3-hint">Glissez · pincez · touchez un point</div>';
+  if(HS.stage==null&&pub()&&!choixOff()){var gn=houseGQ().length,gk=nConf();h+='<button class="h3-pill" data-act="hguide" data-id="open"><span>'+(phase()==='chantier'&&!S.owner?'Mes choix · '+gk+' sur '+gn:(gk?'Mon projet · '+gk+' sur '+gn+' choix':'Commencer mon projet'))+'</span><b>'+(phase()==='chantier'&&!S.owner?'Voir ou modifier':(gk>=gn?'Mon récapitulatif':(gk?'Reprendre':'Commencer')))+' ›</b></button>';if(gk>=gn)h=h.replace('data-id="open"','data-id="recap"');}
+  if(!HS.hintDone)h+='<div class="h3-hint" id="h3-hint">Glissez · pincez'+(choixOff()?'':' · touchez un point')+'</div>';
   var rs=(window.PXHouse&&window.PXHouse.rooms)||[];
   if(HS.stage==null&&(m==='in'||HS.room)&&rs.length)h+='<div class="h3-row h3-rooms">'+rs.map(function(r){return '<button class="btn'+(HS.room===r.id?' on':'')+'" data-act="hroom" data-id="'+r.id+'">'+r.t+'</button>'}).join('')+'</div>';
   h+='<div class="h3-row"><button class="btn'+(m==='out'?' on':'')+'" data-act="hmode" data-id="out">Extérieur</button><button class="btn'+(m==='in'?' on':'')+'" data-act="hmode" data-id="in">Intérieur</button><button class="btn" data-act="hfocus" data-id="">Vue d’ensemble</button>'+(function(){var P=window.PXHouse;try{if(!(P&&P.isModel&&P.ready&&P.hasReno&&P.hasReno()))return ''}catch(e){return ''}var ex=HS.reno==='existant';return '<button class="btn'+(ex?' on':'')+'" data-act="hreno" data-id="existant" aria-pressed="'+ex+'">'+(ex?'✓ ':'')+'Existant</button><button class="btn'+(!ex?' on':'')+'" data-act="hreno" data-id="projet" aria-pressed="'+(!ex)+'">'+(!ex?'✓ ':'')+'Projet</button>'})()+'<button class="btn" data-act="hstage" data-id="on">'+(REAL.etape?'Chantier aujourd’hui':'Construction')+'</button>'+(plcNb()||PLC.length?'<button class="btn" data-act="tab" data-id="plans">Mes plans'+(plcNb()?' ●'+plcNb():'')+'</button>':'')+'</div>';
@@ -2532,9 +2534,9 @@ function houseNav(){
   var h='<div class="h3-mhead"><div class="h3-mprice">'+(pctTxt(allDelta())||'0 %')+' <small>sur le budget</small></div><div class="h3-mprog"><i style="width:'+(n/tot*100).toFixed(0)+'%"></i></div><div class="h3-mt">'+n+' choix confirmés sur '+tot+'</div></div>';
   /* [Atelier] Phénix : fiche et maquette en tête du menu (elles étaient cachées dans « Détails techniques ») */
   if(S.owner)h+='<button class="h3-big" data-act="tab" data-id="fiche"><b>Fiche projet</b><span>Informations, contraintes, choix imposés</span><i>›</i></button><button class="h3-big" data-act="atl"><b>Maquette 3D</b><span>'+(mqOn()?'Ouvrir l’Atelier maquette':'Déposer l’export ArchiCAD (.obj + .mtl)')+'</span><i>›</i></button>';
-  if(pub())h+='<button class="h3-big" data-act="hguide" data-id="open"><b>Mon projet</b><span>'+(n?'Reprendre là où vous en étiez':'Faire mes choix pas à pas')+'</span><i>›</i></button>';
+  if(pub()&&!choixOff())h+='<button class="h3-big" data-act="hguide" data-id="open"><b>Mon projet</b><span>'+(n?'Reprendre là où vous en étiez':'Faire mes choix pas à pas')+'</span><i>›</i></button>';
   h+='<button class="h3-link" data-act="tab" data-id="synth">'+(S.owner?'Synthèse et prix':'Synthèse')+'</button>';
-  if(pub())h+='<button class="h3-link" data-act="cat" data-id="send">Récapitulatif et envoi</button>';
+  if(pub()&&!choixOff())h+='<button class="h3-link" data-act="cat" data-id="send">Récapitulatif et envoi</button>';
   if(tabOk('plan'))h+='<button class="h3-link" data-act="tab" data-id="plan">Planning du chantier</button>';if(tabOk('jrnl'))h+='<button class="h3-link" data-act="tab" data-id="jrnl">'+(phase()==='chantier'||S.owner?'Journal de chantier':'Messages et journal')+'</button>';
   var tn={};TABS.forEach(function(t){tn[t[0]]=t[1]});
   var det=['fond','dalle','vrd','murs','toit','menu','elec','plomb','chauf','plat','pein','sols','cuis','ext'].filter(function(id){return tn[id]&&(id!=='fiche'||S.owner)&&tabOk(id)});
@@ -2741,6 +2743,7 @@ document.addEventListener('input',function(e){var t=e.target;if(t&&t.id==='h3-su
 window.addEventListener('px3d-touch',function(){HS.hintDone=true;['h3-hint'].forEach(function(i){var t=$(i);if(t&&t.parentNode)t.parentNode.removeChild(t)})});
 window.addEventListener('px3d-room',function(e){HS.room=e.detail||null;if(HS.room)HS.mode='in';houseBar();var side=$('h3-side');if(side)side.innerHTML=houseSide()});
 function houseCat(id){
+  if(choixOff())return true;   /* [Choix en pause] un clic sur la maquette n'ouvre plus les choix */
   if(HS.pv){if(HS.pv===id)return true;houseLeave(function(){houseCat(id)});return true}
   /* pastille → « Choisir » : le panneau de choix s'ouvre À CÔTÉ de la maquette (la matière change en direct) */
   if(pub()){var q=houseGQ().indexOf(catById(id));if(q>=0){houseGLoad();HS.gi=q;houseGSave();if(HS.menu)houseMenu(false);if(HS.stage!=null)houseSetStage(null);HS.guide=true;HS.gmin=false;HS.grecap=false;houseGuide();houseBar();houseGFocus(catById(id));return true}}
@@ -2816,11 +2819,17 @@ var NEWK=["fond","vrd","dalle","menu","elec","plomb","chauf","plat","pein","cuis
 function $(id){return document.getElementById(id)}
 function phase(){return S.fiche.phase==='chantier'?'chantier':'conception'}
 var TAB_CLI={conception:['maison','plans','synth','choix','jrnl'],chantier:['maison','plans','synth','choix','plan','jrnl']};
-function tabOk(id){if(S.owner||S.fiche.fictif)return true;if(id==='choix'&&phase()==='chantier'&&!S.fiche.publie)return false;return TAB_CLI[phase()].indexOf(id)>=0}
+function tabOk(id){if(S.owner||S.fiche.fictif)return true;if(id==='choix'&&choixOff())return false;if(id==='choix'&&phase()==='chantier'&&!S.fiche.publie)return false;return TAB_CLI[phase()].indexOf(id)>=0}
 function renderTabs(){
   $("tabs").innerHTML=TABS.filter(function(t){return (t[0]!=="fiche"||S.owner)&&tabOk(t[0])}).map(function(t){return '<button class="tab" role="tab" data-act="tab" data-id="'+t[0]+'" aria-selected="'+(t[0]===S.tab)+'">'+(t[0]==='jrnl'&&!S.owner&&phase()==='conception'&&!S.fiche.fictif?'Messages et journal':t[1])+(t[0]==='plans'&&plcNb()?' ●'+plcNb():'')+'</button>'}).join('');
 }
+/* [Choix en pause 02/12/2026] Maxime : la partie « choix des matériaux sur la maquette » est mise de côté pour l'instant.
+   Le client garde la maquette 3D (visite, intérieur, existant/projet, étapes) mais ne voit plus les pastilles, « Mes choix »,
+   le guide pas à pas, le récapitulatif ni le bandeau budget. Phénix (compte propriétaire) garde tout. Pour réactiver : CHOIX_CLIENT = true. */
+var CHOIX_CLIENT=false;
+function choixOff(){return !CHOIX_CLIENT&&!S.owner&&!S.fiche.fictif}
 function renderAll(){
+  try{document.body.classList.toggle('no-choix',choixOff())}catch(e){}
   if(!tabOk(S.tab))S.tab='maison';
   var res={};
   applyFiche();TTC=1+((+S.fiche.tva)||20)/100;
@@ -3571,13 +3580,14 @@ window.dispatchEvent(new Event('fb-ready'));
   }
   function download(buf, name){ var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type:'model/gltf-binary' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 800); }
 
+  function matReelles(){ return A.cfg && A.cfg.keepMaterials != null ? !!A.cfg.keepMaterials : !!((S.fiche.maquette || {}).keepMaterials); }   /* [Vrais matériaux] */
   async function save(opts){
     opts = (opts && opts.lot) ? opts : {};   /* [Dépôt en lot] opts.lot : pas de rechargement, opts.on : affichage client */
     if(A.busy) return false;
     if(!A.groups.length){ setMsg('Rien à enregistrer : déposez d’abord l’OBJ d’ArchiCAD.'); render(); return; }
     var cfg = clone(A.cfg); A.busy = true; setMsg('Préparation…'); render();
     try{
-      var m = S.fiche.maquette || {}, out = Object.assign({}, m, { layers:cfg.layers, spots:cfg.spots, views:cfg.views, stages:cfg.stages, colors:cfg.colors, cuts:cfg.cuts || null, on:(opts.on !== false) });
+      var m = S.fiche.maquette || {}, out = Object.assign({}, m, { layers:cfg.layers, spots:cfg.spots, views:cfg.views, stages:cfg.stages, colors:cfg.colors, cuts:cfg.cuts || null, on:(opts.on !== false), keepMaterials:matReelles() });
       try{ out.metrics = metrics(); }catch(x){}
       if(A.src || A.glbOnly){ /* nouveau fichier : OBJ converti ici, ou .glb déposé tel quel */
         var buf;
@@ -3647,6 +3657,7 @@ window.dispatchEvent(new Event('fb-ready'));
     var h = '<section><h3>1. Déposer l’export ArchiCAD</h3><p class="cap">Le fichier <b>.obj</b> et son <b>.mtl</b> (les deux ensemble), ou un <b>.glb</b>. La conversion se fait ici, dans le navigateur : mètres, recentrage, axe vertical, triangulation, allègement.</p>' +
       '<label class="atl-drop" for="atl-file"><input id="atl-file" type="file" multiple accept=".obj,.mtl,.glb,.json" data-atl-file="1"><b>Choisir ou glisser les fichiers</b><span>.obj + .mtl, ou .glb, ou un carnet préparé (.glb + .json)</span></label>' +
       '<label class="chk"><input type="checkbox" data-atl-opt="mob"' + (A.keepMob ? ' checked' : '') + '><span>Garder le mobilier et les sanitaires dans le fichier (plus lourd)</span></label>' +
+      '<label class="chk"><input type="checkbox" data-atl-opt="mat"' + (matReelles() ? ' checked' : '') + '><span>Vrais matériaux : couleurs des matières ArchiCAD (bois, enduit, zinc, verre…) au lieu de la maquette blanche</span></label>' +
       '<label>Axe vertical <select data-atl-opt="up"><option value="auto"' + (A.up === 'auto' ? ' selected' : '') + '>Automatique</option><option value="z"' + (A.up === 'z' ? ' selected' : '') + '>Z (ArchiCAD)</option><option value="y"' + (A.up === 'y' ? ' selected' : '') + '>Y</option></select></label></section>';
     if(A.groups.length){
       var exc = A.groups.filter(function(g){ return A.src && (!included(g) || isHidden(g)); }), excT = exc.reduce(function(t, g){ return t + g.tris; }, 0);
@@ -3785,6 +3796,7 @@ window.dispatchEvent(new Event('fb-ready'));
     if(t.getAttribute('data-atl-cuts')){ var v = t.value.trim(); push(); if(!v) A.cfg.cuts = null; else { var a = v.split(/[;\s]+/).map(function(x){ return parseFloat(x.replace(',','.')); }).filter(function(x){ return x > 0 && x < 40; }); A.cfg.cuts = a.length ? a : null; } after('Niveaux mis à jour.'); return; }
     var op = t.getAttribute('data-atl-opt');
     if(op === 'mob'){ push(); A.keepMob = t.checked; after(t.checked ? 'Le mobilier sera gardé dans le fichier.' : 'Le mobilier sera retiré du fichier.'); return; }
+    if(op === 'mat'){ A.cfg.keepMaterials = t.checked; A.dirty = true; setMsg(t.checked ? 'Vrais matériaux : visibles partout (carnet, Synthèse, Chantier) après « Enregistrer et mettre en ligne ».' : 'Maquette blanche : après « Enregistrer et mettre en ligne ».'); return; }   /* [Vrais matériaux 02/12/2026] */
     if(op === 'up'){ A.up = t.value; setMsg('Redéposez l’OBJ pour appliquer ce réglage.'); return; }
   }
   function onInput(ev){
