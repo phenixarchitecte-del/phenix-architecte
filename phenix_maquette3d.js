@@ -146,7 +146,7 @@
       }
       o.userData.cat = cat; o.userData.reno = (ov && ov.reno != null) ? (ov.reno === 'exist' ? '' : ov.reno) : (ud.reno || ''); meshes.push(o);   /* [Existant/Projet] */
       if(!keep) o.material = MAT[cat] || (cat==='terr' ? mGrd : mWall);
-      else { o.material = o.material.clone(); }
+      else { o.material = o.material.clone(); if(o.material.color && !(o.material.transparent && o.material.opacity < .8)) o.material.color.convertLinearToSRGB(); o.material.roughness = Math.max(o.material.roughness || 0, .75); o.material.metalness = Math.min(o.material.metalness || 0, .1); }   /* [Vrais matériaux 02/12/2026] les couleurs d'ArchiCAD sortent très sombres : éclaircies (même teinte), matières mates */
       o.castShadow = !isGrd && !isTerr && !isGlass; o.receiveShadow = !isGlass;
       o.userData.isRoof = isRoof; o.userData.isGrd = isGrd || isTerr;
       if(isRoof) roofNodes.push(o);
