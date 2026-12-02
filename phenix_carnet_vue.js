@@ -14,10 +14,13 @@
 
    HISTORIQUE
    25/11/2026 — Création (remplace la partie client de phenix_carnet.html, qui garde l'Atelier).
+   02/12/2026 — Choix des matières EN PAUSE (Maxime) : CHOIX_PAUSE = true → le client voit seulement sa maquette 3D
+                (vrais matériaux si cochés dans l'Atelier), sans points dorés, questions, synthèse ni compteur. Remettre false pour réactiver.
    ===================================================================== */
 (function (global) {
   'use strict';
   var P = global.PhenixCarnet;
+  var CHOIX_PAUSE = true; // [02/12/2026] choix des matières mis de côté : maquette seule
   var S = null;          // état de l'écran
   var root = null, css = false, eng = null;
 
@@ -32,6 +35,7 @@
       '#pcv{position:fixed;inset:0;z-index:40;background:#0b1f4a;color:#fff;font-family:Jost,system-ui,sans-serif;font-weight:300;overflow:hidden}',
       '#pcv .pcv-wm{position:absolute;left:18%;top:-8%;height:120%;width:auto;opacity:.10;pointer-events:none}',
       '#pcv button{font-family:inherit;cursor:pointer}',
+      '#pcv.pause .h3-sp{display:none!important}',   /* [Choix en pause] pas de points dorés */
       '#pcv button:focus-visible,#pcv a:focus-visible,#pcv select:focus-visible{outline:2px solid #d4b26a;outline-offset:2px}',
       '#pcv .pcv-ital{font-family:Italiana,serif;font-weight:400}',
       /* zone 3D : plein écran sur l'accueil, à gauche en question */
@@ -154,7 +158,7 @@
     styles();
     fermer(true);
     S = { o: o, fiche: null, st: P.etat({}), vue: 'acc', cat: null, essai: null, mode: 'out', ouverts: {}, sid: Math.random().toString(36).slice(2) + Date.now().toString(36), unsub: null, pret: false, msg: '' };
-    root = document.createElement('div'); root.id = 'pcv'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Mon carnet de projet');
+    root = document.createElement('div'); root.id = 'pcv'; if (CHOIX_PAUSE) root.className = 'pause'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Mon carnet de projet');
     document.body.appendChild(root);
     disposition(); window.addEventListener('resize', disposition);
     root.innerHTML = '<img class="pcv-wm" src="' + (o.filigrane || '') + '" alt="" aria-hidden="true"' + (o.filigrane ? '' : ' hidden') + '><div id="pcv-3d"><div class="chargement" id="pcv-ch">Préparation de votre maison…</div></div><div id="pcv-ui"></div>' +
@@ -201,7 +205,7 @@
   function maquetteOn() { var m = S.fiche && S.fiche.maquette; return !!(m && m.on && (m.n || m.url)); }
   function demarrer3d() {
     var model = maquetteOn();
-    var src = model ? 'phenix_maquette3d.js?v=20261201' : 'phenix_maison3d.js?v=20261125';
+    var src = model ? 'phenix_maquette3d.js?v=20261202' : 'phenix_maison3d.js?v=20261125';
     var ready = model ? function () { return window.PXModel; } : function () { return window.PXHouse && !window.PXHouse.isModel; };
     (ready() ? Promise.resolve() : charger(src, model ? 'px3dm-ready' : 'px3d-ready')).then(function () {
       if (!root) return;
@@ -229,11 +233,12 @@
   var CADRE3D = null;
   function echec3d() {
     var h = $('pcv-3d'); if (!h) return;
-    h.innerHTML = '<div class="chargement" style="pointer-events:auto;flex-direction:column;gap:6px;text-align:center;padding:0 20%"><b style="font-weight:400;color:#fff">La maquette 3D n’a pas pu s’afficher sur cet appareil.</b><span>Vous pouvez faire tous vos choix avec « Mes choix ».</span></div>';
+    h.innerHTML = '<div class="chargement" style="pointer-events:auto;flex-direction:column;gap:6px;text-align:center;padding:0 20%"><b style="font-weight:400;color:#fff">La maquette 3D n’a pas pu s’afficher sur cet appareil.</b><span>' + (CHOIX_PAUSE ? 'Essayez depuis un ordinateur ou une tablette.' : 'Vous pouvez faire tous vos choix avec « Mes choix ».') + '</span></div>';
     eng = null;
   }
   function majMaquette() {
     if (!eng || !S) return;
+    if (CHOIX_PAUSE) return;   /* [Choix en pause] la maquette garde ses matières */
     try {
       var st = S.st;
       if (S.essai && S.cat) { st = JSON.parse(JSON.stringify(S.st)); var c = P.cat(S.cat); if (c.multi) { } else P.setSel(st, c, S.essai); st.conf[S.cat] = true; }
@@ -265,6 +270,13 @@
     if (!root || !S) return;
     root.classList.toggle('q', S.vue === 'q'); root.classList.toggle('s', S.vue === 's');
     var valide = S.st.statut === 'valide';
+    if (CHOIX_PAUSE) {   /* [Choix en pause] accueil réduit à la maquette */
+      root.classList.remove('q', 's'); S.vue = 'acc';
+      ui('<div class="tete">' + marque() + '<h1>' + esc(S.o.nom || 'Ma maison') + '</h1><div class="l1">Votre maison en 3D</div><div class="l2">Faites glisser la maison pour la tourner, pincez pour zoomer</div></div>' +
+        (eng ? '<div class="vues" role="group" aria-label="Vue"><button data-mode="out" aria-pressed="' + (S.mode === 'out') + '">Extérieur</button><button data-mode="in" aria-pressed="' + (S.mode === 'in') + '">Sans le toit</button><button data-mode="all">Vue d’ensemble</button></div>' : '') +
+        (S.msg ? '<div class="msg" role="status">' + esc(S.msg) + '</div>' : '') + navHtml());
+      brancher(); return;
+    }
     if (S.vue === 'q') { dessinerQuestion(); return; }
     if (S.vue === 's') { dessinerSynthese(); return; }
     var k = compte();
@@ -357,6 +369,7 @@
     var en = root.querySelector('[data-envoi]'); if (en) en.onclick = envoyer;
   }
   function ouvrirQuestion(id) {
+    if (CHOIX_PAUSE) return;   /* [Choix en pause] */
     var c = P.cat(id); if (!c) return;
     S.vue = 'q'; S.cat = id; S.essai = null; S.msg = '';
     dessiner(); majMaquette();
