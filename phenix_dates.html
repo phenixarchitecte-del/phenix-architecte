@@ -7,6 +7,7 @@
  l'entreprise n'y voit que son chantier, ses lots et ses dates — jamais de montants ni d'autres entreprises.
  Les dates saisies arrivent dans le Planning du module Chantier (appliquées automatiquement à l'ouverture du module).
  13/11/2026 — création.
+ 02/12/2026 — planning : champ planning:[{nom,debut,fin,propose}] posé par Chiffrage = dates des autres lots du chantier, affichées pour caler les siennes.
 -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -100,6 +101,7 @@ function dessiner(envoye) {
     `<div class="card"><div><b>Bonjour${D.entreprise ? ' ' + esc(D.entreprise) : ''},</b></div>
       <div>Pour organiser le chantier, merci d'indiquer vos dates d'intervention pour ${(D.lots || []).length > 1 ? 'chacun de vos lots' : 'votre lot'}. Cela prend deux minutes, sans compte à créer.</div>
       ${D.message ? '<div class="note" style="background:var(--blue-bg);border:1.5px solid var(--blue)">' + esc(D.message) + '</div>' : ''}</div>` +
+    planningHtml() +
     lots +
     '<div id="err"></div><button class="btn" id="env">Envoyer mes dates</button>' +
     '<div class="mute" style="font-size:13px;text-align:center">Seules vos dates sont transmises. Aucun montant n\'est affiché sur cette page.</div>';
@@ -107,6 +109,12 @@ function dessiner(envoye) {
   $('env').onclick = envoyer;
 }
 
+/* [Planning 02/12/2026] dates d'intervention des autres lots du chantier (nom du lot, début → fin), pour caler les siennes */
+function planningHtml() {
+  const P = (D.planning || []).filter((l) => l && DATE.test(l.debut || '') && DATE.test(l.fin || '')); if (!P.length) return '';
+  return '<div class="card"><b>Planning du chantier</b><div class="mute" style="font-size:14px">Dates d\'intervention des autres lots, pour caler les vôtres :</div><ul class="recap" style="margin:0;padding-left:18px">' +
+    P.map((l) => '<li><b>' + esc(l.nom || '') + '</b> : du ' + fr(l.debut) + ' au ' + fr(l.fin) + (l.propose ? ' <span class="mute">(à confirmer)</span>' : '') + '</li>').join('') + '</ul></div>';
+}
 function jours(a, b) { return Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5) + 1; }
 function maj(c) {
   const a = c.querySelector('.d1').value, b = c.querySelector('.d2').value, ind = c.querySelector('.indispo').checked, dur = c.querySelector('.dur');

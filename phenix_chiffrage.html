@@ -8908,7 +8908,7 @@ async function dlkAppliquer(){
       if (maj.length || rediscuter.length) { total++; showToast('📅 ' + (d.entreprise || 'Une entreprise') + (maj.length ? ' propose ses dates pour ' + maj.join(', ') + ' : à valider (📨 Demander les dates)' : '') + (rediscuter.length ? ' · à rediscuter : ' + rediscuter.join(', ') : '')); }
       await r.setDoc(r.doc(r.db, DLK_COL, d.token), { statut:'applique', applique_le:new Date().toISOString() }, { merge:true });
     }
-    if (total) { saveState(); try { renderLotsTableOrCards(); _contratRenderChantier(); } catch (e) {} }
+    if (total) { saveState(); try { renderLotsTableOrCards(); _contratRenderChantier(); } catch (e) {} const vus = new Set(_dlk.map(d => d.chiffrageId)); for (const c of state.chantiers) { if (vus.has(_dlkCle(c))) await dlkMajPlanning(c); } }
   } catch (e) { console.warn('Dates par lien : application', e); }
   finally { _dlkBusy = false; }
 }
@@ -8921,7 +8921,36 @@ function dlkOuvrir(){
     '<div id="dlk-corps"><div style="font-size:12.5px;color:var(--text3)">Chargement…</div></div>' +
     '<div class="modal-actions"><button class="btn btn-outline" onclick="closeModal(\'modal-dlk\')">Fermer</button></div></div>';
   m.classList.add('open');
-  (async () => { try { _annLoaded = false; await annLoad(); } catch (e) {} dlkStart(); dlkRender(); })();
+  (async () => { try { _annLoaded = false; await annLoad(); } catch (e) {} dlkStart(); dlkRender(); setTimeout(() => dlkMajPlanning(c), 1500); })();
+}
+/* [Planning 02/12/2026] Maxime : le passage d'une entreprise dépend des autres (ex. le menuisier après le gros œuvre).
+   Le lien de chaque entreprise affiche simplement les dates d'intervention des AUTRES lots du projet (nom du lot, début → fin :
+   ni entreprise ni montant) ; l'entreprise cale ses dates en conséquence. Les liens actifs se mettent à jour quand des dates changent. */
+function _dlkPlanningDe(c, g){
+  const miens = new Set(g.lots), out = [];
+  (c.lots || []).forEach(l => { if (l.exclu || miens.has(l)) return;
+    const it = interLot(l), pr = l.datesProposees, nom = (l.num ? l.num + ' — ' : '') + (l.nom || 'Lot');
+    if (it && !it.approx) out.push({ nom, debut:it.debut, fin:it.fin });
+    else if (pr && _dlkOk(pr.debut) && _dlkOk(pr.fin)) out.push({ nom, debut:pr.debut, fin:pr.fin, propose:true }); });
+  return out.sort((a, b) => a.debut.localeCompare(b.debut) || a.fin.localeCompare(b.fin));
+}
+/* [Note 02/12/2026] note de Maxime pour une entreprise (ex. « le maçon ouvre d'abord pour la pose des menuiseries ») :
+   affichée en tête de son lien et ajoutée au message envoyé. c.dlkNotes = { [clé entreprise]: texte } */
+async function dlkNote(i, v){
+  const c = _centC(), g = _dlkGroupes(c)[i]; if (!c || !g) return;
+  v = String(v || '').trim().slice(0, 400); c.dlkNotes = c.dlkNotes || {};
+  if (v) c.dlkNotes[g.key] = v; else delete c.dlkNotes[g.key];
+  saveState();
+  const lien = _dlkLien(c, g);
+  if (_dlkActif(lien) && (lien.message || '') !== v) { try { const r = await _phenixFbRefs(); await r.setDoc(r.doc(r.db, DLK_COL, lien.token), { message:v }, { merge:true }); lien.message = v; showToast('Note mise à jour sur le lien de ' + g.nom); } catch (e) { showToast('⛔ Note non transmise au lien'); } }
+}
+async function dlkMajPlanning(c){
+  if (!c) return; let r; try { r = await _phenixFbRefs(); } catch (e) { return; }
+  for (const g of _dlkGroupes(c)) {
+    const lien = _dlkLien(c, g); if (!_dlkActif(lien)) continue;
+    const pl = _dlkPlanningDe(c, g); if (JSON.stringify(pl) === JSON.stringify(lien.planning || [])) continue;
+    try { await r.setDoc(r.doc(r.db, DLK_COL, lien.token), { planning:pl }, { merge:true }); lien.planning = pl; } catch (e) { console.warn('Planning : lien non mis à jour', e); }
+  }
 }
 function _dlkGroupes(c){ return centGroupes(c).map(g => ({ key:g.key, nom:g.nom, lots:g.lots.map(x => x.lot), artisan:annTrouve(g.nom) || null })); }
 function _dlkLien(c, g){ return _dlk.filter(d => d.chiffrageId === _dlkCle(c) && _annN(d.entreprise || '') === g.key).sort((a, b) => String(b.creeLe || '').localeCompare(String(a.creeLe || '')))[0] || null; }
@@ -8944,7 +8973,9 @@ function dlkRender(){
         '<button class="btn btn-sm btn-outline" onclick="dlkRetirer(' + i + ')" title="Désactiver ce lien">✕ Désactiver</button>';
     const props = g.lots.map(l => { const pr = l.datesProposees; if (!pr) return ''; const li = (c.lots || []).indexOf(l);
       return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;padding:8px 10px;border:2px solid #d4b26a;border-radius:10px"><span style="flex:1 1 260px"><b>À valider</b> · ' + _centEsc((l.num ? l.num + ' ' : '') + (l.nom || 'Lot')) + ' : ' + _dlkFr(pr.debut) + ' → ' + _dlkFr(pr.fin) + (pr.note ? ' — « ' + _centEsc(pr.note) + ' »' : '') + '</span><button class="btn btn-sm btn-primary" onclick="dlkValider(' + li + ',1)">✓ Valider ces dates</button><button class="btn btn-sm btn-outline" onclick="dlkValider(' + li + ',0)">✕ Refuser</button></div>'; }).join('');
-    return '<div class="dec-row"><div class="dec-top"><div><div class="dec-nom">' + _centEsc(g.nom) + '</div><div class="dec-lots">' + lots + '</div>' + props + '<div class="dec-contact">' + (tel || mail ? '📞 ' + (tel ? _centEsc(tel) : '<i>téléphone manquant</i>') + ' · ✉ ' + (mail ? _centEsc(mail) : '<i>mail manquant</i>') : '<i>Coordonnées manquantes : à compléter dans l\'Annuaire (ou via « Décennales des artisans »)</i>') + '</div>' + rep + '</div>' +
+    const note = '<label style="display:block;font-size:12px;margin-top:6px"><b>Note pour ' + _centEsc(g.nom) + '</b> <span style="color:var(--text3)">(affichée sur son lien et ajoutée au message)</span>' +
+      '<textarea rows="2" maxlength="400" style="display:block;width:100%;margin-top:3px;font:inherit;font-size:12.5px;padding:6px 8px;border-radius:8px" placeholder="Ex. : le maçon commence avant la démolition pour préparer l\'ouverture : vos menuiseries seront posées en premier." onchange="dlkNote(' + i + ',this.value)">' + _centEsc((c.dlkNotes || {})[g.key] || '') + '</textarea></label>';
+    return '<div class="dec-row"><div class="dec-top"><div><div class="dec-nom">' + _centEsc(g.nom) + '</div><div class="dec-lots">' + lots + '</div>' + props + note + '<div class="dec-contact">' + (tel || mail ? '📞 ' + (tel ? _centEsc(tel) : '<i>téléphone manquant</i>') + ' · ✉ ' + (mail ? _centEsc(mail) : '<i>mail manquant</i>') : '<i>Coordonnées manquantes : à compléter dans l\'Annuaire (ou via « Décennales des artisans »)</i>') + '</div>' + rep + '</div>' +
       '<div class="dec-statut" role="status">' + etat + '</div></div><div class="dec-actions">' + act + '</div></div>';
   }).join('');
   box.innerHTML = h;
@@ -8955,12 +8986,12 @@ function dlkValider(li, ok){
   const pr = l.datesProposees;
   if (ok) { interFixer(l, pr.debut, pr.fin); showToast('✓ Dates de ' + (pr.entreprise || 'l\'entreprise') + ' validées : ' + _dlkFr(pr.debut) + ' → ' + _dlkFr(pr.fin)); }
   else { l.notes = (l.notes ? l.notes + '\n' : '') + '[Dates proposées par ' + (pr.entreprise || 'l\'entreprise') + ' le ' + _dlkFr(pr.le) + ' refusées : ' + _dlkFr(pr.debut) + ' → ' + _dlkFr(pr.fin) + ']'; showToast('Dates refusées : pensez à rappeler ' + (pr.entreprise || 'l\'entreprise')); }
-  delete l.datesProposees; saveState(); try { renderLotsTableOrCards(); _contratRenderChantier(); } catch (e) {} dlkRender();
+  delete l.datesProposees; saveState(); try { renderLotsTableOrCards(); _contratRenderChantier(); } catch (e) {} dlkRender(); dlkMajPlanning(c);
 }
 async function dlkCreer(i){
   const c = _centC(), g = _dlkGroupes(c)[i]; if (!c || !g) return;
   const tok = _dlkTok(), rec = { source:'chiffrage', projetId:c.projetId ? String(c.projetId) : '', chiffrageId:_dlkCle(c), chantierId:'', chantierNom:c.nom || '', entreprise:g.nom,
-    lots:_dlkLotsDe(g), message:'', creeLe:new Date().toISOString(), expireMs:Date.now() + 90 * 864e5, statut:'envoye', reponses:{} };
+    lots:_dlkLotsDe(g), planning:_dlkPlanningDe(c, g), message:((c.dlkNotes || {})[g.key] || ''), creeLe:new Date().toISOString(), expireMs:Date.now() + 90 * 864e5, statut:'envoye', reponses:{} };
   saveState();
   try { const r = await _phenixFbRefs(); await r.setDoc(r.doc(r.db, DLK_COL, tok), rec); _dlk.push(Object.assign({ token:tok }, rec)); showToast('🔗 Lien créé pour ' + g.nom + ' : envoyez-le par mail ou SMS'); dlkRender(); }
   catch (e) { _dlkRefus = e && e.code === 'permission-denied'; showToast('⛔ Création impossible' + (_dlkRefus ? ' : règle Firestore phenix_ch_dates' : '')); dlkRender(); }
@@ -8969,7 +9000,8 @@ function dlkEnvoyer(i, canal){
   const c = _centC(), g = _dlkGroupes(c)[i], lien = g && _dlkLien(c, g); if (!lien) return;
   const url = _dlkUrl(lien.token), a = g.artisan || {}, nb = (lien.lots || []).length;
   /* [01/12/2026] un seul texte pour tous les canaux (validé par Maxime) ; le mail n'a pas de signature : Outlook ajoute la sienne */
-  const txt = 'Bonjour,\n\nPour organiser le chantier ' + (c.nom || '') + ', pouvez-vous indiquer vos dates d\'intervention ?\n\nLien simple, sans compte : ' + url + '\n\nDès vos dates validées, nous organiserons les acomptes pour vos commandes.\n\nMerci beaucoup !';
+  const nt = (c.dlkNotes || {})[g.key] || '';
+  const txt = 'Bonjour,\n\nPour organiser le chantier ' + (c.nom || '') + ', pouvez-vous indiquer vos dates d\'intervention ?' + (nt ? '\n\n' + nt : '') + '\n\nLien simple, sans compte : ' + url + '\n\nDès vos dates validées, nous organiserons les acomptes pour vos commandes.\n\nMerci beaucoup !';
   const msg = { sujet:'Chantier ' + (c.nom || '') + ' : vos dates d\'intervention', corps:txt, sms:txt + '\n\nMaxime, Phénix-Architecture' };
   if (canal === 'mail') { if (!PhenixMsg.ouvrirMail(a.email, msg)) showToast('⚠️ Mail manquant'); }
   else if (canal === 'sms') { if (!PhenixMsg.ouvrirSms(a.tel, msg)) showToast('⚠️ Téléphone manquant'); }
@@ -8977,7 +9009,7 @@ function dlkEnvoyer(i, canal){
 }
 async function dlkMajLots(i){
   const c = _centC(), g = _dlkGroupes(c)[i], lien = g && _dlkLien(c, g); if (!lien) return;
-  try { const r = await _phenixFbRefs(); await r.setDoc(r.doc(r.db, DLK_COL, lien.token), { lots:_dlkLotsDe(g), statut:'envoye' }, { merge:true }); saveState(); showToast('Lots du lien mis à jour'); } catch (e) { showToast('⛔ Mise à jour impossible'); }
+  try { const r = await _phenixFbRefs(); await r.setDoc(r.doc(r.db, DLK_COL, lien.token), { lots:_dlkLotsDe(g), planning:_dlkPlanningDe(c, g), statut:'envoye' }, { merge:true }); saveState(); showToast('Lots du lien mis à jour'); } catch (e) { showToast('⛔ Mise à jour impossible'); }
 }
 async function dlkRetirer(i){
   const c = _centC(), g = _dlkGroupes(c)[i], lien = g && _dlkLien(c, g); if (!lien) return;
