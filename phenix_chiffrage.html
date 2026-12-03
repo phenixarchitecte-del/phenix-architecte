@@ -555,7 +555,7 @@ if (window.parent !== window) {
 <script src="phenix_messages.js?v=20261201c"></script>
 <script src="phenix_decennale.js"></script>
 <script src="phenix_pdf.js?v=20261203"></script>
-<script src="phenix_contrat_ent.js"></script>
+<script src="phenix_contrat_ent.js?v=20261203"></script>
 </head>
 <body>
 
@@ -8876,7 +8876,7 @@ function centRenderControles(){
   centAppliquer(f);
   let ctrl = []; try { ctrl = PhenixContratEnt.controler(centDonnees(c, centGroupes(c).find(x => x.key === _centKey))); } catch(e){}
   Object.keys(f.ce).forEach(k => delete f.ce[k]); Object.assign(f.ce, backup.ce); backup.lots.forEach(b => { c.lots[b.li].contrat = b.ct; if (b.it) c.lots[b.li].intervention = b.it; else delete c.lots[b.li].intervention; });
-  if (!c.modeIntervention) ctrl.unshift({ niveau:'bloquant', texte:'Choisissez d\'abord le mode d\'intervention du chantier (contractant général ou maître d\'œuvre).' });
+  if (!c.modeIntervention) ctrl.unshift({ niveau:'attention', texte:'Choisissez d\'abord le mode d\'intervention du chantier (contractant général ou maître d\'œuvre).' });
   const el = document.getElementById('cent-ctrl'); if (!el) return;
   el.innerHTML = ctrl.length ? '<div style="border:1px solid var(--border);border-radius:8px;padding:8px 12px;background:var(--surface2);font-size:12.5px"><b>À compléter avant signature</b>' + ctrl.map(x => '<div>' + (x.niveau === 'bloquant' ? '⛔ <b>Bloquant</b> : ' : '⚠ À vérifier : ') + _centEsc(x.texte) + '</div>').join('') + '</div>' :
     '<div style="border:1px solid var(--border);border-radius:8px;padding:8px 12px;background:var(--surface2);font-size:12.5px">✔ <b>Contrat complet</b> : rien ne manque.</div>';
@@ -8901,9 +8901,9 @@ async function centExporter(key, silencieux){
   centRang(c, key); saveState();
   try { await _centChargerPdf(); } catch(e){ showToast('⚠️ Bibliothèque PDF non chargée (connexion ?)'); return false; }
   const d = centDonnees(c, g), ctrl = PhenixContratEnt.controler(d), bloq = ctrl.filter(x => x.niveau === 'bloquant');
-  const px = PhenixContratEnt.generer(d, { brouillon:bloq.length > 0 });
+  const px = PhenixContratEnt.generer(d, { brouillon:false });   // [03/12/2026] plus de filigrane « PROJET »
   px.enregistrer(PhenixContratEnt.nomFichier(d));
-  if (!silencieux) showToast(bloq.length ? '📄 PDF « projet » généré : ' + bloq.length + ' point(s) bloquant(s) à compléter' : '📄 Contrat généré');
+  if (!silencieux) showToast(ctrl.length ? '📄 Contrat généré (' + ctrl.length + ' point(s) à vérifier)' : '📄 Contrat généré');
   return true;
 }
 async function centToutExporter(){

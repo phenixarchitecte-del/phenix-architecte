@@ -140,7 +140,8 @@
   /* ── Contrôle de complétude : ce qui rend le contrat inexploitable ou fragile ── */
   function controler(d) {
     var inc = [], ent = d.entreprise || {}, ch = d.chantier || {}, cond = d.conditions || {}, lots = d.lots || [];
-    function add(niveau, texte) { inc.push({ niveau: niveau, texte: texte }); }
+    // [03/12/2026] Maxime : plus aucun point bloquant — tout devient « à vérifier » (rappel), rien n'empêche le contrat ni ne met de filigrane
+    function add(niveau, texte) { inc.push({ niveau: niveau === 'bloquant' ? 'attention' : niveau, texte: texte }); }
     if (!ent.nom) add('bloquant', 'Dénomination de l’entreprise manquante.');
     if (!ent.forme) add('attention', 'Forme juridique de l’entreprise non précisée (SARL, EURL, SAS, entreprise individuelle…).');
     if (!ent.adresse) add('bloquant', 'Adresse du siège de l’entreprise manquante.');
