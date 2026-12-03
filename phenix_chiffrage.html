@@ -5439,18 +5439,7 @@ async function analyzePdfArtisan(base64){
   Sinon, propose un nom de lot standard du bâtiment français (ex: "Terrassement / VRD", "Gros œuvre / Fondations", "Charpente", "Couverture / Zinguerie", "Menuiseries extérieures", "Plomberie / Sanitaire", "Électricité", "Chauffage / VMC", "Cloisons / Doublages", "Revêtements de sols", "Peinture / Finitions").
   Regroupe les lignes d'un même corps de métier sous le même nom de lot, y compris si le devis vient d'un seul artisan multi-lots.` : '';
 
-  try{
-    const res=await fetch(PROXY_URL,{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({
-        // Modèle plus capable que Haiku : sur un devis long et très répétitif
-        // (des dizaines de lignes quasi identiques), Haiku dupliquait des
-        // lignes et gonflait le total. Sonnet suit fidèlement le tableau.
-        model:'claude-sonnet-4-6',
-        max_tokens:16000,
-        metadata:{user_id:'chiffrage-import-pdf'},
-        system:`Tu es un assistant spécialisé dans l'analyse de devis du bâtiment français.
+  const SYS_IMPORT = `Tu es un assistant spécialisé dans l'analyse de devis du bâtiment français.
 Analyse le devis artisan fourni et extrais TOUTES les lignes de prestations.
 Retourne UNIQUEMENT un JSON valide, sans markdown, sans texte avant ou après :
 {"totalHtDevis":13595.82,"totalHtBrut":14100.00,"remises":[{"libelle":"Remise 3,57 %","montantHt":504.18}],"artisan":{"entreprise":"Raison sociale","contact":"Prénom NOM du signataire/gérant","metier":"électricien","tel":"0600000000","email":"x@y.fr","siret":"14 chiffres","adresse":"rue","cp":"63000","ville":"Ville","assurance":"n° police décennale","assuranceDate":"AAAA-MM-JJ"},"postes":[{"n":"Désignation complète de la prestation","q":1.0,"u":"m²","pu":150.00${lotFieldSchema}},...]}
@@ -5473,7 +5462,20 @@ RÈGLES STRICTES :
 - Utiliser le point comme séparateur décimal
 - ATTENTION AUX RÉPÉTITIONS : ce type de devis contient souvent des dizaines de lignes quasi identiques (même libellé, même prix, sur des pièces différentes). Recopie le tableau ligne par ligne dans l'ordre exact, sans jamais dupliquer une ligne ni en inventer. Le nombre de lignes que tu produis doit correspondre exactement au nombre de lignes du tableau.
 - SOUS-TOTAUX AVEC QUANTITÉ > 1 (section répétée) : certains devis affichent une ligne "Sous-total <section>" avec une quantité (ex. 2,00), un prix unitaire (= somme des lignes de la section) et un montant = quantité × prix unitaire. Cela signifie que TOUTE la section est facturée plusieurs fois (ex. 2 salles de bain identiques). Dans ce cas, MULTIPLIE la quantité "q" de CHAQUE ligne de cette section par ce multiplicateur (ex. ligne q=1 → q=2 ; ligne q=3 → q=6), en gardant le même "pu". Ne crée PAS de ligne pour le sous-total lui-même. Ainsi la somme des lignes de la section doit être égale au montant du sous-total (quantité × sous-total unitaire). Exemple : "Sous-total SALLE DE BAIN : 2,00 × 902,00 = 1 804,00" → les lignes de cette section totalisent 1 804,00 et non 902,00.
-- VÉRIFICATION FINALE : avant de répondre, vérifie que la somme des (q × pu) de tes lignes est égale au "totalHtBrut", et que "totalHtBrut" moins la somme des "remises" est égal au "totalHtDevis" lu sur le devis (sinon tu as oublié une remise). Si ce n'est pas le cas, cherche les sections répétées (sous-totaux avec quantité > 1) ou les lignes oubliées, puis corrige.${lotRules}`,
+- VÉRIFICATION FINALE : avant de répondre, vérifie que la somme des (q × pu) de tes lignes est égale au "totalHtBrut", et que "totalHtBrut" moins la somme des "remises" est égal au "totalHtDevis" lu sur le devis (sinon tu as oublié une remise). Si ce n'est pas le cas, cherche les sections répétées (sous-totaux avec quantité > 1) ou les lignes oubliées, puis corrige.${lotRules}`;
+  window._impExplication = '';
+  try{
+    const res=await fetch(PROXY_URL,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        // Modèle plus capable que Haiku : sur un devis long et très répétitif
+        // (des dizaines de lignes quasi identiques), Haiku dupliquait des
+        // lignes et gonflait le total. Sonnet suit fidèlement le tableau.
+        model:'claude-sonnet-4-6',
+        max_tokens:16000,
+        metadata:{user_id:'chiffrage-import-pdf'},
+        system:SYS_IMPORT,
         messages:[{
           role:'user',
           content:[
@@ -5504,6 +5506,31 @@ RÈGLES STRICTES :
       }
     }
     if(!parsed.postes||!parsed.postes.length)throw new Error('Aucun poste détecté dans le PDF');
+    /* [Écart 03/12/2026] Maxime : le bon indicateur, c'est le prix final. Si (lignes − remises) ≠ total HT final imprimé,
+       l'IA relit le devis pour trouver la CAUSE (remise, section répétée, ligne oubliée/dupliquée, option, TTC pris pour HT…) et corrige. */
+    {
+      const ecartDe = P => { const lg=(P.postes||[]).reduce((t,p)=>t+(parseFloat(p.q)||1)*(parseFloat(p.pu)||0),0); const rm=(Array.isArray(P.remises)?P.remises:[]).reduce((t,r)=>t+Math.abs(parseFloat(r.montantHt)||0),0); const nt=parseFloat(P.totalHtDevis)||0; return { ec: nt>0 ? (lg-rm)-nt : 0, lg, rm, nt }; };
+      const e1 = ecartDe(parsed);
+      if (e1.nt > 0 && Math.abs(e1.ec) > Math.max(1, e1.nt*0.005)) {
+        status.innerHTML = `<div style="display:flex;align-items:center;gap:10px;font-size:13px;color:var(--accent2);background:var(--accent-bg);border:1.5px solid var(--accent);border-radius:var(--r-md);padding:12px 14px"><div class="spinner" style="width:16px;height:16px;border:2px solid var(--accent);border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite"></div>Le total ne tombe pas juste (${fmt(e1.lg-e1.rm)} € au lieu de ${fmt(e1.nt)} € HT) : l'IA relit le devis pour trouver d'où vient l'écart…</div>`;
+        try {
+          const res2 = await fetch(PROXY_URL,{ method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
+            model:'claude-sonnet-4-6', max_tokens:16000, metadata:{user_id:'chiffrage-import-pdf-ecart'}, system:SYS_IMPORT,
+            messages:[
+              { role:'user', content:[ {type:'document',source:{type:'base64',media_type:'application/pdf',data:base64}}, {type:'text',text:'Extrais toutes les lignes de prestations de ce devis artisan au format JSON demandé.'} ] },
+              { role:'assistant', content: JSON.stringify(parsed) },
+              { role:'user', content: `Ton extraction ne tombe pas juste : somme des lignes ${fmt(e1.lg)} € − remises ${fmt(e1.rm)} € = ${fmt(e1.lg-e1.rm)} € HT, alors que le total HT final imprimé sur le devis est ${fmt(e1.nt)} € HT (écart ${fmt(e1.ec)} €). Relis tout le devis, en particulier le bloc des totaux de la dernière page, et trouve la CAUSE de l'écart : remise / escompte / rabais en fin de devis (souvent un montant négatif sans libellé entre « Total HT » et « Total Net »), section facturée plusieurs fois (sous-total avec quantité > 1), ligne oubliée ou recopiée deux fois, option ou variante non retenue que tu as comptée, montant TTC pris pour du HT, quantité ou prix unitaire mal lu, total imprimé mal recopié. Corrige, puis renvoie le JSON COMPLET au même format, avec en plus "explication" : une phrase courte en français qui dit la cause trouvée et la correction faite (ou "Cause non trouvée" si tu ne la trouves pas). Uniquement le JSON.` }
+            ] }) });
+          if (res2.ok) {
+            const t2 = await lireFluxAnthropic(res2);
+            const p2 = JSON.parse(t2.replace(/```json|```/g,'').trim().replace(/^[^{]*/,''));
+            const e2 = ecartDe(p2);
+            if (p2.postes && p2.postes.length && Math.abs(e2.ec) < Math.abs(e1.ec)) { parsed = p2; window._impExplication = String(p2.explication||'').trim(); }
+            else window._impExplication = 'Seconde lecture sans meilleure correspondance' + (p2.explication ? ' : ' + String(p2.explication).trim() : '') + '.';
+          }
+        } catch (e) { console.warn('Import IA : seconde lecture impossible', e); }
+      }
+    }
     status.style.display='none';
     // Filet de sécurité : retire toute puce/tiret de liste résiduel en tête de désignation
     // (ex: "-Prise de courant" → "Prise de courant"), même si l'IA ne l'a pas fait.
@@ -5559,12 +5586,12 @@ RÈGLES STRICTES :
           ⚠️ <strong>Écart détecté avec le devis</strong><br>
           Total du devis : <strong>${fmt(totalDevis)} €</strong> — somme des lignes extraites : <strong>${fmt(totalExtrait)} €</strong>
           (${ecart>0?'+':''}${fmt(ecart)} €).<br>
-          Des lignes ont pu être dupliquées ou oubliées, ou une section répétée (sous-total avec quantité ×2, ex. 2 salles de bain) n'a pas été multipliée : vérifiez l'aperçu ci-dessus avant d'importer.
+          Des lignes ont pu être dupliquées ou oubliées, ou une section répétée (sous-total avec quantité ×2, ex. 2 salles de bain) n'a pas été multipliée : vérifiez l'aperçu ci-dessus avant d'importer.${window._impExplication?`<br><b>Seconde lecture de l'IA :</b> ${String(window._impExplication).replace(/</g,'&lt;')}`:''}
         </div>`;
       } else if(totalDevis>0){
         zoneAlerte.style.display='';
         zoneAlerte.innerHTML = `<div style="background:var(--success-bg);border:1.5px solid var(--success);border-radius:var(--r-md);padding:10px 12px;font-size:12.5px;color:var(--success)">
-          ✓ Total conforme au devis : <strong>${fmt(totalDevis)} €</strong> HT${remisesTot>0?`<br>✓ Remise de <strong>${fmt(remisesTot)} €</strong> HT détectée en fin de devis : ajoutée comme ligne négative du lot`:''}
+          ✓ Total conforme au devis : <strong>${fmt(totalDevis)} €</strong> HT${remisesTot>0?`<br>✓ Remise de <strong>${fmt(remisesTot)} €</strong> HT détectée en fin de devis : ajoutée comme ligne négative du lot`:''}${window._impExplication?`<br>✓ Écart trouvé et corrigé par l'IA : ${String(window._impExplication).replace(/</g,'&lt;')}`:''}
         </div>`;
       } else {
         zoneAlerte.style.display='none';
