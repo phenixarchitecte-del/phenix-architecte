@@ -730,7 +730,7 @@
   /* Planning en barres (A4 portrait) : { lignes:[{ libelle, detail, debut:'AAAA-MM-JJ', fin, couleur, texte }] , aujourdhui:true }
      Chaque barre porte ses dates (ou texte) en clair : rien ne dépend de la couleur. En-tête des mois répété à chaque page. */
   P.gantt = function (cfg) {
-    var d = this.doc, self = this, L = PAGE.marge, R = PAGE.w - PAGE.marge, LW = 56, X0 = L + LW, GW = R - X0, rh = 7.4;
+    var d = this.doc, self = this, L = PAGE.marge, R = PAGE.w - PAGE.marge, LW = 56, X0 = L + LW, GW = R - X0, rh = 9.4;   // [03/12/2026] ligne plus haute : les dates au-dessus de la barre
     function jour(s) { var t = new Date(String(s).slice(0, 10) + 'T12:00:00'); return isNaN(t) ? null : t; }
     var lignes = (cfg.lignes || []).map(function (l) { return Object.assign({}, l, { a: jour(l.debut), b: jour(l.fin) }); }).filter(function (l) { return l.a && l.b; });
     if (!lignes.length) return;
@@ -762,16 +762,15 @@
     lignes.forEach(function (l, i) {
       self._sans(true, 8); var lib = d.splitTextToSize(String(l.libelle || ''), LW - 4).slice(0, 1)[0] || '';
       if (self.y + rh > PAGE.bas - 4) { traitsPage(self.y - 3); self.nouvellePage(); entete(); yDebutPage = self.y - 3; }
-      if (i % 2 === 0) { d.setFillColor.apply(d, COULEURS.zebre); d.rect(L, self.y - 3.6, R - L, rh, 'F'); }
-      d.setTextColor.apply(d, COULEURS.encre); d.text(lib, L + 2, self.y - 0.2);
-      if (l.detail) { self._sans(false, 6.6); d.setTextColor.apply(d, COULEURS.discret); d.text(d.splitTextToSize(String(l.detail), LW - 4)[0], L + 2, self.y + 2.6); }
+      if (i % 2 === 0) { d.setFillColor.apply(d, COULEURS.zebre); d.rect(L, self.y - 4.4, R - L, rh, 'F'); }
+      d.setTextColor.apply(d, COULEURS.encre); d.text(lib, L + 2, self.y - 0.6);
+      if (l.detail) { self._sans(false, 6.6); d.setTextColor.apply(d, COULEURS.discret); d.text(d.splitTextToSize(String(l.detail), LW - 4)[0], L + 2, self.y + 3.2); }
       var xa = px(l.a), xb = Math.max(px(new Date(+l.b + 864e5)), xa + 1.2);
-      d.setFillColor.apply(d, rgb(l.couleur, COULEURS.accent)); d.roundedRect(xa, self.y - 2.6, xb - xa, 4.4, 0.8, 0.8, 'F');
+      d.setFillColor.apply(d, rgb(l.couleur, COULEURS.accent)); d.roundedRect(xa, self.y + 0.2, xb - xa, 3.2, 0.8, 0.8, 'F');
       var txt = l.texte != null ? String(l.texte) : (('0' + l.a.getDate()).slice(-2) + '/' + ('0' + (l.a.getMonth() + 1)).slice(-2) + ' > ' + ('0' + l.b.getDate()).slice(-2) + '/' + ('0' + (l.b.getMonth() + 1)).slice(-2));
-      self._sans(true, 6.4); var wt = d.getTextWidth(txt);
-      if (wt + 2 < xb - xa) { d.setTextColor(255, 255, 255); d.text(txt, xa + 1, self.y + 0.5); }
-      else if (xb + wt + 1.5 < R) { d.setTextColor.apply(d, COULEURS.encre); d.text(txt, xb + 1.2, self.y + 0.5); }
-      else { d.setTextColor.apply(d, COULEURS.encre); d.text(txt, xa - 1.2, self.y + 0.5, { align: 'right' }); }
+      // [03/12/2026] Maxime : les dates de TOUTES les barres au même endroit, posées au-dessus de la barre (plus jamais à côté), calées dans la zone du planning
+      self._sans(true, 6.4); var wt = d.getTextWidth(txt), xt = Math.max(X0 + 0.6, Math.min(xa, R - wt - 0.6));
+      d.setTextColor.apply(d, COULEURS.moyen); d.text(txt, xt, self.y - 0.9);
       self.y += rh;
     });
     traitsPage(this.y - 3);
