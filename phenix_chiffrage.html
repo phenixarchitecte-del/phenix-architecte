@@ -5453,11 +5453,16 @@ async function analyzePdfArtisan(base64){
         system:`Tu es un assistant spécialisé dans l'analyse de devis du bâtiment français.
 Analyse le devis artisan fourni et extrais TOUTES les lignes de prestations.
 Retourne UNIQUEMENT un JSON valide, sans markdown, sans texte avant ou après :
-{"totalHtDevis":13595.82,"artisan":{"entreprise":"Raison sociale","contact":"Prénom NOM du signataire/gérant","metier":"électricien","tel":"0600000000","email":"x@y.fr","siret":"14 chiffres","adresse":"rue","cp":"63000","ville":"Ville","assurance":"n° police décennale","assuranceDate":"AAAA-MM-JJ"},"postes":[{"n":"Désignation complète de la prestation","q":1.0,"u":"m²","pu":150.00${lotFieldSchema}},...]}
+{"totalHtDevis":13595.82,"totalHtBrut":14100.00,"remises":[{"libelle":"Remise 3,57 %","montantHt":504.18}],"artisan":{"entreprise":"Raison sociale","contact":"Prénom NOM du signataire/gérant","metier":"électricien","tel":"0600000000","email":"x@y.fr","siret":"14 chiffres","adresse":"rue","cp":"63000","ville":"Ville","assurance":"n° police décennale","assuranceDate":"AAAA-MM-JJ"},"postes":[{"n":"Désignation complète de la prestation","q":1.0,"u":"m²","pu":150.00${lotFieldSchema}},...]}
 
 RÈGLES STRICTES :
 - "artisan" : coordonnées de l'ENTREPRISE QUI ÉMET le devis (l'en-tête / pied de page : pas le client). Cherche les coordonnées PARTOUT dans le document (en-tête, pied de page, signature, mentions légales, dernière page) : "tel" = numéro du gérant ou de l\'entreprise, PRIVILÉGIE le mobile (06/07) s\'il y en a un, au format français à 10 chiffres ; "email" = adresse mail de l\'entreprise (jamais celle du client ni d\'un logiciel de devis). Ne devine jamais un numéro ou un mail absent du document. Chaque champ non trouvé = chaîne vide. "metier" : corps de métier en un mot ou deux (électricien, plombier, maçon, couvreur…).
-- "totalHtDevis" : le TOTAL HT tel qu'imprimé sur le devis (dans le récapitulatif en fin de document). Recopie-le exactement, ne le recalcule pas. Si absent, mettre 0.
+- "totalHtDevis" : le TOTAL HT FINAL tel qu'imprimé sur le devis (dans le récapitulatif en fin de document), c'est-à-dire APRÈS remise s'il y en a une (souvent appelé « Total Net HT », « Net HT », « Total HT net », « Net à payer HT »). Recopie-le exactement, ne le recalcule pas. Si absent, mettre 0.
+- REMISES (TRÈS IMPORTANT) : beaucoup d'artisans listent leurs prix puis accordent une remise À LA FIN, dans le récapitulatif, souvent sur une ligne isolée entre « Total HT » et « Total Net » : un pourcentage négatif et/ou un montant négatif (ex. « -4,67 %   -115,86 € »), ou un libellé « Remise », « Remise commerciale », « Rabais », « Ristourne », « Escompte », « Geste commercial », « Réduction », « Arrondi commercial ». Lis attentivement TOUT le bloc des totaux, ligne par ligne, même si le libellé est illisible ou absent (un montant négatif entre deux totaux EST une remise).
+  • Chaque remise va dans "remises" : {"libelle": libellé lu (ou « Remise X % » si seul le pourcentage est lisible), "montantHt": montant HT de la remise en NOMBRE POSITIF}. Si seul le pourcentage est donné, calcule le montant sur le total HT avant remise.
+  • "totalHtBrut" : le total HT AVANT remise (ex. « Total H.T. » placé au-dessus de la remise). Sans remise : même valeur que "totalHtDevis".
+  • Une remise n'est JAMAIS une ligne de "postes". Une remise appliquée ligne par ligne (colonne « remise % » dans le tableau) se traduit au contraire dans le "pu" de la ligne (prix unitaire après remise), sans entrée dans "remises".
+  • Sans remise : "remises": [].
 - "n" : désignation complète (libellé de la ligne), SANS puce ni tiret de liste en début de texte (retire tout "-", "•", "*" placé au début, même si le devis source les affiche ainsi)
 - "q" : quantité numérique (ex: 80, 12.5) — si non trouvée mettre 1
 - "u" : unité (m², ml, m³, u, ff, h, kg, ens, forfait…) — normaliser en minuscules
@@ -5468,7 +5473,7 @@ RÈGLES STRICTES :
 - Utiliser le point comme séparateur décimal
 - ATTENTION AUX RÉPÉTITIONS : ce type de devis contient souvent des dizaines de lignes quasi identiques (même libellé, même prix, sur des pièces différentes). Recopie le tableau ligne par ligne dans l'ordre exact, sans jamais dupliquer une ligne ni en inventer. Le nombre de lignes que tu produis doit correspondre exactement au nombre de lignes du tableau.
 - SOUS-TOTAUX AVEC QUANTITÉ > 1 (section répétée) : certains devis affichent une ligne "Sous-total <section>" avec une quantité (ex. 2,00), un prix unitaire (= somme des lignes de la section) et un montant = quantité × prix unitaire. Cela signifie que TOUTE la section est facturée plusieurs fois (ex. 2 salles de bain identiques). Dans ce cas, MULTIPLIE la quantité "q" de CHAQUE ligne de cette section par ce multiplicateur (ex. ligne q=1 → q=2 ; ligne q=3 → q=6), en gardant le même "pu". Ne crée PAS de ligne pour le sous-total lui-même. Ainsi la somme des lignes de la section doit être égale au montant du sous-total (quantité × sous-total unitaire). Exemple : "Sous-total SALLE DE BAIN : 2,00 × 902,00 = 1 804,00" → les lignes de cette section totalisent 1 804,00 et non 902,00.
-- VÉRIFICATION FINALE : avant de répondre, vérifie que la somme des (q × pu) de tes lignes est égale au "totalHtDevis" lu sur le devis. Si ce n'est pas le cas, cherche les sections répétées (sous-totaux avec quantité > 1) ou les lignes oubliées, puis corrige.${lotRules}`,
+- VÉRIFICATION FINALE : avant de répondre, vérifie que la somme des (q × pu) de tes lignes est égale au "totalHtBrut", et que "totalHtBrut" moins la somme des "remises" est égal au "totalHtDevis" lu sur le devis (sinon tu as oublié une remise). Si ce n'est pas le cas, cherche les sections répétées (sous-totaux avec quantité > 1) ou les lignes oubliées, puis corrige.${lotRules}`,
         messages:[{
           role:'user',
           content:[
@@ -5510,6 +5515,22 @@ RÈGLES STRICTES :
       puArtisan:parseFloat(p.pu)||0,
       lotSuggestion:p.lot||''
     }));
+    /* [Remises 03/12/2026] remise accordée en fin de devis (ex. Gibert : Total HT 2 479,50 € − 4,67 % = Net 2 363,64 €) :
+       ajoutée comme une ligne négative du lot, pour que le lot vaille le montant réellement dû (la marge s'applique sur le net). */
+    let remisesTot = 0;
+    {
+      const sommeLignes = postesExtraits.reduce((t,p)=>t+p.q*p.puArtisan,0);
+      const lotDominant = (()=>{ const c={}; postesExtraits.forEach(p=>{ if(p.lotSuggestion) c[p.lotSuggestion]=(c[p.lotSuggestion]||0)+1; }); return Object.keys(c).sort((a,b)=>c[b]-c[a])[0]||''; })();
+      let rem = (Array.isArray(parsed.remises)?parsed.remises:[]).map(r=>({ l:String(r.libelle||'Remise').trim(), m:Math.abs(parseFloat(String(r.montantHt).replace(',','.'))||0) })).filter(r=>r.m>0);
+      const brut = parseFloat(parsed.totalHtBrut)||0, net = parseFloat(parsed.totalHtDevis)||0;
+      if(!rem.length && brut>0 && net>0 && brut-net>0.5 && Math.abs(sommeLignes-brut) <= Math.max(1, brut*0.005))   // filet : total brut > net sans remise renvoyée
+        rem = [{ l:'Remise', m:Math.round((brut-net)*100)/100 }];
+      rem.forEach(r=>{
+        const lib = /remise|rabais|ristourne|escompte|geste|r[ée]duction/i.test(r.l) ? r.l : 'Remise ' + r.l;
+        postesExtraits.push({ n:'Remise commerciale accordée par l\'entreprise (' + lib.replace(/^remise\s*/i,'').replace(/^[-−–\s]+/,'').trim().replace(/^$/,'sur le total') + ')', q:1, u:'ff', puArtisan:-r.m, lotSuggestion:lotDominant, remise:true });
+        remisesTot += r.m;
+      });
+    }
     window._impArt = parsed.artisan || null;
     try{   // [Messages] coordonnées de l'artisan : contrôle du format, puis saisie modifiable avant enregistrement dans l'Annuaire
       const _a=window._impArt||(window._impArt={});
@@ -5543,7 +5564,7 @@ RÈGLES STRICTES :
       } else if(totalDevis>0){
         zoneAlerte.style.display='';
         zoneAlerte.innerHTML = `<div style="background:var(--success-bg);border:1.5px solid var(--success);border-radius:var(--r-md);padding:10px 12px;font-size:12.5px;color:var(--success)">
-          ✓ Total conforme au devis : <strong>${fmt(totalDevis)} €</strong> HT
+          ✓ Total conforme au devis : <strong>${fmt(totalDevis)} €</strong> HT${remisesTot>0?`<br>✓ Remise de <strong>${fmt(remisesTot)} €</strong> HT détectée en fin de devis : ajoutée comme ligne négative du lot`:''}
         </div>`;
       } else {
         zoneAlerte.style.display='none';
