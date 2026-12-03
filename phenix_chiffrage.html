@@ -713,8 +713,9 @@ if (window.parent !== window) {
           <div id="cctp-card-sub" style="font-size:12px;color:var(--text3);margin-top:2px"></div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-sm btn-primary" onclick="cctplOuvrir()">📄 CCTP par lot</button>
           <button class="btn btn-sm btn-outline" onclick="cctpOuvrirGeneral()"><i class="ti ti-file-text" aria-hidden="true"></i>CCTP général</button>
-          <button class="btn btn-sm btn-outline" id="cctp-btn-tout" onclick="cctpGenererTout()">✨ Rédiger les CCTP manquants</button>
+          <button class="btn btn-sm btn-outline" id="cctp-btn-tout" onclick="cctpGenererTout()">✨ Rédiger les manquants avec l'IA</button>
           <button class="btn btn-sm btn-outline" onclick="cctpExportPDF('tous')"><i class="ti ti-file-export" aria-hidden="true"></i>CCTP complet (PDF)</button>
         </div>
       </div>
@@ -2073,6 +2074,34 @@ if (window.parent !== window) {
   </div>
 </div>
 <!-- MODAL CONTRATS PAR ENTREPRISE (liste) -->
+<!-- [CCTP par lot 03/12/2026] même logique que les contrats d'engagement : liste des lots, état, rédiger / modifier, PDF -->
+<div class="modal-overlay" id="modal-cctpl">
+  <div class="modal" style="max-width:860px;width:96%;max-height:92vh;overflow-y:auto">
+    <div class="modal-title">CCTP par lot</div>
+    <div style="font-size:12.5px;color:var(--text2);margin-bottom:8px">Chaque lot a son CCTP, construit sur un modèle fixe (objet, références DTU, consistance des travaux reprise de vos postes, matériaux, mise en œuvre, contrôles, nettoyage). L'IA n'est qu'une option pour enrichir les descriptions.</div>
+    <div id="cctpl-liste"></div>
+    <div class="modal-actions" style="flex-wrap:wrap">
+      <button class="btn btn-outline" onclick="closeModal('modal-cctpl')">Fermer</button>
+      <button class="btn btn-outline" onclick="cctplPreparerManquants()">Préparer les CCTP manquants (modèle)</button>
+      <button class="btn btn-primary" onclick="cctpExportPDF('tous')"><i class="ti ti-file-export" aria-hidden="true"></i>CCTP complet (PDF)</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="modal-cctpl-ed">
+  <div class="modal" style="max-width:880px;width:96%;max-height:94vh;overflow-y:auto">
+    <div class="modal-title" id="cctpl-ed-titre">CCTP du lot</div>
+    <div style="font-size:12px;color:var(--text3);margin-bottom:6px">Mise en forme : « ## » chapitre, « - » puce, **gras**. Relisez et ajustez avant diffusion.</div>
+    <textarea id="cctpl-ta" rows="24" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid var(--border);border-radius:6px;font-family:inherit;font-size:13px;line-height:1.55;background:var(--surface);color:var(--text)"></textarea>
+    <div class="modal-actions" style="flex-wrap:wrap">
+      <button class="btn btn-outline" onclick="closeModal('modal-cctpl-ed')">Fermer</button>
+      <button class="btn btn-outline" onclick="cctplModele()">↺ Repartir du modèle</button>
+      <button class="btn btn-outline" id="cctpl-ia" onclick="cctplIA()">✨ Enrichir avec l'IA</button>
+      <button class="btn btn-outline" onclick="cctplEnregistrer()">Enregistrer</button>
+      <button class="btn btn-primary" onclick="cctplEnregistrer(true)"><i class="ti ti-file-export" aria-hidden="true"></i>Enregistrer et exporter en PDF</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="modal-cent">
   <div class="modal" style="max-width:860px;width:96%;max-height:92vh;overflow-y:auto">
     <div class="modal-title">Contrats d'engagement par entreprise</div>
@@ -3410,6 +3439,117 @@ async function cctpExportPDF(portee){
   px.enregistrer(('CCTP_' + (c.nom || 'projet') + (portee === 'tous' ? '' : '_' + blocs[0].titre.replace(/^CCTP — /, ''))).replace(/[^\wÀ-ÿ\-]+/g, '_') + '.pdf');
   showToast('📄 CCTP enregistré en PDF');
 }
+
+// ── [CCTP par lot 03/12/2026] modèle fixe + fenêtre comme les contrats d'engagement ──
+function cctpModeleLot(c, l){
+  const refs = cctpRefsLot(l), nom = (l.num ? l.num + ' — ' : '') + (l.nom || 'Lot');
+  const postes = (l.postes || []).filter(p => p && p.n && !(parseFloat(p.puArtisan) < 0));
+  const qte = p => { const q = parseFloat(p.q) || 0, u = String(p.u || '').trim(); return q && !(q === 1 && /^(u|ff|forfait|ens|ensemble)$/i.test(u)) ? ' (' + String(Math.round(q * 100) / 100).replace('.', ',') + (u ? ' ' + u : '') + ')' : ''; };
+  return [
+    '## 1. Objet du lot',
+    'Le présent cahier définit les ouvrages du lot **' + nom + '** pour l’opération « ' + (c.nom || '') + ' »' + (c.adresse ? ', ' + c.adresse : '') + (c.client ? ', pour le compte de ' + c.client : '') + '. Il complète le CCTP général, dont toutes les clauses s’appliquent au présent lot.',
+    '## 2. Documents de référence',
+    'Les travaux sont exécutés conformément aux normes, documents techniques unifiés (DTU) et règles professionnelles en vigueur à la date de la consultation, notamment :',
+    ...(refs.length ? refs.map(r => '- ' + r) : ['- Les DTU et règles de l’art applicables aux ouvrages du lot.']),
+    '- Les avis techniques et les notices de pose des fabricants des produits mis en œuvre.',
+    '## 3. Consistance des travaux',
+    postes.length ? 'Le lot comprend la fourniture et la mise en œuvre des ouvrages suivants :' : 'Le détail des ouvrages figure dans la décomposition du prix (DPGF) du lot.',
+    ...postes.map(p => '- ' + String(p.n).replace(/\s+/g, ' ').trim() + qte(p)),
+    'Les quantités sont données à titre indicatif : l’entreprise les vérifie sur place et sur plans. Toutes les sujétions nécessaires au parfait achèvement des ouvrages sont réputées comprises dans son prix.',
+    '## 4. Matériaux et fournitures',
+    'Les matériaux sont neufs, de première qualité, conformes aux normes en vigueur et porteurs du marquage CE lorsqu’il est obligatoire. Les produits sous avis technique sont mis en œuvre dans leur domaine d’emploi. Toute substitution est soumise à l’accord préalable du maître d’œuvre, sur présentation des fiches techniques ; des échantillons peuvent être demandés.',
+    '## 5. Mise en œuvre',
+    'Les ouvrages sont exécutés selon les DTU, les règles de l’art et les prescriptions des fabricants. L’entreprise prend connaissance des lieux, des existants et des ouvrages des autres lots ; elle protège ses ouvrages et les existants jusqu’à la réception et signale par écrit au maître d’œuvre toute anomalie avant d’intervenir.',
+    '## 6. Coordination avec les autres lots',
+    'L’entreprise respecte le planning du chantier, coordonne ses interventions avec les autres corps d’état et assiste aux réunions de chantier lorsqu’elle y est convoquée.',
+    '## 7. Contrôles, réception et documents à remettre',
+    'L’entreprise réalise les autocontrôles prévus par les DTU. À l’achèvement, elle remet le dossier des ouvrages exécutés : fiches techniques, notices d’entretien, attestations et procès-verbaux. Les réserves éventuelles sont levées dans les délais fixés au procès-verbal de réception.',
+    '## 8. Nettoyage et déchets',
+    'Le chantier est tenu propre. L’entreprise évacue ses déchets et gravats vers des filières agréées et laisse les lieux nets en fin d’intervention.'
+  ].join('\n');
+}
+function cctpModeleGeneral(c){
+  const lots = (c.lots || []).filter(l => !l.exclu);
+  return [
+    '## 1. Objet',
+    'Le présent cahier des clauses techniques particulières (CCTP) définit les conditions techniques communes à tous les lots de l’opération « ' + (c.nom || '') + ' »' + (c.adresse ? ', ' + c.adresse : '') + (c.client ? ', réalisée pour le compte de ' + c.client : '') + '. La maîtrise d’œuvre est assurée par Phénix-Architecture.',
+    '## 2. Lots de l’opération',
+    ...lots.map(l => '- ' + (l.num ? l.num + ' — ' : '') + (l.nom || '')),
+    '## 3. Pièces contractuelles',
+    'En cas de contradiction, les pièces prévalent dans l’ordre suivant : le contrat d’engagement, les plans, le présent CCTP général, le CCTP du lot, la décomposition du prix. Le document le plus précis ou le plus contraignant prévaut après accord du maître d’œuvre.',
+    '## 4. Normes et règles de l’art',
+    'Les travaux sont exécutés conformément aux DTU, normes NF, avis techniques et règles professionnelles en vigueur à la date de la consultation, ainsi qu’aux réglementations thermique, acoustique, incendie et d’accessibilité applicables.',
+    '## 5. Connaissance des lieux',
+    'Chaque entreprise est réputée avoir pris connaissance des lieux, des accès, des existants et des contraintes du site avant de remettre son prix. Aucune réclamation ne sera admise pour méconnaissance de ces éléments.',
+    '## 6. Organisation du chantier',
+    'Les entreprises respectent le planning établi par le maître d’œuvre, la sécurité et la protection de la santé des personnes sur le chantier, ainsi que la propreté des lieux. Chacune évacue ses déchets vers des filières agréées.',
+    '## 7. Réception et garanties',
+    'La réception est prononcée par le maître d’ouvrage, avec ou sans réserves, en présence du maître d’œuvre. Elle fait courir la garantie de parfait achèvement (un an), la garantie de bon fonctionnement (deux ans) et la garantie décennale.',
+    '## 8. Assurances',
+    'Chaque entreprise justifie, avant le début de ses travaux, d’une assurance de responsabilité civile professionnelle et d’une assurance décennale couvrant les activités exercées sur le chantier.'
+  ].join('\n');
+}
+let _cctplIdx = null;
+function cctplOuvrir(){ const c = _centC(); if (!c){ showToast('⚠️ Sélectionnez un projet'); return; } cctplRender(); document.getElementById('modal-cctpl').classList.add('open'); }
+function cctplRender(){
+  const c = _centC(), el = document.getElementById('cctpl-liste'); if (!c || !el) return;
+  const gen = !!(c.cctp && c.cctp.general);
+  let h = '<div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--surface);margin-bottom:8px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">' +
+    '<div><div style="font-weight:700;color:var(--nav)">CCTP général (clauses communes)</div><div style="font-size:12px;color:var(--text3)">' + (gen ? '✓ Rédigé' : '○ À rédiger') + '</div></div>' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (gen ? '' : '<button class="btn btn-sm btn-outline" onclick="cctplGeneralModele()">Préparer avec le modèle</button>') +
+    '<button class="btn btn-sm btn-outline" onclick="cctpOuvrirGeneral()">✏️ Rédiger / modifier</button><button class="btn btn-sm btn-outline" onclick="cctpExportPDF(\'general\')"' + (gen ? '' : ' disabled') + '><i class="ti ti-file-export" aria-hidden="true"></i>PDF</button></div></div>';
+  const lots = (c.lots || []).map((l, i) => ({ l, i })).filter(x => !x.l.exclu);
+  if (!lots.length) { el.innerHTML = h + '<div style="padding:14px;color:var(--text3)">Aucun lot sur ce projet.</div>'; return; }
+  h += lots.map(({ l, i }) => '<div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--surface);margin-bottom:8px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">' +
+    '<div><div style="font-weight:700;color:var(--nav)">' + _centEsc((l.num ? l.num + ' — ' : '') + (l.nom || 'Lot')) + '</div>' +
+    '<div style="font-size:12px;color:var(--text3)">' + _centEsc(lotEntrepriseNom(l) || 'Entreprise à désigner') + ' · ' + (l.postes || []).length + ' poste(s) · ' + (l.cctp ? '✓ CCTP rédigé' : '○ CCTP à rédiger') + '</div></div>' +
+    '<div style="display:flex;gap:6px"><button class="btn btn-sm btn-outline" onclick="cctplEditer(' + i + ')">✏️ Rédiger / modifier</button><button class="btn btn-sm btn-outline" onclick="cctpExportPDF(' + i + ')"' + (l.cctp ? '' : ' disabled') + '><i class="ti ti-file-export" aria-hidden="true"></i>PDF</button></div></div>').join('');
+  el.innerHTML = h;
+}
+function cctplEditer(i){
+  const c = _centC(), l = c && c.lots[i]; if (!l) return;
+  _cctplIdx = i;
+  document.getElementById('cctpl-ed-titre').textContent = 'CCTP — ' + (l.num ? l.num + ' — ' : '') + (l.nom || 'Lot');
+  document.getElementById('cctpl-ta').value = l.cctp || cctpModeleLot(c, l);   // pas encore rédigé : on part du modèle
+  document.getElementById('modal-cctpl-ed').classList.add('open');
+}
+function cctplModele(){
+  const c = _centC(), l = c && c.lots[_cctplIdx]; if (!l) return;
+  const ta = document.getElementById('cctpl-ta');
+  if (ta.value.trim() && ta.value !== (l.cctp || '') && !confirm('Remplacer le texte par le modèle ?')) return;
+  if (l.cctp && !confirm('Remplacer le CCTP enregistré par le modèle (repris de vos postes actuels) ?')) return;
+  ta.value = cctpModeleLot(c, l);
+}
+async function cctplIA(){
+  const c = _centC(), l = c && c.lots[_cctplIdx]; if (!l) return;
+  if (!confirm('L’IA va rédiger une version plus détaillée de ce CCTP à partir de vos postes. Elle remplacera le texte affiché (vous pourrez la relire avant d’enregistrer). Continuer ?')) return;
+  const r = await _cctpLancer({ general:false, idxs:[_cctplIdx] }, [document.getElementById('cctpl-ia')]);
+  if (r && r.lots[_cctplIdx]) { document.getElementById('cctpl-ta').value = r.lots[_cctplIdx]; showToast('✨ Version IA prête : relisez puis enregistrez'); }
+  else if (r) showToast('⚠️ Aucun texte reçu, réessayez');
+}
+function cctplEnregistrer(pdf){
+  const c = _centC(), l = c && c.lots[_cctplIdx]; if (!l) return;
+  l.cctp = document.getElementById('cctpl-ta').value.trim(); saveState();
+  try { if (state.currentLot === _cctplIdx) { const t = document.getElementById('cctp-lot-ta'); if (t) t.value = l.cctp; } } catch(e){}
+  try { _cctpRenderChantier(); renderLotsTableOrCards(); } catch(e){}
+  cctplRender(); showToast('✓ CCTP du lot enregistré');
+  if (pdf) cctpExportPDF(_cctplIdx);
+}
+function cctplGeneralModele(){
+  const c = _centC(); if (!c) return;
+  c.cctp = Object.assign({}, c.cctp || {}, { general: cctpModeleGeneral(c), date: new Date().toLocaleDateString('fr-FR') }); saveState();
+  try { _cctpRenderChantier(); } catch(e){}
+  cctplRender(); showToast('✓ CCTP général préparé avec le modèle : relisez-le');
+}
+function cctplPreparerManquants(){
+  const c = _centC(); if (!c) return;
+  let n = 0;
+  (c.lots || []).forEach(l => { if (!l.exclu && !l.cctp) { l.cctp = cctpModeleLot(c, l); n++; } });
+  if (!(c.cctp && c.cctp.general)) { c.cctp = Object.assign({}, c.cctp || {}, { general: cctpModeleGeneral(c), date: new Date().toLocaleDateString('fr-FR') }); n++; }
+  saveState(); try { _cctpRenderChantier(); renderLotsTableOrCards(); } catch(e){}
+  cctplRender(); showToast(n ? '✓ ' + n + ' CCTP préparé(s) avec le modèle : relisez-les' : 'Tous les CCTP sont déjà rédigés');
+}
+Object.assign(window, { cctplOuvrir, cctplEditer, cctplModele, cctplIA, cctplEnregistrer, cctplGeneralModele, cctplPreparerManquants });
 
 // ── Chantier : carte de synthèse + CCTP général ──────────────
 function _cctpRenderChantier(){
