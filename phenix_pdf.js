@@ -824,6 +824,9 @@
 
   P.enregistrer = function (nomFichier) {
     this._pieds();
+    // [Dossier marché 03/12/2026] si PhenixPDF.capture est un tableau, le PDF y est rangé (base64) au lieu d'être téléchargé
+    var cap = global.PhenixPDF && global.PhenixPDF.capture;
+    if (Array.isArray(cap)) { cap.push({ nom: nomFichier, b64: this.doc.output('datauristring').split(',')[1] }); return; }
     this.doc.save(nomFichier);
   };
 

@@ -7,6 +7,7 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 03/12/2026 — [Dossier marché] bouton « 📦 Envoyer le dossier marché » : PDF générés, lien personnel par partie (phenix_marche.html, collection phenix_marche), brouillons de mail un par un, suivi d'ouverture.
  26/11/2026 — [Carnet unique] Le carnet ne s'ouvre plus dans Chiffrage (ni page intégrée, ni bouton « Carnet » sur les projets, ni « Ouvrir le Carnet
    au client ») : un seul endroit, Dossier › fiche › Espace client › Carnet et maquette. La page devient « Chiffrer le carnet » : état des choix,
    « Chiffrer avec le Carnet (IA) » et « Choix du client », en lecture seule.
@@ -554,7 +555,7 @@ if (window.parent !== window) {
 </script>
 <script src="phenix_messages.js?v=20261201c"></script>
 <script src="phenix_decennale.js"></script>
-<script src="phenix_pdf.js?v=20261203c"></script>
+<script src="phenix_pdf.js?v=20261203d"></script>
 <script src="phenix_contrat_ent.js?v=20261203"></script>
 </head>
 <body>
@@ -741,6 +742,7 @@ if (window.parent !== window) {
           <button class="btn btn-sm btn-primary" onclick="chdOuvrir()"><i class="ti ti-shield-check" aria-hidden="true"></i> Décennales des artisans</button>
           <button class="btn btn-sm btn-outline" onclick="contratVersPlanning('tous')" style="border-color:#1E5FAA;color:#1E5FAA">📅 Tout envoyer vers le Gantt de Chantier</button>
           <button class="btn btn-sm btn-outline" onclick="contratExportPDF('tous')"><i class="ti ti-file-export" aria-hidden="true"></i>Tous les contrats (PDF)</button>
+          <button class="btn btn-sm btn-primary" onclick="marOuvrir()" title="Contrats d'engagement et CCTP : un lien personnel par partie et les brouillons de mail, d'une seule traite">📦 Envoyer le dossier marché</button>
         </div>
       </div>
     </div>
@@ -2089,6 +2091,18 @@ if (window.parent !== window) {
     </div>
   </div>
 </div>
+<div class="modal-overlay" id="modal-marche">
+  <div class="modal" style="max-width:760px;width:96%;max-height:92vh;overflow-y:auto">
+    <div class="modal-title">📦 Envoyer le dossier marché</div>
+    <div style="font-size:12.5px;color:var(--text2);margin-bottom:8px">① génère tous les PDF et met en ligne un lien personnel, sans compte, pour chaque partie. ② ouvre les brouillons de mail un par un (cliquez « Mail suivant » après chaque envoi). Chaque entreprise ne voit que ses propres documents.</div>
+    <div id="marche-liste"></div>
+    <div class="modal-actions" style="flex-wrap:wrap">
+      <button class="btn btn-outline" onclick="closeModal('modal-marche')">Fermer</button>
+      <button class="btn btn-primary" id="marche-gen" onclick="marGenerer()">① Générer et mettre en ligne</button>
+      <button class="btn btn-primary" id="marche-mails" onclick="marMailsSuivant()">② Préparer tous les mails</button>
+    </div>
+  </div>
+</div>
 <div class="modal-overlay" id="modal-cctpl-ed">
   <div class="modal" style="max-width:880px;width:96%;max-height:94vh;overflow-y:auto">
     <div class="modal-title" id="cctpl-ed-titre">CCTP du lot</div>
@@ -3409,6 +3423,10 @@ async function cctpExportPDF(portee){
   }
   if (portee === 'tous'){
     lots.forEach((l, i) => { if (l.cctp) blocs.push({ titre:'CCTP — ' + (l.num ? l.num + ' — ' : '') + (l.nom||''), texte:l.cctp, li:i }); });
+  } else if (Array.isArray(portee)){
+    // [Dossier marché 03/12/2026] CCTP général + les lots d'une entreprise
+    if (general) blocs.push({ titre:'CCTP général', texte:general });
+    portee.forEach(i => { const l = lots[i]; if (l && l.cctp) blocs.push({ titre:'CCTP — ' + (l.num ? l.num + ' — ' : '') + (l.nom||''), texte:l.cctp, li:i }); });
   } else if (typeof portee === 'number'){
     const l = lots[portee];
     if (!l || !l.cctp){ showToast('⚠️ Ce lot n\'a pas encore de CCTP'); return; }
@@ -3416,7 +3434,7 @@ async function cctpExportPDF(portee){
   }
   if (!blocs.length){ showToast('⚠️ Aucun CCTP à exporter'); return; }
   // [PDF] 16/11/2026 — vrai PDF à la charte commune (phenix_pdf.js)
-  const titreDoc = portee === 'tous' ? 'Cahier des clauses techniques particulières' : blocs[0].titre;
+  const titreDoc = (portee === 'tous' || Array.isArray(portee)) ? 'Cahier des clauses techniques particulières' : blocs[0].titre;
   try { await _centChargerPdf(); } catch(e) {}
   if (!(window.jspdf && window.PhenixPDF)) { showToast('⚠️ Bibliothèque PDF non chargée (connexion ?)'); return; }
   const d = new Date().toLocaleDateString('fr-FR');
@@ -3425,7 +3443,7 @@ async function cctpExportPDF(portee){
   // [Dates] 17/11/2026 — calendrier prévisionnel (CCTP complet) et délais d'exécution de chaque lot
   const datesLot = l => { const it = interLot(l); return it && !it.approx ? ctPeriode({ debutJour:it.debut, finJour:it.fin }) : it ? ctPeriode(l.contrat) : null; };
   const dates = lots.map((l, i) => ({ l, i, p:datesLot(l) })).filter(x => x.p);
-  if (portee === 'tous' && dates.length){
+  if ((portee === 'tous' || Array.isArray(portee)) && dates.length){
     px.section('Calendrier prévisionnel d’intervention', 40);
     px.tableau({ colonnes:[{ titre:'Lot', x:17, w:70, gras:true }, { titre:'Entreprise', x:89, w:44 }, { titre:'Début', x:153, align:'right' }, { titre:'Fin', x:175, align:'right' }, { titre:'Durée', x:193, align:'right' }],
       lignes: dates.map(x => [(x.l.num ? x.l.num + ' — ' : '') + (x.l.nom || ''), (x.l.contrat && x.l.contrat.entreprise) || x.l.entreprise || '—', x.p.debut, x.p.fin, x.p.exact ? x.p.jours + ' j' : x.p.dur + ' sem.']) });
@@ -3451,8 +3469,8 @@ async function cctpExportPDF(portee){
       { titre: ents.length > 1 ? 'Les Entreprises' : 'L’Entreprise', qualite: ents.length ? ents.join(', ') + (ents.length > 1 ? ' (une signature par entreprise)' : '') : 'titulaire du lot' }
     ]);
   }
-  px.enregistrer(('CCTP_' + (c.nom || 'projet') + (portee === 'tous' ? '' : '_' + blocs[0].titre.replace(/^CCTP — /, ''))).replace(/[^\wÀ-ÿ\-]+/g, '_') + '.pdf');
-  showToast('📄 CCTP enregistré en PDF');
+  px.enregistrer(('CCTP_' + (c.nom || 'projet') + (portee === 'tous' || Array.isArray(portee) ? '' : '_' + blocs[0].titre.replace(/^CCTP — /, ''))).replace(/[^\wÀ-ÿ\-]+/g, '_') + '.pdf');
+  if (!Array.isArray(window.PhenixPDF.capture)) showToast('📄 CCTP enregistré en PDF');
 }
 
 // ── [CCTP par lot 03/12/2026] modèle fixe + fenêtre comme les contrats d'engagement ──
@@ -9279,6 +9297,144 @@ async function dlkRetirer(i){
 }
 /* les réponses sont reprises dès que Chiffrage est ouvert, même sans ouvrir la fenêtre */
 setTimeout(() => { try { if (state && state.chantiers && state.chantiers.length) dlkStart(); } catch (e) {} }, 4000);
+</script>
+<script>
+/* ===== [Dossier marché 03/12/2026] Maxime : une fois CCTP et contrats d'engagement prêts, tout envoyer à toutes les parties d'une seule traite.
+   Un clic génère les PDF et les met en ligne : chaque partie reçoit un lien personnel sans compte (phenix_marche.html?t=jeton).
+   Entreprise : son contrat d'engagement + le CCTP général et le CCTP de ses lots (jamais les prix des autres).
+   Client : le CCTP complet ; les contrats d'engagement seulement en maîtrise d'œuvre (en contractant général, ce sont des contrats de
+   sous-traitance : les prix d'achat restent confidentiels). Puis les brouillons de mail s'ouvrent un par un (pas de pièce jointe ni d'envoi
+   automatique depuis le navigateur). Suivi : date d'ouverture de chaque lien. Collection phenix_marche/{jeton} + sous-collection pdf/. ===== */
+const MAR_COL = 'phenix_marche', MAR_MORCEAU = 700000, MAR_JOURS = 180;
+let _marEtat = {}, _marFile = [], _marBusy = false;
+const _marUrl = t => new URL('phenix_marche.html', location.href).href.split('?')[0].split('#')[0] + '?t=' + t;
+function marParties(c){
+  c.marche = c.marche || {};
+  const moe = c.modeIntervention === 'moe', m = k => c.marche[k] || {};
+  const p = [{ key:'client', type:'client', nom:c.client || 'Maître d’ouvrage', email:m('client').email !== undefined ? m('client').email : (c.clientEmail || ''),
+    docs:'CCTP complet' + (moe ? ' et tous les contrats d’engagement' : '') }];
+  centGroupes(c).forEach(g => {
+    let mail = ''; try { mail = centDonnees(c, g).entreprise.email || ''; } catch(e){}
+    p.push({ key:'e:' + g.key, type:'entreprise', g:g, nom:g.nom, email:m('e:' + g.key).email !== undefined ? m('e:' + g.key).email : mail,
+      docs:'son contrat d’engagement, le CCTP général et le CCTP de ' + (g.lots.length > 1 ? 'ses ' + g.lots.length + ' lots' : 'son lot') });
+  });
+  return p;
+}
+async function marOuvrir(){
+  const c = _centC(); if (!c){ showToast('⚠️ Sélectionnez un projet'); return; }
+  if (!c.modeIntervention){ showToast('⚠️ Choisissez d\'abord le mode : contractant général ou maître d\'œuvre'); return; }
+  _marFile = []; marRender(); document.getElementById('modal-marche').classList.add('open');
+  await marSuivi();
+}
+async function marSuivi(){
+  const c = _centC(); if (!c || !c.marche) return;
+  try {
+    const r = await _phenixFbRefs();
+    await Promise.all(Object.keys(c.marche).map(async k => { const t = c.marche[k].token; if (!t) return; try { const s = await r.getDoc(r.doc(r.db, MAR_COL, t)); _marEtat[t] = s.exists() ? s.data() : null; } catch(e){} }));
+  } catch(e){}
+  marRender();
+}
+function marRender(){
+  const c = _centC(), el = document.getElementById('marche-liste'); if (!c || !el) return;
+  const e = _centEsc, parts = marParties(c), fr = ms => ms ? new Date(ms).toLocaleDateString('fr-FR') + ' à ' + new Date(ms).toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' }) : '';
+  const sansCctp = (c.lots || []).filter(l => !l.exclu && !l.cctp).length + (c.cctp && c.cctp.general ? 0 : 1);
+  let h = sansCctp ? '<div style="padding:8px 10px;border:1px solid var(--border);border-radius:6px;margin-bottom:8px;font-size:12.5px">⚠ ' + sansCctp + ' CCTP pas encore rédigé(s) : ils seront préparés avec le modèle. Relisez-les avant si besoin.</div>' : '';
+  h += parts.map((p, i) => {
+    const m = c.marche[p.key] || {}, d = m.token ? _marEtat[m.token] : null;
+    let st = '<span style="color:var(--text3)">○ Pas encore mis en ligne</span>';
+    if (m.token) st = d && d.ouvertLe ? '<b>✓ Ouvert le ' + fr(d.ouvertLe) + '</b>' + (d.nb > 1 ? ' (' + d.nb + ' fois)' : '') : '<span>◔ En ligne depuis le ' + fr(m.creeLe) + ', pas encore ouvert</span>';
+    return '<div style="border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:8px;display:flex;flex-direction:column;gap:6px">'
+      + '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>' + (p.type === 'client' ? '🏠 Client · ' : '🧱 ') + e(p.nom) + '</b><span style="font-size:12.5px">' + st + '</span></div>'
+      + '<div style="font-size:12.5px;color:var(--text2)">Reçoit : ' + e(p.docs) + '.</div>'
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input type="email" value="' + e(p.email) + '" placeholder="Mail" onchange="marMail(' + i + ',this.value)" style="flex:1;min-width:200px;min-height:36px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text)">'
+      + (m.token ? '<button class="btn btn-sm btn-primary" onclick="marEnvoyerMail(' + i + ')">✉ Mail</button><button class="btn btn-sm btn-outline" onclick="marCopier(' + i + ')">⧉ Lien</button>' : '') + '</div></div>';
+  }).join('');
+  el.innerHTML = h;
+  const b = document.getElementById('marche-mails'), enLigne = parts.filter(p => (c.marche[p.key] || {}).token).length;
+  if (b){ b.disabled = !enLigne || _marBusy; b.textContent = _marFile.length ? '✉ Mail suivant (' + _marFile.length + ' restant' + (_marFile.length > 1 ? 's' : '') + ')' : '② Préparer tous les mails'; }
+  const g = document.getElementById('marche-gen'); if (g){ g.disabled = _marBusy; g.textContent = _marBusy ? 'Préparation…' : (enLigne ? '① Regénérer et remettre en ligne' : '① Générer et mettre en ligne'); }
+}
+function marMail(i, v){ const c = _centC(), p = marParties(c)[i]; if (!p) return; c.marche[p.key] = Object.assign({}, c.marche[p.key], { email:String(v || '').trim() }); if (p.type === 'client' && v) c.clientEmail = c.clientEmail || String(v).trim(); saveState(); }
+async function _marCapture(fn){
+  window.PhenixPDF.capture = [];
+  try { await fn(); return window.PhenixPDF.capture; } finally { window.PhenixPDF.capture = null; }
+}
+async function marGenerer(){
+  const c = _centC(); if (!c || _marBusy) return;
+  const parts = marParties(c);
+  if (!confirm('Générer les PDF et mettre en ligne un lien personnel pour ' + parts.length + ' partie(s) ? Un lien déjà envoyé garde la même adresse : son contenu est remplacé par la nouvelle version.')) return;
+  _marBusy = true; marRender();
+  try {
+    try { await _centChargerPdf(); } catch(e){}
+    if (!(window.jspdf && window.PhenixPDF)) throw new Error('Bibliothèque PDF non chargée (connexion ?)');
+    cctpMigrer(c);
+    if (!(c.cctp && c.cctp.general)) c.cctp = Object.assign({}, c.cctp || {}, { general: cctpModeleGeneral(c), date: new Date().toLocaleDateString('fr-FR') });
+    (c.lots || []).forEach(l => { if (!l.exclu && !l.cctp) l.cctp = cctpModeleLot(c, l); });
+    saveState();
+    const groupes = centGroupes(c), contrats = {};
+    for (const g of groupes){ const cap = await _marCapture(() => centExporter(g.key, true)); if (cap[0]) contrats[g.key] = cap[0]; }
+    const r = await _phenixFbRefs(), moe = c.modeIntervention === 'moe';
+    let n = 0;
+    for (const p of parts){
+      showToast('⏳ ' + p.nom + '…');
+      let docs = [];
+      if (p.type === 'client'){
+        const cc = await _marCapture(() => cctpExportPDF('tous')); if (cc[0]) docs.push({ titre:'CCTP complet', f:cc[0] });
+        if (moe) groupes.forEach(g => { if (contrats[g.key]) docs.push({ titre:'Contrat d’engagement · ' + g.nom, f:contrats[g.key] }); });
+      } else {
+        if (contrats[p.g.key]) docs.push({ titre:'Votre contrat d’engagement', f:contrats[p.g.key] });
+        const cc = await _marCapture(() => cctpExportPDF(p.g.lots.map(x => x.li))); if (cc[0]) docs.push({ titre:'CCTP général et CCTP de vos lots', f:cc[0] });
+      }
+      if (!docs.length) continue;
+      const m = c.marche[p.key] = Object.assign({}, c.marche[p.key]);
+      if (!m.token) m.token = _dlkTok();
+      const ver = Date.now().toString(36), ref = r.doc(r.db, MAR_COL, m.token);
+      const meta = [];
+      for (let i = 0; i < docs.length; i++){
+        const b = docs[i].f.b64, nb = Math.ceil(b.length / MAR_MORCEAU);
+        for (let k = 0; k < nb; k++) await r.setDoc(r.doc(r.db, MAR_COL, m.token, 'pdf', ver + '_' + i + '_' + k), { d:b.slice(k * MAR_MORCEAU, (k + 1) * MAR_MORCEAU) });
+        meta.push({ titre:docs[i].titre, nom:docs[i].f.nom, n:nb, ko:Math.round(b.length * 0.75 / 1024) });
+      }
+      await r.setDoc(ref, { source:'chiffrage', chiffrageId:_dlkCle(c), chantierNom:c.nom || '', destinataire:{ type:p.type, nom:p.nom }, ver:ver, docs:meta,
+        creeLe:Date.now(), expireMs:Date.now() + MAR_JOURS * 864e5 }, { merge:true });
+      try { const old = await r.getDocs(r.collection(r.db, MAR_COL, m.token, 'pdf')); for (const d of old.docs) if (!d.id.startsWith(ver + '_')) await r.deleteDoc(d.ref); } catch(e){}
+      m.creeLe = Date.now(); m.ver = ver; n++;
+      saveState();
+    }
+    showToast('✓ Dossier marché en ligne pour ' + n + ' partie(s). Préparez maintenant les mails.');
+  } catch(e){
+    console.warn('[marché]', e);
+    alert('La mise en ligne n’a pas abouti : ' + (e && e.message || e) + (/permission/i.test(String(e && e.message)) ? '\n\nLa règle Firestore « phenix_marche » n’est sans doute pas encore collée dans la console.' : ''));
+  } finally { _marBusy = false; await marSuivi(); }
+}
+function _marMessage(c, p, url){
+  const moe = c.modeIntervention === 'moe';
+  if (p.type === 'client') return { sujet:'Votre projet ' + (c.nom || '') + ' : le dossier marché',
+    corps:'Bonjour,\n\nVoici le dossier marché de votre projet ' + (c.nom || '') + ' : le CCTP complet' + (moe ? ' et les contrats d’engagement des entreprises' : '') + '.\n\nLien simple, sans compte : ' + url + '\n\nVous pouvez tout consulter et télécharger tranquillement. Pour toute question, nous sommes à votre écoute.\n\nMerci beaucoup !' };
+  return { sujet:'Chantier ' + (c.nom || '') + ' : votre contrat et vos CCTP',
+    corps:'Bonjour,\n\nVoici les documents du chantier ' + (c.nom || '') + ' qui vous concernent : votre contrat d’engagement, le CCTP général et le CCTP de vos lots.\n\nLien simple, sans compte : ' + url + '\n\nMerci de les relire, puis de nous les retourner signés avec la mention « Lu et approuvé ». Pour toute question, nous sommes à votre écoute.\n\nMerci beaucoup !' };
+}
+function marEnvoyerMail(i){
+  const c = _centC(), p = marParties(c)[i], m = p && c.marche[p.key]; if (!m || !m.token) return;
+  if (!PhenixMsg.ouvrirMail(p.email, _marMessage(c, p, _marUrl(m.token)))) showToast('⚠️ Mail manquant pour ' + p.nom);
+}
+function marCopier(i){
+  const c = _centC(), p = marParties(c)[i], m = p && c.marche[p.key]; if (!m || !m.token) return;
+  PhenixMsg.copier(_marUrl(m.token)).then(() => showToast('⧉ Lien de ' + p.nom + ' copié'));
+}
+function marMailsSuivant(){
+  const c = _centC(); if (!c) return;
+  if (!_marFile.length){
+    const parts = marParties(c);
+    _marFile = parts.map((p, i) => i).filter(i => (c.marche[parts[i].key] || {}).token);
+    const sans = _marFile.filter(i => !parts[i].email).map(i => parts[i].nom);
+    if (sans.length) showToast('⚠️ Mail manquant : ' + sans.join(', '));
+    _marFile = _marFile.filter(i => parts[i].email);
+    if (!_marFile.length){ marRender(); return; }
+  }
+  marEnvoyerMail(_marFile.shift()); marRender();
+}
+Object.assign(window, { marOuvrir, marGenerer, marMail, marEnvoyerMail, marCopier, marMailsSuivant });
 </script>
 <script>
 /* ===== Décennales des artisans (demande mail/SMS, dépôt, lecture IA, contrôles) — déplacé de Financement ===== */
