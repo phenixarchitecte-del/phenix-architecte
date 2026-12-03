@@ -3439,7 +3439,18 @@ async function cctpExportPDF(portee){
     if (l) px.texte('**Délais d’exécution :** ' + (p ? 'du ' + p.debut + ' au ' + p.fin + ' (semaine ' + p.sem + ', ' + (p.exact ? p.jours + ' jours ouvrés' : p.dur + ' semaine' + (p.dur > 1 ? 's' : '')) + ').' : 'à définir avec le maître d’œuvre.'));
     px.markdown(b.texte);
   });
-  px.luApprouve = true;   // [03/12/2026] Maxime : juste « Lu et approuvé » en bas de chaque page (paraphes maître d'ouvrage, maître d'œuvre, entreprise)
+  // [03/12/2026] Maxime : en FIN de document seulement, les trois parties signent avec la mention « Lu et approuvé »
+  {
+    const lotsDoc = blocs.filter(b => b.li != null).map(b => lots[b.li]);
+    const ents = Array.from(new Set(lotsDoc.map(l => lotEntrepriseNom(l) || (l.contrat && l.contrat.entreprise) || '').filter(Boolean)));
+    px.section('Lu et approuvé', 66);
+    px.texte('Les soussignés déclarent avoir pris connaissance du présent document et en acceptent toutes les clauses. Chaque signature est précédée de la mention manuscrite « Lu et approuvé ».', { taille: 9.5 });
+    px.signatures([
+      { titre: 'Le Maître d’ouvrage', qualite: c.client || '' },
+      { titre: 'Le Maître d’œuvre', qualite: 'Phénix-Architecture' },
+      { titre: ents.length > 1 ? 'Les Entreprises' : 'L’Entreprise', qualite: ents.length ? ents.join(', ') + (ents.length > 1 ? ' (une signature par entreprise)' : '') : 'titulaire du lot' }
+    ]);
+  }
   px.enregistrer(('CCTP_' + (c.nom || 'projet') + (portee === 'tous' ? '' : '_' + blocs[0].titre.replace(/^CCTP — /, ''))).replace(/[^\wÀ-ÿ\-]+/g, '_') + '.pdf');
   showToast('📄 CCTP enregistré en PDF');
 }
