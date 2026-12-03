@@ -6,6 +6,7 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_shell.html
 ──────────────────────────────────────────────────────────────────────
+ 03/12/2026 — [Devis rattaché] mail avec un devis en PDF que le serveur n'a pas lu (ex. expéditeur inconnu classé devis/facture) : la cloche affiche « Devis reçu · … Le rattacher à un dossier ? » ; la fenêtre propose le dossier, « 📥 Rattacher au dossier » dépose le PDF dans Chiffrage › Offres reçues (lecture IA là-bas).
  30/11/2026 — [Marché] Prospection rechargée (?v=20261130a) : ventes filtrées par distance.
  29/11/2026 (5) — [Marché] Prospection rechargée (?v=20261129e) : marché immobilier et agences.
  29/11/2026 (4) — [Priorité] Prospection rechargée (?v=20261129d) : classement par priorité et distance.
@@ -567,7 +568,7 @@ function renderNC() {
   NC.taches.forEach(x => items.push({ raw: x, kind: 'taches', ico: '✅', t: x.quand || x.date, h: 'Tâche', txt: (String(x.par || '').split('@')[0] || 'L\'assistante') + ' · « ' + (x.titre || '') + ' »', go: 'dossier', col: 'phenix_notifs_taches', id: x._id, patch: { lu: true } }));
   NC.ent.filter(x => x.type === 'rdv_calendly').forEach(x => items.push({ raw: x, kind: 'ent', ico: x.rdv && x.rdv.annule ? '✕' : '📅', t: x.recuLe || x.creeLe, h: (x.rdv && x.rdv.annule ? 'Rendez-vous annulé · ' : x.rdv && x.rdv.deplace ? 'Rendez-vous déplacé · ' : 'Nouveau rendez-vous · ') + (x.deNom || 'client'), txt: _rdvQuand(x) + (x.canal ? ' · via ' + x.canal : '') + ((x.manque || []).length && !(x.rdv && x.rdv.annule) ? ' · ⚠ manque : ' + x.manque.join(', ') : ''), go: 'valider', valId: x._id, col: 'phenix_entrants', id: x._id, patch: { statut: 'lu' } }));
   NC.ent.filter(x => x.type !== 'rdv_calendly').forEach(x => x.type === 'echange'
-    ? items.push({ raw: x, kind: 'ent', ico: x.source === 'sms' ? '💬' : '✉️', t: x.recuLe || x.creeLe, h: (x.source === 'sms' ? 'SMS · ' : 'Mail · ') + _nomExp(x) + (x.expediteurType === 'client' ? ' (client)' : '') + (x.urgence === 'haute' ? ' · urgent' : ''), txt: (CLASSE_LIB[x.classe] ? CLASSE_LIB[x.classe] + ' — ' : '') + _txtRep(x, x.resume || x.objet || ''), go: 'valider', valId: x._id, col: 'phenix_entrants', id: x._id, patch: { statut: 'lu' } })
+    ? items.push({ raw: x, kind: 'ent', ico: x.source === 'sms' ? '💬' : _devisARattacher(x) ? '📄' : '✉️', t: x.recuLe || x.creeLe, h: (x.source === 'sms' ? 'SMS · ' : _devisARattacher(x) ? 'Devis reçu · ' : 'Mail · ') + _nomExp(x) + (x.expediteurType === 'client' ? ' (client)' : '') + (x.urgence === 'haute' ? ' · urgent' : ''), txt: _devisARattacher(x) ? 'Le rattacher à un dossier ? — ' + (x.objet || '') : (CLASSE_LIB[x.classe] ? CLASSE_LIB[x.classe] + ' — ' : '') + _txtRep(x, x.resume || x.objet || ''), go: 'valider', valId: x._id, col: 'phenix_entrants', id: x._id, patch: { statut: 'lu' } })
     : items.push({ raw: x, kind: 'ent', ico: x.source === 'sms' ? '💬' : x.resultat === 'bloquant' ? '⚠️' : x.resultat === 'conforme' ? '📄' : '📬', t: x.recuLe || x.creeLe, h: (x.source === 'sms' ? 'Reçu par SMS · ' : 'Reçu par mail · ') + (x.artisanNom || x.de || 'artisan'), txt: (x.titre || 'Nouveau message') + (x.objet ? ' — « ' + x.objet + ' »' : ''), go: x.resultat === 'a_rattacher' ? 'valider' : 'annuaire', valId: x._id, col: 'phenix_entrants', id: x._id, patch: { statut: 'lu' } }));
   NC.dates.forEach(x => items.push({ raw: x, kind: 'dates', ico: '📅', t: x.repondu_le, h: 'Dates proposées · ' + (x.entreprise || 'entreprise'), txt: (x.chantierNom || 'chantier') + ' : ' + ((x.lots || []).length > 1 ? (x.lots || []).length + ' lots' : 'son lot') + ' — à valider dans Chiffrage (📨 Demander les dates)', go: 'chiffrage', col: 'phenix_ch_dates', id: x._id, patch: { vuPhenix: true } }));
   items.sort((a, b) => String(b.t || '').localeCompare(String(a.t || '')));
@@ -1055,7 +1056,7 @@ window.ouvrirValidation = async function(id) {
     '<div class="vh"><div><b>' + (x.source === 'sms' ? '💬 SMS' : '✉️ Mail') + ' · ' + _ncEsc(_nomExp(x)) + (x.expediteurType === 'client' ? ' (client)' : _inconnuEff(x) ? ' (expéditeur inconnu)' : x.expediteurType === 'inconnu' ? ' (contact)' : ' (artisan)') + '</b><br><span style="font-size:12px;color:#6b7a99">' +
       _ncEsc(new Date(x.recuLe || x.creeLe).toLocaleString('fr-FR')) + (x.projetNom ? ' · dossier « ' + _ncEsc(x.projetNom) + ' »' : ' · dossier non identifié') + ' · ' + _ncEsc(CLASSE_LIB[x.classe] || 'Autre') + '</span><div style="margin-top:4px">' + _echEtatTexte(x) + '</div></div><span style="display:flex;gap:6px;flex:none">' + (_estATraiter(x) ? '<button class="vbtn p" onclick="validerTermine()" title="Rien à faire : retirer des messages à traiter">✓ Lu</button>' : '') + '<button class="vbtn" onclick="fermerValidation()" aria-label="Fermer">✕</button></span></div>' +
     '<div class="vb"><div style="font-weight:700">Résumé</div><div>' + _ncEsc(_txtRep(x, x.resume || x.titre || '—')) + (x.confiance != null && x.confiance < 0.5 ? ' <i>(lecture peu sûre : à vérifier)</i>' : '') + '</div>' +
-    (x.chiffrage && !(x.actions || []).some(a => a.type === 'chiffrage') ? '<div style="margin-top:8px">' + _blocChiffrage(x) + '</div>' : '') +
+    (_devisARattacher(x) ? '<div style="margin-top:8px">' + _blocRattacherDevis(x) + '</div>' : x.chiffrage && !(x.actions || []).some(a => a.type === 'chiffrage') ? '<div style="margin-top:8px">' + _blocChiffrage(x) + '</div>' : '') +
     '<div style="font-weight:700;margin-top:10px">Message reçu</div><div class="vq">' + _ncEsc((x.objet && x.objet !== x.extrait ? x.objet + '\n' : '') + (x.extrait || '')) + '</div>' +
     (acts ? '<div style="font-weight:700;margin-bottom:6px">Actions proposées <span style="font-weight:400;color:#6b7a99">(rien n’est fait sans votre clic)</span></div>' + acts : '<div style="color:#6b7a99;margin-bottom:10px">Aucune action proposée pour ce message.</div>') +
     (_inconnuEff(x) || x.probable ? await _blocInconnu(x) : '') +
@@ -1264,6 +1265,57 @@ window.validerTermine = async function() { const id = _valId; if (id && await _e
 // [Devis mail] 15/11/2026 — devis d'artisan reçu par mail : la surveillance des mails l'a lu et PROPOSE un dossier ; Maxime choisit et valide.
 // « Ranger dans ce dossier » : phenix_chiffrage_import/{importId} reçoit valide = true + le dossier, et Chiffrage crée le lot (à son ouverture,
 // ou tout de suite s'il est déjà ouvert). Rien n'est rangé sans ce clic.
+// [Devis rattaché 03/12/2026] Maxime : « chaque fois qu'un mail arrive avec un devis attaché, la notification doit proposer de le rattacher à un dossier ».
+// Le serveur ne lit pas tous les devis (ex. expéditeur inconnu classé « devis/facture ») : dans ce cas, la fenêtre propose quand même le dossier ;
+// le PDF part dans Chiffrage › « Offres reçues », où « ✨ Lire le devis (IA) et créer le lot » fait la lecture. Rien n'est créé sans clic.
+function _pdfsDevis(x) {
+  if (!x || x.source === 'sms') return [];
+  const pdfs = (x.pieces || []).filter(pc => pc && pc.url && (/pdf/i.test(pc.type || '') || /\.pdf$/i.test(pc.nom || '')));
+  if (!pdfs.length) return [];
+  const RE = /\bdevis\b|\bdev[-_ ]?\d|proposition (?:de prix|commerciale)|offre de prix|chiffrage/i;
+  const devis = pdfs.filter(pc => RE.test(pc.nom || '') && !/factur/i.test(pc.nom || ''));
+  if (devis.length) return devis;
+  return (RE.test(String(x.objet || '')) && !/factur/i.test(String(x.objet || ''))) || /^devis/.test(x.classe || '') && !/factur/i.test(String(x.objet || '')) ? pdfs : [];
+}
+function _devisARattacher(x) {
+  const c = x && x.chiffrage;
+  if (c && (c.importId || ['a_lire', 'offre', 'valide', 'refuse', 'pas_un_devis'].includes(c.statut))) return false;
+  return _pdfsDevis(x).length > 0;
+}
+function _blocRattacherDevis(x) {
+  const pdfs = _pdfsDevis(x), ent = _ncEsc(String(x.artisanNom || x.deNom || 'l’expéditeur').replace(/\s*\((inconnu|adresse à confirmer)\)\s*$/, ''));
+  const actifs = (projets || []).filter(p => p.statut !== 'cloture' && p.statut !== 'archive' && p.id);
+  const opts = '<option value="">— choisir le dossier —</option>' + actifs.map(p => '<option value="' + _ncEsc(p.id) + '"' + (String(p.id) === String(x.projetId || '') ? ' selected' : '') + '>' + _ncEsc(p.nom || p.client || p.id) + (p.client && p.nom && p.client !== p.nom ? ' · ' + _ncEsc(p.client) : '') + '</option>').join('');
+  return '<div style="font-size:13px"><b>📄 Devis joint' + (pdfs.length > 1 ? 's (' + pdfs.length + ')' : '') + ' de ' + ent + ' : le rattacher à un dossier ?</b>' +
+    '<div style="margin-top:4px;font-size:12.5px">' + pdfs.map(pc => '<a href="' + _ncEsc(pc.url) + '" target="_blank" rel="noopener">' + _ncEsc(pc.nom) + '</a>').join(' · ') + '</div>' +
+    '<label style="margin-top:8px">Dossier</label><select id="vrdDos">' + opts + '</select>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="vbtn p" onclick="rattacherDevisDossier()">📥 Rattacher au dossier</button><button class="vbtn" onclick="pasUnDevis()">Ce n’est pas un devis</button></div>' +
+    '<div style="margin-top:6px;font-size:12px;opacity:.85">Le devis part dans Chiffrage › « Offres reçues » ; « ✨ Lire le devis (IA) et créer le lot » y lit ses lignes. Rien n’est créé tout seul.</div></div>';
+}
+window.rattacherDevisDossier = async function() {
+  const x = _echTrouve(_valId); if (!x) return;
+  const pid = (document.getElementById('vrdDos') || {}).value; if (!pid) { toast('⚠️ Choisissez le dossier'); return; }
+  const p = (projets || []).find(q => String(q.id) === String(pid)) || {}, nom = p.nom || p.client || pid;
+  const ent = String(x.artisanNom || x.deNom || '').replace(/\s*\((inconnu|adresse à confirmer)\)\s*$/, '').replace(/^Facturation\s+/i, '') || 'Artisan';
+  const maint = new Date().toISOString(), ids = [];
+  try {
+    for (const [k, pc] of _pdfsDevis(x).entries()) {
+      const id = 'rattache-' + x._id + '-' + k;
+      await setDoc(doc(db, 'phenix_chiffrage_import', id), { source: 'mail', rattacheMain: true, accepte: true, accepteLe: maint, ecarte: false, projetId: String(pid), chantierTitre: nom,
+        artisan: { nom: ent, email: /@/.test(String(x.de || '')) ? String(x.de) : '', tel: /@/.test(String(x.de || '')) ? '' : String(x.de || '') }, lot: '', lignes: [], totalHT: 0,
+        pdf: { url: pc.url, nom: pc.nom || '' }, recuLe: x.recuLe || maint, entrantId: x._id, raison: 'Devis rattaché depuis la cloche : lignes à lire avec l’IA' });
+      ids.push(id);
+    }
+    await updateDoc(doc(db, 'phenix_entrants', x._id), { chiffrage: { statut: 'offre', importId: ids[0] || '', projetId: String(pid), projetNom: nom, entreprise: ent, le: maint },
+      projetId: String(pid), projetNom: nom, statut: 'lu', resultat: 'devis_integre', titre: 'Devis de ' + ent + ' rattaché au dossier « ' + nom + ' » (Chiffrage › Offres reçues)' });
+    toast('📥 Devis rattaché à « ' + nom + ' » : lisez-le depuis Chiffrage › Offres reçues');
+    fermerValidation();
+  } catch (e) { toast('⚠️ Rattachement impossible : ' + (e && (e.code || e.message) || e)); }
+};
+window.pasUnDevis = async function() {
+  const x = _echTrouve(_valId); if (!x) return;
+  if (await _echMaj(x._id, { chiffrage: { statut: 'pas_un_devis', le: new Date().toISOString() } })) { toast('Noté : ce n’est pas un devis'); setTimeout(() => ouvrirValidation(x._id), 250); }
+};
 function _blocChiffrage(x) {
   const c = x.chiffrage || {}, pcs = (x.pieces || []).map(pc => '<a href="' + _ncEsc(pc.url) + '" target="_blank" rel="noopener">' + _ncEsc(pc.nom) + '</a>').join(' · ');
   const mt = c.total ? ' · ' + Math.round(c.total).toLocaleString('fr-FR') + ' € HT, ' + (c.nbLignes || 0) + ' ligne(s)' : '';
@@ -1735,7 +1787,7 @@ window.toast = toast;
 const MODULES = {
   dossier:      { src: 'phenix_dossier.html?v=20261203b',         title: 'Dossiers — projets, devis, facturation' },
   comptabilite: { src: 'phenix_dossier.html?v=20261203b',          title: 'Comptabilité', gotoPage: 'comptabilite' },
-  chiffrage:    { src: 'phenix_chiffrage.html?v=20261203o',          title: 'Chiffrage — métré & devis artisans' },
+  chiffrage:    { src: 'phenix_chiffrage.html?v=20261203p',          title: 'Chiffrage — métré & devis artisans' },
   carnet:       { src: 'phenix_carnet.html?v=20261202c',          title: 'Carnet — projet client et choix' },
   relances:     { src: 'phenix_espace.html#devis',         title: 'Devis à relancer' },   // [Fusion] onglet de Mon espace
   journal:      { src: 'phenix_journal.html',            title: 'Journal d\'activité — qui a fait quoi' },

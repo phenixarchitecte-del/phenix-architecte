@@ -7,6 +7,7 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 03/12/2026 — [Devis rattaché] offre reçue sans lignes (devis rattaché depuis la cloche, PDF seul) : « ✨ Lire le devis (IA) et créer le lot » ouvre le dossier et lance l'import IA du PDF ; l'offre disparaît à la confirmation.
  03/12/2026 — [Planning client] dates d'intervention des lots publiées dans l'espace client (phenix_client_dossiers/{projetId}.planning, sans montant), à chaque enregistrement des dates et à chaque réponse d'entreprise.
  03/12/2026 — [Dossier marché] bouton « 📦 Envoyer le dossier marché » : PDF générés, lien personnel par partie (phenix_marche.html, collection phenix_marche), brouillons de mail un par un, suivi d'ouverture.
  26/11/2026 — [Carnet unique] Le carnet ne s'ouvre plus dans Chiffrage (ni page intégrée, ni bouton « Carnet » sur les projets, ni « Ouvrir le Carnet
@@ -3070,7 +3071,7 @@ function renderOffresArtisansList(){
           ${o.projetId && ciMatch < 0 ? `<option value="new" selected>➕ Nouveau projet « ${esc_dpgf(o.chantierTitre||'dossier')} »</option>` : ''}
           ${optionsChantiers}
         </select>
-        <button class="btn btn-primary btn-sm" style="background:#2E7D4F;border-color:#2E7D4F" onclick="creerLotDepuisOffreArtisan('${esc_dpgf(o._id)}')">+ Créer un lot</button>
+        <button class="btn btn-primary btn-sm" style="background:#2E7D4F;border-color:#2E7D4F" onclick="creerLotDepuisOffreArtisan('${esc_dpgf(o._id)}')">${!nbLignesChiffrees && o.pdf && o.pdf.url ? '✨ Lire le devis (IA) et créer le lot' : '+ Créer un lot'}</button>
         <button class="btn btn-outline btn-sm" onclick="ignorerOffreArtisan('${esc_dpgf(o._id)}')" title="Supprimer cette offre sans créer de lot">Ignorer</button>
       </div>
     </div>`;
@@ -3145,6 +3146,9 @@ async function creerLotDepuisOffreArtisan(cle){
   if (isNaN(ci) || !state.chantiers[ci]){ showToast('⚠️ Choisissez un dossier de destination'); return; }
   const chantier = state.chantiers[ci];
   const r = _lotDepuisOffre(o, chantier);
+  // [Devis rattaché 03/12/2026] devis rattaché depuis la cloche sans lecture IA (PDF seul) : on ouvre le dossier et on lit le PDF
+  // avec l'import IA habituel ; l'offre disparaît une fois l'import confirmé.
+  if (!r && o.pdf && o.pdf.url) { await _offreLireLePdf(o, ci); return; }
   if (!r){ showToast('⚠️ Aucune ligne chiffrée dans cette offre'); return; }
   chantier.lots.push(r.lot);
 
@@ -3159,6 +3163,27 @@ async function creerLotDepuisOffreArtisan(cle){
   _majBadgeOffres();
   if (state.currentChantier === ci) renderChiffrage();
   showToast('✓ Nouveau lot « ' + r.libelle + ' » créé dans ' + (chantier.nom||'') + (r.nbFrais ? ' (' + r.nbFrais + ' ligne(s) de frais MOE/sécurité non reprise(s))' : ''));
+}
+let _offreImportId = null;
+async function _offreLireLePdf(o, ci){
+  try {
+    selectChantier(ci);
+    closeModal('modal-offres-artisans');
+    openImportArtisanModalGlobal();
+    const ie = document.getElementById('import-entreprise'); if (ie && o.artisan && o.artisan.nom) ie.value = o.artisan.nom;
+    const im = document.getElementById('import-email'); if (im && o.artisan && o.artisan.email) im.value = o.artisan.email;
+    showToast('⏳ Lecture du devis de ' + ((o.artisan && o.artisan.nom) || 'l’artisan') + '…');
+    const b = await fetch(o.pdf.url).then(x => { if (!x.ok) throw new Error('PDF ' + x.status); return x.blob(); });
+    const b64 = await new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = ko; fr.readAsDataURL(b); });
+    _offreImportId = o._id;
+    analyzePdfArtisan(b64);
+  } catch(e){ console.warn('lecture PDF offre', e); showToast('⚠️ PDF illisible : ouvrez-le depuis l’offre et glissez-le dans l’import'); }
+}
+async function _offreImportFini(){
+  const id = _offreImportId; _offreImportId = null; if (!id) return;
+  try { const { db, doc, deleteDoc } = await _phenixFbRefs(); await deleteDoc(doc(db, 'phenix_chiffrage_import', id)); } catch(e){ console.warn('suppression offre importée', e); }
+  const k = offresArtisansEnAttente.findIndex(x => x._id === id); if (k >= 0) offresArtisansEnAttente.splice(k, 1);
+  try { _majBadgeOffres(); } catch(e){}
 }
 window.creerLotDepuisOffreArtisan = creerLotDepuisOffreArtisan;
 
@@ -6109,7 +6134,7 @@ function confirmImportArtisan(){
     saveState();
     renderPostes();
     computeLotTotal();
-    closeModal('modal-import-artisan');
+    closeModal('modal-import-artisan'); _offreImportFini();
     showToast(newPostes.length+' postes importés'+(nbEcrase?' ('+nbEcrase+' ligne(s) identique(s) mise(s) à jour, pas de doublon)':'')+' — marge '+marge+'% appliquée');
     return;
   }
@@ -6175,7 +6200,7 @@ function confirmImportArtisan(){
   saveState();
   if(typeof renderLotsTableOrCards === "function") renderLotsTableOrCards(); else renderLotsTable();
   renderChantierGrid();
-  closeModal('modal-import-artisan');
+  closeModal('modal-import-artisan'); _offreImportFini();
   importGlobalMode = false;
   showToast(nbUpdated+' poste(s) répartis sur '+(nbCreated?nbCreated+' nouveau(x) lot(s) et ':'')+'les lots existants'+(nbEcrase?' — '+nbEcrase+' ligne(s) identique(s) mise(s) à jour, pas de doublon':''));
 }
