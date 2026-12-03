@@ -808,6 +808,12 @@
         d.setDrawColor.apply(d, COULEURS.filet); d.setLineWidth(0.25);
         d.rect(PAGE.marge + 14, 289.6, 14, 4.6); d.rect(PAGE.marge + 30, 289.6, 14, 4.6);
       }
+      if (this.luApprouve) {   // [03/12/2026] CCTP : « Lu et approuvé » + paraphes des trois parties en bas de chaque page
+        var lab = ['Maître d’ouvrage', 'Maître d’œuvre', 'Entreprise'], x0 = PAGE.marge;
+        this._sans(true, 6.8); d.setTextColor.apply(d, COULEURS.moyen); d.text('Lu et approuvé', x0, 293);
+        this._sans(false, 6); d.setTextColor.apply(d, COULEURS.discret); d.setDrawColor.apply(d, COULEURS.filet); d.setLineWidth(0.25);
+        for (var k = 0; k < 3; k++) { var xb = x0 + 19 + k * 24; d.rect(xb, 289.2, 21, 5); d.text(lab[k], xb + 10.5, 296.2, { align: 'center' }); }
+      }
       if (this.brouillon) {
         this._sans(true, 8); d.setTextColor.apply(d, COULEURS.titre);
         d.text(this.brouillon, PAGE.w / 2, 275.5, { align: 'center' });
