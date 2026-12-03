@@ -22,7 +22,9 @@
     marine2: [16, 31, 56],     // #101f38
     ciel:    [125, 198, 232],  // #7DC6E8 — « -Architecture » du wordmark
     accent:  [79, 168, 240],   // #4fa8f0 — filets
-    encre:   [15, 30, 61],     // texte courant sur fond blanc
+    encre:   [15, 30, 61],     // titres, chiffres forts, mots en gras
+    corps:   [125, 137, 155],  // [03/12/2026] corps de texte (gris bleuté #7d899b choisi par Maxime) : plus clair que les titres
+    moyen:   [70, 84, 106],    // [03/12/2026] lignes de tableau, valeurs, étapes : entre le corps et les titres
     titre:   [14, 36, 70],     // titres de section
     discret: [90, 105, 130],   // texte secondaire
     filet:   [200, 212, 226],
@@ -142,18 +144,19 @@
 
   P._titreSection = function (titre) {
     var d = this.doc;
+    this.y += 3;   // [03/12/2026] respiration avant chaque section
     this._serif(13.5); d.setTextColor.apply(d, COULEURS.titre);
     d.text(titre, PAGE.marge, this.y);
     this.y += 2.5;
     d.setDrawColor.apply(d, COULEURS.filet); d.setLineWidth(0.3); d.line(PAGE.marge, this.y, PAGE.w - PAGE.marge, this.y);
     d.setFillColor.apply(d, COULEURS.accent); d.rect(PAGE.marge, this.y - 0.5, 14, 1, 'F');
-    this.y += 6.5;
+    this.y += 8;
     d.setTextColor.apply(d, COULEURS.encre); this._sans(false, 10);
   };
 
   /* Titre de section ; réserve au moins hMin mm derrière lui (jamais de titre orphelin). */
   P.section = function (titre, hMin) {
-    this.ensure(10 + (hMin || 22));
+    this.ensure(13 + (hMin || 22));
     this._titreSection(titre);
   };
 
@@ -163,17 +166,17 @@
     var x = PAGE.marge + d.getTextWidth(etiquette) + 3;
     this._sans(false, 10);
     var lignes = d.splitTextToSize(String(valeur == null || valeur === '' ? '—' : valeur), PAGE.w - PAGE.marge - x);
-    this.ensure(6 * lignes.length);
-    this._sans(true, 10); d.text(etiquette, PAGE.marge, this.y);
-    this._sans(false, 10); d.text(lignes, x, this.y);
-    this.y += 6 * lignes.length;
+    this.ensure(6.8 * lignes.length);
+    this._sans(true, 10); d.setTextColor.apply(d, COULEURS.encre); d.text(etiquette, PAGE.marge, this.y);
+    this._sans(false, 10); d.setTextColor.apply(d, COULEURS.moyen); d.text(lignes, x, this.y, { lineHeightFactor: 1.5 });
+    this.y += 6.8 * lignes.length;
   };
 
   /* Bloc de lignes insécable : titre + toutes les lignes sur la même page si possible
      (si le bloc dépasse une page entière, il se coupe entre deux lignes, jamais au milieu d'une). */
   P.bloc = function (lignes, opts) {
     opts = opts || {};
-    var pas = opts.pas || 6, d = this.doc;
+    var pas = opts.pas || 6.8, d = this.doc;
     var h = (opts.titre ? 12 : 0) + lignes.length * pas;
     if (h <= PAGE.bas - PAGE.haut) this.ensure(h); else this.ensure(12 + 3 * pas);
     if (opts.titre) this._titreSection(opts.titre);
@@ -183,28 +186,28 @@
       var txt = typeof l === 'string' ? l : l.texte;
       var droite = typeof l === 'string' ? null : l.droite;
       this.ensure(pas);
-      this._sans(false, opts.taille || 10); d.text(txt, opts.x || 20, this.y);
-      if (droite) { this._sans(true, opts.taille || 10); d.text(droite, opts.xDroite || 180, this.y, { align: 'right' }); }
+      this._sans(false, opts.taille || 10); d.setTextColor.apply(d, COULEURS.moyen); d.text(txt, opts.x || 20, this.y);
+      if (droite) { this._sans(true, opts.taille || 10); d.setTextColor.apply(d, COULEURS.encre); d.text(droite, opts.xDroite || 180, this.y, { align: 'right' }); }
       this.y += pas;
     }
-    this.y += 4;
+    this.y += 5;
   };
 
   /* Paragraphe (texte libre) : coupé uniquement entre deux lignes. */
   P.paragraphe = function (texte, opts) {
     opts = opts || {};
-    var d = this.doc, x = opts.x || 20, w = opts.w || 170, pas = opts.pas || 5;
-    this._sans(false, opts.taille || 10); d.setTextColor.apply(d, COULEURS.encre);
+    var d = this.doc, x = opts.x || 20, w = opts.w || 170, pas = opts.pas || 5.6;
+    this._sans(false, opts.taille || 10); d.setTextColor.apply(d, opts.couleur || COULEURS.corps);
     var lignes = d.splitTextToSize(String(texte), w);
     for (var i = 0; i < lignes.length; i++) { this.ensure(pas); d.text(lignes[i], x, this.y); this.y += pas; }
-    this.y += 3;
+    this.y += 4;
   };
 
   /* Tableau : en-tête répété à chaque page, lignes jamais coupées, total toujours avec
      au moins deux lignes au-dessus de lui. colonnes: [{titre,x,align,w,gras}] ; x = position du texte
      (pour align:'right', x = bord droit). */
   P.tableau = function (cfg) {
-    var d = this.doc, cols = cfg.colonnes, self = this, pas = 4.4, pad = 2.2;
+    var d = this.doc, cols = cfg.colonnes, self = this, pas = 4.9, pad = 3.6;   // [03/12/2026] lignes aérées
     function entete() {
       self.ensure(18);
       d.setFillColor.apply(d, COULEURS.marine); d.rect(PAGE.marge, self.y - 4.6, PAGE.w - 2 * PAGE.marge, 7.2, 'F');
@@ -224,14 +227,14 @@
         var l = c.w ? d.splitTextToSize(txt, c.w) : [txt];
         mises.push(l); if (l.length > hauteurs) hauteurs = l.length;
       });
-      var h = hauteurs * pas + pad;
+      var h = hauteurs * pas + pad;   // (le texte est centré dans la ligne)
       var reserve = (cfg.total && i >= n - 2) ? h + (n - 1 - i) * 8 + 12 : h;   // dernières lignes + total ensemble
       if (this.y - 4.6 + reserve > PAGE.bas) { this.nouvellePage(); entete(); }
       if (i % 2 === 0) { d.setFillColor.apply(d, COULEURS.zebre); d.rect(PAGE.marge, this.y - 3.6, PAGE.w - 2 * PAGE.marge, h, 'F'); }
-      d.setTextColor.apply(d, st.couleur || COULEURS.encre);
       cols.forEach(function (c, k) {
+        d.setTextColor.apply(d, st.couleur || (c.gras || st.gras ? COULEURS.encre : COULEURS.moyen));
         self._sans(!!(c.gras || st.gras), 9);
-        d.text(mises[k], c.x, self.y, c.align ? { align: c.align } : undefined);
+        d.text(mises[k], c.x, self.y + pad / 2 - 1, Object.assign({ lineHeightFactor: 1.5 }, c.align ? { align: c.align } : {}));
       });
       this.y += h;
     }
@@ -257,7 +260,7 @@
      Bandeau de lot (fond bleu pâle, filet marine, texte gras) jamais seul en bas de page ; lignes jamais coupées ; en-tête répété. */
   P.tableauLots = function (cfg) {
     var d = this.doc, self = this, prix = cfg.prix !== false, L = PAGE.marge, R = PAGE.w - PAGE.marge, vide = !!cfg.aRemplir;   // aRemplir : PU / Total en cases pointillées (consultation)
-    var T = cfg.titres || {}, pas = 4.1, taille = 8.8;
+    var T = cfg.titres || {}, pas = 4.6, taille = 9;   // [03/12/2026] aéré
     var X = prix ? { qte: 147, pu: 168, total: R - 2 } : { qte: R - 2 };
     var wDes = (prix ? 147 - 19 - 18 : R - 2 - 19 - 24);   // désignation ≈ 61 % de la largeur (version validée le 16/11/2026)   // désignation : de x=17 jusqu'avant la colonne Qté
     function entete() {
@@ -290,21 +293,21 @@
         self._sans(false, taille);
         var des = d.splitTextToSize(String(p.designation || ''), wDes);
         var det = p.detail ? (self._sans(false, 7.6), d.splitTextToSize(String(p.detail), wDes)) : [];
-        var h = des.length * pas + det.length * 3.5 + 2.2;
+        var h = des.length * pas + det.length * 3.9 + 3.6;
         // fin du tableau : les deux dernières lignes partent avec ce qui suit (totaux : cfg.reserveFin mm)
         var dernier = li === cfg.lots.length - 1 && i >= postes.length - 2, res = dernier ? (postes.length - 1 - i) * (pas + 2.2) + (cfg.reserveFin || 0) : 0;
         if (self.y - 3.6 + h + res > PAGE.bas) { self.nouvellePage(); entete(); bandeau(lot, true); }
         if (i % 2 === 1) { d.setFillColor.apply(d, COULEURS.zebre); d.rect(L, self.y - 3.5, R - L, h, 'F'); }
-        d.setTextColor.apply(d, COULEURS.encre); self._sans(false, taille);
-        d.text(des, 19, self.y);
-        if (det.length) { self._sans(false, 7.6); d.setTextColor.apply(d, COULEURS.discret); d.text(det, 19, self.y + des.length * pas - 0.6); }
-        d.setTextColor.apply(d, COULEURS.encre); self._sans(false, taille);
-        d.text(String(p.qte == null ? '' : p.qte), X.qte, self.y, { align: 'right' });
+        d.setTextColor.apply(d, COULEURS.moyen); self._sans(false, taille);
+        d.text(des, 19, self.y + 0.7, { lineHeightFactor: 1.45 });
+        if (det.length) { self._sans(false, 7.8); d.setTextColor.apply(d, COULEURS.corps); d.text(det, 19, self.y + 0.7 + des.length * pas - 0.4, { lineHeightFactor: 1.4 }); }
+        d.setTextColor.apply(d, COULEURS.moyen); self._sans(false, taille);
+        d.text(String(p.qte == null ? '' : p.qte), X.qte, self.y + 0.7, { align: 'right' });
         if (prix && vide) {
           d.setDrawColor.apply(d, COULEURS.discret); d.setLineWidth(0.2); if (d.setLineDashPattern) d.setLineDashPattern([0.8, 0.8], 0);
           d.rect(X.pu - 17, self.y - 3.2, 17, 4.6); d.rect(X.total - 21, self.y - 3.2, 21, 4.6);
           if (d.setLineDashPattern) d.setLineDashPattern([], 0);
-        } else if (prix) { d.text(String(p.pu == null ? '' : p.pu), X.pu, self.y, { align: 'right' }); self._sans(true, taille); d.text(String(p.total == null ? '' : p.total), X.total, self.y, { align: 'right' }); }
+        } else if (prix) { d.text(String(p.pu == null ? '' : p.pu), X.pu, self.y + 0.7, { align: 'right' }); self._sans(true, taille); d.setTextColor.apply(d, COULEURS.encre); d.text(String(p.total == null ? '' : p.total), X.total, self.y + 0.7, { align: 'right' }); }
         self.y += h;
       });
     });
@@ -436,9 +439,10 @@
     if (cur.length) lignes.push(cur);
     return lignes;
   };
-  P._ligneRiche = function (ligne, x, y, taille) {
-    var d = this.doc, cx = x;
+  P._ligneRiche = function (ligne, x, y, taille, coul) {
+    var d = this.doc, cx = x, c = coul || COULEURS.corps;
     for (var i = 0; i < ligne.length; i++) {
+      d.setTextColor.apply(d, ligne[i].b ? COULEURS.encre : c);   // [03/12/2026] hiérarchie : gras foncé, corps clair
       this._sans(ligne[i].b, taille); d.text(ligne[i].t, cx, y); cx += d.getTextWidth(ligne[i].t);
     }
   };
@@ -448,13 +452,13 @@
     opts = opts || {};   // [Contrat 01/12/2026] options : avant / apres (mm), taille (pt) — sans option, rendu inchangé pour les autres PDF
     this.ensure((reserve || 26) + (opts.avant || 0));
     var d = this.doc;
-    this.y += 2 + (opts.avant || 0);
+    this.y += 5 + (opts.avant || 0);   // [03/12/2026] plus d'air avant un article
     this._serif(opts.taille || 11.5); d.setTextColor.apply(d, COULEURS.titre);
     d.text(titre, PAGE.marge, this.y);
     this.y += 1.8;
     d.setDrawColor.apply(d, COULEURS.filet); d.setLineWidth(0.25); d.line(PAGE.marge, this.y, PAGE.w - PAGE.marge, this.y);
-    this.y += opts.apres || 5;
-    d.setTextColor.apply(d, COULEURS.encre); this._sans(false, 9.5);
+    this.y += opts.apres || 6;
+    d.setTextColor.apply(d, COULEURS.encre); this._sans(false, 10);
   };
   /* [Contrat 01/12/2026] Grande partie d'un document long (ex. « TITRE II · PRIX ET PAIEMENT ») : bandeau marine pleine largeur, texte blanc. */
   P.partie = function (surtitre, titre) {
@@ -473,21 +477,21 @@
   /* Paragraphe avec gras **...**, sans ligne veuve ni orpheline. */
   P.texte = function (texte, opts) {
     opts = opts || {};
-    var x = opts.x || PAGE.marge, w = opts.w || (PAGE.w - PAGE.marge - x), taille = opts.taille || 9.5, pas = opts.pas || 4.7;
-    var d = this.doc, coul = opts.couleur || COULEURS.encre; d.setTextColor.apply(d, coul);   // [Contrat 01/12/2026] couleur optionnelle (texte plus clair)
+    var x = opts.x || PAGE.marge, w = opts.w || (PAGE.w - PAGE.marge - x), taille = opts.taille || 10, pas = opts.pas || taille * 0.56;   // [03/12/2026] interligne ≈ 1,6
+    var d = this.doc, coul = opts.couleur || COULEURS.corps; d.setTextColor.apply(d, coul);   // [Contrat 01/12/2026] couleur optionnelle (texte plus clair)
     var lignes = this._lignesRiches(texte, w, taille), n = lignes.length;
     for (var i = 0; i < n; i++) {
       if (i === 0) this.ensure(Math.min(n, 2) * pas + (opts.suite || 0)); else if (i === n - 2 && n > 3) this.ensure(2 * pas); else this.ensure(pas);
       d.setTextColor.apply(d, coul);
-      this._ligneRiche(lignes[i], x, this.y, taille); this.y += pas;
+      this._ligneRiche(lignes[i], x, this.y, taille, coul); this.y += pas;
     }
-    this.y += opts.apres == null ? 1.8 : opts.apres;
+    this.y += opts.apres == null ? 3.2 : opts.apres;
   };
 
   /* Liste à puces (texte riche), chaque puce insécable. */
   P.puces = function (items, opts) {
     opts = opts || {};
-    var taille = opts.taille || 9.5, pas = opts.pas || 4.7, d = this.doc, x0 = PAGE.marge + 3, w = PAGE.w - PAGE.marge - x0 - 4;
+    var taille = opts.taille || 10, pas = opts.pas || taille * 0.56, d = this.doc, x0 = PAGE.marge + 3, w = PAGE.w - PAGE.marge - x0 - 4;
     for (var k = 0; k < items.length; k++) {
       var lignes = this._lignesRiches(items[k], w, taille);
       this.ensure(Math.min(lignes.length, 3) * pas);
@@ -495,33 +499,33 @@
       for (var i = 0; i < lignes.length; i++) {
         if (i > 0 && i === lignes.length - 1 && lignes.length > 2) this.ensure(pas);
         else if (i > 0) this.ensure(pas);
-        d.setTextColor.apply(d, opts.couleur || COULEURS.encre); this._ligneRiche(lignes[i], x0 + 4, this.y, taille); this.y += pas;
+        this._ligneRiche(lignes[i], x0 + 4, this.y, taille, opts.couleur || COULEURS.corps); this.y += pas;
       }
-      this.y += 0.6;
+      this.y += 1.4;
     }
-    this.y += 1.5;
+    this.y += 2.2;
   };
 
   /* Cases à cocher : [{texte, coche}] — une case cochée porte une croix ET le mot dans le texte n'est pas nécessaire (forme lisible sans couleur). */
   P.cases = function (items, opts) {
     opts = opts || {};
-    var d = this.doc, pas = opts.pas || 5.6, taille = opts.taille || 9.5;
+    var d = this.doc, pas = opts.pas || 6.6, taille = opts.taille || 10;
     for (var i = 0; i < items.length; i++) {
       var it = items[i], w = PAGE.w - PAGE.marge - 30;
       var lignes = this._lignesRiches(it.texte, w, taille);
-      this.ensure(lignes.length * 4.7 + 2);
+      this.ensure(lignes.length * 5.4 + 2);
       var y0 = this.y;
       d.setDrawColor.apply(d, COULEURS.marine); d.setLineWidth(0.35); d.rect(PAGE.marge + 3, y0 - 3.3, 3.8, 3.8);
       if (it.coche) { d.setLineWidth(0.7); d.line(PAGE.marge + 3.5, y0 - 2.8, PAGE.marge + 6.3, y0 - 0.1); d.line(PAGE.marge + 6.3, y0 - 2.8, PAGE.marge + 3.5, y0 - 0.1); }
-      for (var k = 0; k < lignes.length; k++) { d.setTextColor.apply(d, COULEURS.encre); this._ligneRiche(lignes[k], PAGE.marge + 10, this.y, taille); this.y += 4.7; }
-      this.y += pas - 4.7;
+      for (var k = 0; k < lignes.length; k++) { this._ligneRiche(lignes[k], PAGE.marge + 10, this.y, taille, COULEURS.moyen); this.y += 5.4; }
+      this.y += pas - 5.4;
     }
     this.y += 1.5;
   };
 
   /* Cadre(s) d'identification : une ou deux colonnes ; chaque cadre = {titre, lignes:[…]} (gras **…** accepté). */
   P.cadres = function (liste) {
-    var d = this.doc, n = liste.length, gap = 4, larg = (PAGE.w - 2 * PAGE.marge - gap * (n - 1)) / n, taille = 9, pas = 4.4, self = this;
+    var d = this.doc, n = liste.length, gap = 4, larg = (PAGE.w - 2 * PAGE.marge - gap * (n - 1)) / n, taille = 9.5, pas = 5.2, self = this;
     var mises = liste.map(function (c) { return c.lignes.map(function (l) { return self._lignesRiches(l, larg - 7, taille); }); });
     var hauteur = Math.max.apply(null, mises.map(function (m) { return 9 + m.reduce(function (s, l) { return s + l.length; }, 0) * pas + 3; }));
     this.ensure(hauteur + 3);
@@ -531,7 +535,7 @@
       d.setFillColor.apply(d, COULEURS.zebre); d.setDrawColor.apply(d, COULEURS.filet); d.setLineWidth(0.3); d.roundedRect(x, y0, larg, hauteur, 1.5, 1.5, 'FD');
       self._sans(true, 7.5); d.setTextColor.apply(d, COULEURS.discret); d.text(String(c.titre).toUpperCase(), x + 3.5, y0 + 5);
       var y = y0 + 10;
-      mises[k].forEach(function (lg) { lg.forEach(function (l) { d.setTextColor.apply(d, COULEURS.encre); self._ligneRiche(l, x + 3.5, y, taille); y += pas; }); });
+      mises[k].forEach(function (lg) { lg.forEach(function (l) { self._ligneRiche(l, x + 3.5, y, taille, COULEURS.moyen); y += pas; }); });
     });
     this.y = y0 + hauteur + 5;
     d.setTextColor.apply(d, COULEURS.encre);
@@ -635,10 +639,10 @@
     var d = this.doc, self = this;
     items.forEach(function (it, i) {
       var lignes = self._lignesRiches(String(it.texte || '(sans légende)'), PAGE.w - 2 * PAGE.marge - 10, 9);
-      self.ensure(lignes.length * 4.4 + 1.5);
+      self.ensure(lignes.length * 5.2 + 1.5);
       d.setFillColor.apply(d, rgb(it.couleur, [192, 57, 43])); d.circle(PAGE.marge + 2.6, self.y - 1.3, 2.3, 'F');
       self._sans(true, 6.8); d.setTextColor(255, 255, 255); d.text(String(it.n || i + 1), PAGE.marge + 2.6, self.y - 0.25, { align: 'center' });
-      lignes.forEach(function (l) { d.setTextColor.apply(d, COULEURS.encre); self._ligneRiche(l, PAGE.marge + 8, self.y, 9); self.y += 4.4; });
+      lignes.forEach(function (l) { self._ligneRiche(l, PAGE.marge + 8, self.y, 9, COULEURS.moyen); self.y += 5.2; });
       self.y += 1;
     });
     this.y += 2;
@@ -679,7 +683,7 @@
     var lignes = (c.lignes || []).filter(Boolean).map(function (l) { return self._lignesRiches(l, wi, 8.6); });
     var texte = c.texte ? String(c.texte).replace(/\r/g, '').split('\n').map(function (l) { return self._lignesRiches(l.replace(/\*\*/g, ''), wi, 9); }) : [];
     var photos = (c.photos || []).filter(Boolean).slice(0, 4), hp = photos.length ? 26 : 0;
-    var h = pad + titre.length * 4.8 + lignes.reduce(function (s, l) { return s + l.length * 4; }, 0) + (texte.length ? 1.5 + texte.reduce(function (s, l) { return s + Math.max(1, l.length) * 4.3; }, 0) : 0) + (hp ? hp + 2 : 0) + pad - 1;
+    var h = pad + titre.length * 5.2 + lignes.reduce(function (s, l) { return s + l.length * 4.6; }, 0) + (texte.length ? 1.5 + texte.reduce(function (s, l) { return s + Math.max(1, l.length) * 5; }, 0) : 0) + (hp ? hp + 2 : 0) + pad - 1;
     if (h > PAGE.bas - PAGE.haut - 4) {   // trop longue pour une page : sans cadre, coupée entre deux lignes
       this.texte('**' + String(c.titre || '') + '**' + (c.droite ? ' — ' + c.droite : ''));
       (c.lignes || []).forEach(function (l) { if (l) self.texte(l, { taille: 8.6, apres: 0.4 }); });
@@ -697,9 +701,9 @@
       d.setFillColor.apply(d, COULEURS.total); d.roundedRect(x + W - pad - wd, y - 3.4, wd, 4.8, 1, 1, 'F');
       d.setTextColor.apply(d, COULEURS.titre); d.text(String(c.droite), x + W - pad - 2, y - 0.1, { align: 'right' });
     }
-    titre.forEach(function (l) { d.setTextColor.apply(d, COULEURS.titre); self._ligneRiche(l, xi, y, 10); y += 4.8; });
-    lignes.forEach(function (lg) { lg.forEach(function (l) { d.setTextColor.apply(d, COULEURS.discret); self._ligneRiche(l, xi, y, 8.6); y += 4; }); });
-    if (texte.length) { y += 1.5; texte.forEach(function (lg) { if (!lg.length) { y += 4.3; return; } lg.forEach(function (l) { d.setTextColor.apply(d, COULEURS.encre); self._ligneRiche(l, xi, y, 9); y += 4.3; }); }); }
+    titre.forEach(function (l) { self._ligneRiche(l, xi, y, 10, COULEURS.titre); y += 5.2; });
+    lignes.forEach(function (lg) { lg.forEach(function (l) { self._ligneRiche(l, xi, y, 8.8, COULEURS.discret); y += 4.6; }); });
+    if (texte.length) { y += 1.5; texte.forEach(function (lg) { if (!lg.length) { y += 5; return; } lg.forEach(function (l) { self._ligneRiche(l, xi, y, 9.2, COULEURS.corps); y += 5; }); }); }
     if (hp) {
       var yp = y - 2;
       photos.forEach(function (src, k) {
