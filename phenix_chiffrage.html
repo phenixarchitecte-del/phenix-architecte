@@ -1992,6 +1992,7 @@ if (window.parent !== window) {
     <div class="form-row">
       <div class="form-group"><label>Type de projet</label>
         <select id="f-type">
+          <option value="">— À préciser —</option>
           <option>Rénovation complète</option>
           <option>Extension / Surélévation</option>
           <option>Construction neuve</option>
@@ -4250,11 +4251,27 @@ function openNewChantierModal(){state.editingChantierIdx=null;clearChantierForm(
   document.getElementById('modal-chantier').classList.add('open');
   loadProjetsFromDossier();
 }
+/* [03/12/2026] Type de projet : vide = « À préciser » ; un type venu de Dossier qui n'est pas dans la liste est reconnu (neuf, maison neuve…) ou ajouté tel quel */
+function _fTypeNorm(t){
+  t = String(t || '').trim(); if (!t) return '';
+  const n = t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (/neuf|neuve|construction|ccmi|maison individuelle/.test(n)) return 'Construction neuve';
+  if (/extension|surelev|agrandissement/.test(n)) return 'Extension / Surélévation';
+  if (/rehabilit/.test(n)) return 'Réhabilitation';
+  if (/amenagement|interieur/.test(n)) return 'Aménagement intérieur';
+  if (/renov/.test(n)) return 'Rénovation complète';
+  return t;
+}
+function _fTypeRegler(t){
+  const sel = document.getElementById('f-type'), v = _fTypeNorm(t);
+  if (v && ![...sel.options].some(o => o.value === v)) { const o = document.createElement('option'); o.value = o.textContent = v; sel.appendChild(o); }
+  sel.value = v;
+}
 function editChantier(i){
   state.editingChantierIdx=i;
   const c=state.chantiers[i];
   document.getElementById('f-nom').value=c.nom||'';
-  document.getElementById('f-type').value=c.type||'Rénovation complète';
+  _fTypeRegler(c.type||'');   // [03/12/2026] plus de « Rénovation complète » par défaut (ex. Raymond, maison neuve)
   document.getElementById('f-surface').value=c.surface||'';
   document.getElementById('f-adresse').value=c.adresse||'';
   document.getElementById('f-client').value=c.client||'';
@@ -4317,7 +4334,7 @@ function importFromDossier() {
   const typeMap = { 'Rénovation':'Rénovation complète','Extension':'Extension / Surélévation','Neuf':'Construction neuve','Réhabilitation':'Réhabilitation','Aménagement':'Aménagement intérieur' };
   const fType = document.getElementById('f-type');
   const mappedType = Object.entries(typeMap).find(([k]) => (d.type||'').includes(k));
-  if (mappedType) fType.value = mappedType[1];
+  if (mappedType) fType.value = mappedType[1]; else _fTypeRegler(d.type || d.typeProjet || '');
   // Phase
   const fPhase = document.getElementById('f-phase');
   const phaseMap = {'ESQ':'Esquisse','APS':'APS','APD':'APD','DCE':'DCE','ACT':'Travaux','DET':'Travaux','AOR':'Travaux'};
