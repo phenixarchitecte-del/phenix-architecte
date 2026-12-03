@@ -713,7 +713,8 @@ if (window.parent !== window) {
           <div id="cctp-card-sub" style="font-size:12px;color:var(--text3);margin-top:2px"></div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn btn-sm btn-primary" onclick="cctplOuvrir()">📄 CCTP par lot</button>
+          <button class="btn btn-sm btn-primary" onclick="cctpProduire()" title="Produit d'un coup le CCTP général et le CCTP de chaque lot (modèle repris de vos postes), puis le PDF complet">📄 CCTP</button>
+          <button class="btn btn-sm btn-outline" onclick="cctplOuvrir()">✏️ Voir / modifier par lot</button>
           <button class="btn btn-sm btn-outline" onclick="cctpOuvrirGeneral()"><i class="ti ti-file-text" aria-hidden="true"></i>CCTP général</button>
           <button class="btn btn-sm btn-outline" id="cctp-btn-tout" onclick="cctpGenererTout()">✨ Rédiger les manquants avec l'IA</button>
           <button class="btn btn-sm btn-outline" onclick="cctpExportPDF('tous')"><i class="ti ti-file-export" aria-hidden="true"></i>CCTP complet (PDF)</button>
@@ -3549,6 +3550,18 @@ function cctplPreparerManquants(){
   saveState(); try { _cctpRenderChantier(); renderLotsTableOrCards(); } catch(e){}
   cctplRender(); showToast(n ? '✓ ' + n + ' CCTP préparé(s) avec le modèle : relisez-les' : 'Tous les CCTP sont déjà rédigés');
 }
+/* [03/12/2026] Maxime : UN bouton « CCTP » qui produit directement le CCTP général et tous les CCTP de lot (PDF complet).
+   Les CCTP déjà rédigés ou modifiés sont gardés ; ceux qui manquent sont préparés avec le modèle. */
+async function cctpProduire(){
+  const c = _centC(); if (!c){ showToast('⚠️ Sélectionnez un projet'); return; }
+  let n = 0;
+  if (!(c.cctp && c.cctp.general)) { c.cctp = Object.assign({}, c.cctp || {}, { general: cctpModeleGeneral(c), date: new Date().toLocaleDateString('fr-FR') }); n++; }
+  (c.lots || []).forEach(l => { if (!l.exclu && !l.cctp) { l.cctp = cctpModeleLot(c, l); n++; } });
+  if (n) { saveState(); try { _cctpRenderChantier(); renderLotsTableOrCards(); } catch(e){} }
+  await cctpExportPDF('tous');
+  if (n) showToast('📄 CCTP produit : ' + n + ' partie(s) préparée(s) avec le modèle, à relire dans « Voir / modifier par lot »');
+}
+window.cctpProduire = cctpProduire;
 Object.assign(window, { cctplOuvrir, cctplEditer, cctplModele, cctplIA, cctplEnregistrer, cctplGeneralModele, cctplPreparerManquants });
 
 // ── Chantier : carte de synthèse + CCTP général ──────────────
