@@ -80,6 +80,12 @@ window._fbContrat = {
   },
   async completerFicheProjet(pid, champs) { await setDoc(doc(db, 'phenix_projets', String(pid)), champs, { merge: true }); },
   async listProjets() { const snap = await getDocs(collection(db, 'phenix_projets')); return snap.docs.map(d => Object.assign({ _id: d.id }, d.data())); },
+  // [Contrat 03/12/2026] tous les devis du dossier (signés en premier, du plus récent au plus ancien) pour « Insérer un devis »
+  async devisDuProjet(pid) {
+    const snap = await getDocs(query(collection(db, 'phenix_factures'), where('type', '==', 'devis')));
+    return snap.docs.map(d => Object.assign({ _id: d.id }, d.data())).filter(f => String(f.projetId) === String(pid) && f.statut !== 'remplace')
+      .sort((a, b) => (b.statut === 'accepte') - (a.statut === 'accepte') || String(b.dateEmission || '').localeCompare(String(a.dateEmission || '')));
+  },
   async devisAccepte(pid) {
     const snap = await getDocs(query(collection(db, 'phenix_factures'), where('type', '==', 'devis')));
     const l = snap.docs.map(d => d.data()).filter(f => String(f.projetId) === String(pid) && f.statut === 'accepte');
@@ -347,7 +353,7 @@ if (window.parent !== window) {
         <div class="info-field" style="grid-column:span 2"><div class="lbl">Adresse du projet</div><input class="pj-in" data-k="adresse" id="i-adresse" placeholder="N° et rue, code postal, commune"></div>
         <div class="info-field"><div class="lbl">Téléphone</div><input class="pj-in" data-k="tel" id="i-tel"></div>
         <div class="info-field" style="grid-column:span 2"><div class="lbl">E-mail du client</div><input class="pj-in" data-k="email" id="i-email" type="email"></div>
-        <div class="info-field"><div class="lbl">Devis signé</div><div class="val" id="i-devis">—</div></div>
+        <div class="info-field" style="grid-column:span 2"><div class="lbl">Devis signé</div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="val" id="i-devis">—</div><button type="button" class="btn btn-sm" id="btn-devis" onclick="choisirDevis()" title="Insérer dans le contrat un devis du dossier (le dernier signé, une version modifiée…)">📎 Insérer un devis</button></div></div>
     </div>
 
     <div class="card">
@@ -803,6 +809,43 @@ function loadHandoff(){
   afficherProjet();
   if (currentProjet && currentProjet.honoraires) document.getElementById('f-montant').value = currentProjet.honoraires;
 }
+
+/* [Contrat 03/12/2026] « 📎 Insérer un devis » : Maxime choisit le devis du dossier à mettre dans le contrat (le dernier signé, une version modifiée…).
+   Le contrat reprend son numéro, sa date, son montant HT (honoraires) et ses lignes (montants par mission → échéancier et répartition par phase). */
+async function choisirDevis(){
+  if (!currentProjet || !currentProjet.projetId) { toast('Choisissez d’abord un projet.'); return; }
+  let L = [];
+  try { L = await window._fbContrat.devisDuProjet(currentProjet.projetId); } catch (e) { toast('⛔ Devis illisibles pour le moment'); return; }
+  const fermer = () => { const o = document.getElementById('dv-choix'); if (o) o.remove(); };
+  fermer();
+  const o = document.createElement('div'); o.id = 'dv-choix';
+  o.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(5,12,25,.55);display:flex;align-items:center;justify-content:center;padding:16px';
+  const lib = { accepte:'Signé', en_attente:'En attente', refuse:'Refusé' };
+  o.innerHTML = '<div style="background:var(--surface,#fff);color:var(--text,#0f1e3d);border-radius:12px;max-width:560px;width:100%;max-height:80vh;overflow:auto;padding:18px 20px;box-shadow:0 10px 40px rgba(0,0,0,.35)">' +
+    '<div style="font-size:16px;font-weight:700;margin-bottom:4px">Insérer un devis dans le contrat</div>' +
+    '<div style="font-size:12.5px;opacity:.75;margin-bottom:12px">Le contrat reprend le numéro, la date, le montant HT et les montants par mission du devis choisi.</div>' +
+    (L.length ? L.map((d, i) => '<button type="button" data-i="' + i + '" style="display:block;width:100%;text-align:left;border:1px solid var(--border,#c8d4e2);border-radius:9px;padding:10px 12px;margin-bottom:8px;background:transparent;color:inherit;cursor:pointer;font:inherit">' +
+      '<b>Devis n° ' + escH(d.numero || '—') + '</b>' + (d.dateEmission ? ' du ' + escH(dateFR(d.dateEmission)) : '') + ' · ' + escH(euro(parseFloat(d.montantHt) || 0)) + ' HT' +
+      '<span style="float:right;font-size:12px;font-weight:600">' + escH(lib[d.statut] || d.statut || '') + '</span>' +
+      (contratMeta.devis && contratMeta.devis.numero && String(contratMeta.devis.numero) === String(d.numero) ? '<div style="font-size:12px;opacity:.75">✓ Devis actuellement dans le contrat</div>' : '') + '</button>').join('')
+      : '<div style="font-size:13px;padding:10px 0">Aucun devis pour ce dossier. Créez-le ou importez le PDF signé dans Phénix Dossier (fiche du projet › « Importer le devis signé »).</div>') +
+    '<div style="text-align:right;margin-top:6px"><button type="button" class="btn btn-sm" id="dv-annuler">Fermer</button></div></div>';
+  document.body.appendChild(o);
+  o.addEventListener('click', ev => { if (ev.target === o) fermer(); });
+  document.getElementById('dv-annuler').onclick = fermer;
+  o.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
+    const d = L[+b.dataset.i]; if (!d) return;
+    if (d.statut !== 'accepte' && !confirm('Ce devis n’est pas marqué « signé » dans Dossier. L’insérer quand même dans le contrat ?')) return;
+    const lignes = Array.isArray(d.lignes) ? d.lignes.map(l => ({ libelle: String(l.libelle || l.designation || ''), montantHt: numFR(l.montantHt) })) : [];
+    contratMeta.devis = { numero: String(d.numero || ''), date: String(d.dateEmission || ''), montantHt: parseFloat(d.montantHt) || 0, lignes };
+    const m = document.getElementById('f-montant'); if (m && contratMeta.devis.montantHt) m.value = contratMeta.devis.montantHt;
+    echeState = null;   // l'échéancier repart des montants par mission du nouveau devis
+    fermer(); afficherProjet();
+    try { renderRepartition(false); renderDecompte(); renderEche(); } catch (e) {}
+    toast('✓ Devis n° ' + (d.numero || '—') + ' inséré dans le contrat — pensez à enregistrer');
+  });
+}
+window.choisirDevis = choisirDevis;
 
 // Lignes du devis signé (montants par mission) : lues dans la facturation de Dossier si le contrat ne les a pas encore
 async function chargerLignesDevis(){
