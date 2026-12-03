@@ -20,6 +20,7 @@
  PHÉNIX — ESPACE CLIENT (phenix_client.html)
 ──────────────────────────────────────────────────────────────────────
  HISTORIQUE DES MODIFICATIONS
+ 03/12/2026 — [Planning client] « Planning des entreprises » dans Avancement (d.planning publié par Chiffrage) ; [Carnet = visite iso] si une visite 3D est déposée, le carnet ouvre la visite iso.
  27/11/2026 — [Statuts client v2] 52 statuts (S01 à S52) : petit texte sous le titre, et dessous les compteurs (devis, décennales, contrats), pièces de la
    déclaration, dommages-ouvrage, délai de recours, étapes du chantier, dernier compte rendu, constat, réserves, garanties et règlement de l'étape (d.suivi).
  25/11/2026 — [Conversation] « Le fil » montre aussi les échanges avec Phénix (messages de l'espace, réponses de Phénix par mail ou SMS) et
@@ -550,6 +551,8 @@ function ouvrirVisite(url) {
 // sortie du plein écran par le geste du téléphone : la visite reste ouverte, le bouton retour aussi
 window.addEventListener('popstate', () => fermerVisite(true));
 function ouvrirCarnet() {
+  // [Carnet = visite iso 03/12/2026] Maxime : « sur le carnet on avait mis la vue iso » → si une visite 3D est déposée, le carnet l'ouvre
+  if ((S.dossier || {}).visiteUrl) { ouvrirVisite(S.dossier.visiteUrl); return; }
   const d = S.dossier || {}, pid = String(S.apercu ? S.apercuPid : (S.acces && S.acces.projetId) || '');
   if (!pid || !window.PhenixCarnetVue) { toast('Le carnet se charge, réessayez dans un instant.'); return; }
   const wm = document.querySelector('.wm'), img = wm ? wm.getAttribute('src') : '';
@@ -616,11 +619,32 @@ function htmlAvancement(d) {
         ${action}
       </div>
       ${htmlSuivi(d)}
+      ${htmlPlanning(d)}
       ${d.texte ? `<details class="pq" style="margin-top:30px"><summary>${IC.chev}Pourquoi cela prend-il ce temps ?</summary><p class="voile" style="padding:8px 10px;margin-left:-10px">${liens(d.texte)}</p></details>` : ''}
     </section>
     ${htmlParcours(d)}
     <p class="meta" style="margin-top:30px">Mis à jour ${esc(dateFr(d.majAt) ? dateFr(d.majAt).toLowerCase() : '')} · <button class="btn-discret" id="dec" style="font-size:11px;min-height:44px;padding:0 6px">Se déconnecter</button></p>
   </main>`;
+}
+/* [Planning client 03/12/2026] Maxime : « les plannings qui ont été pris doivent s'afficher dans l'espace client ».
+   d.planning = [{ lot, entreprise, debut, fin, propose? }] publié par Chiffrage (dates d'intervention). Jamais de montant.
+   L'état est écrit en toutes lettres (terminé, en cours, à venir, à confirmer) : rien n'est porté par la couleur seule. */
+function htmlPlanning(d) {
+  const pl = (d.planning || []).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x.debut || '') && /^\d{4}-\d{2}-\d{2}$/.test(x.fin || ''));
+  if (!pl.length) return '';
+  const auj = new Date().toISOString().slice(0, 10);
+  const dc = iso => new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  const t0 = Date.parse(pl.reduce((a, x) => x.debut < a ? x.debut : a, pl[0].debut)), t1 = Date.parse(pl.reduce((a, x) => x.fin > a ? x.fin : a, pl[0].fin)) + 864e5, tt = Math.max(864e5, t1 - t0);
+  const pct = iso => Math.max(0, Math.min(100, (Date.parse(iso) - t0) / tt * 100));
+  const lignes = pl.map(x => {
+    const et = x.propose ? ['at', 'à confirmer'] : x.fin < auj ? ['ok', '✓ terminé'] : x.debut <= auj ? ['ok', 'en cours'] : ['at', 'à venir'];
+    const g = pct(x.debut), w = Math.max(1.5, pct(x.fin) + 100 * 864e5 / tt - g);
+    return `<div class="l" style="flex-wrap:wrap"><span><span style="color:var(--t1)">${esc(x.lot)}</span>${x.entreprise ? `<span style="display:block;font-size:11.5px;color:var(--t4)">${esc(x.entreprise)}</span>` : ''}</span>
+      <span class="e ${et[0]}">du ${esc(dc(x.debut))} au ${esc(dc(x.fin))}<span style="display:block;font-size:11px">${et[1]}</span></span>
+      <span aria-hidden="true" style="flex-basis:100%;height:6px;position:relative;border-radius:3px;background:var(--line)"><span style="position:absolute;top:0;bottom:0;left:${g.toFixed(1)}%;width:${w.toFixed(1)}%;border-radius:3px;${x.propose ? 'border:1px dashed var(--or2)' : 'background:var(--or2)'}"></span></span></div>`;
+  }).join('');
+  return `<div class="sv" style="margin-top:22px"><span class="t">Planning des entreprises</span>${lignes}
+    <span style="font-size:11px;color:var(--t4);margin-top:4px">Dates données par chaque entreprise ; elles peuvent encore bouger un peu selon l’avancement du chantier.</span></div>`;
 }
 /* ═══ [Statuts client v2 — 27/11/2026] ce qui s'affiche sous le statut : compteurs, pièces, dommages-ouvrage, étapes du chantier,
    règlement de l'étape. Données : d.elements (liste du statut) et d.suivi (mis à jour depuis Phénix Dossier, Chiffrage et Chantier). Jamais de montant. ═══ */

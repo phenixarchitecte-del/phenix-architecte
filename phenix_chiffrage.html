@@ -7,6 +7,7 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 03/12/2026 — [Planning client] dates d'intervention des lots publiées dans l'espace client (phenix_client_dossiers/{projetId}.planning, sans montant), à chaque enregistrement des dates et à chaque réponse d'entreprise.
  03/12/2026 — [Dossier marché] bouton « 📦 Envoyer le dossier marché » : PDF générés, lien personnel par partie (phenix_marche.html, collection phenix_marche), brouillons de mail un par un, suivi d'ouverture.
  26/11/2026 — [Carnet unique] Le carnet ne s'ouvre plus dans Chiffrage (ni page intégrée, ni bouton « Carnet » sur les projets, ni « Ouvrir le Carnet
    au client ») : un seul endroit, Dossier › fiche › Espace client › Carnet et maquette. La page devient « Chiffrer le carnet » : état des choix,
@@ -3930,6 +3931,7 @@ function interEnregistrer(){
     interFixer(l, d, f); if (d) n++; });
   saveState(); renderLotsTableOrCards(); _contratRenderChantier(); if (state.currentLot !== null) contratLotRefresh();
   closeModal('modal-inter'); showToast('✓ Dates enregistrées pour ' + n + ' lot' + (n > 1 ? 's' : ''));
+  try { clientPlanningPublier(c); } catch (e) {}
 }
 function contratEnregistrerFermer(){ if (contratEnregistrer()) contratFermer(); }
 function contratExporterDepuisModal(){
@@ -9223,7 +9225,28 @@ async function dlkNote(i, v){
   const lien = _dlkLien(c, g);
   if (_dlkActif(lien) && (lien.message || '') !== v) { try { const r = await _phenixFbRefs(); await r.setDoc(r.doc(r.db, DLK_COL, lien.token), { message:v }, { merge:true }); lien.message = v; showToast('Note mise à jour sur le lien de ' + g.nom); } catch (e) { showToast('⛔ Note non transmise au lien'); } }
 }
+/* [Planning client 03/12/2026] Maxime : « les plannings qui ont été pris doivent s'afficher dans l'espace client ».
+   Dates d'intervention fermes de chaque lot (et dates proposées, marquées comme telles) → phenix_client_dossiers/{projetId}.planning.
+   Jamais de montant. Rien n'est écrit si l'espace client du dossier n'existe pas encore. */
+async function clientPlanningPublier(c){
+  if (!c || !c.projetId) return;
+  const pl = [];
+  (c.lots || []).forEach(l => { if (l.exclu) return;
+    const it = interLot(l), pr = l.datesProposees, nom = l.nom || 'Lot', ent = lotEntrepriseNom(l) || '';
+    if (it && !it.approx) pl.push({ lot:nom, entreprise:ent, debut:it.debut, fin:it.fin });
+    else if (pr && _dlkOk(pr.debut) && _dlkOk(pr.fin)) pl.push({ lot:nom, entreprise:ent, debut:pr.debut, fin:pr.fin, propose:true }); });
+  pl.sort((a, b) => a.debut.localeCompare(b.debut) || a.fin.localeCompare(b.fin));
+  const sig = JSON.stringify(pl), k = String(c.projetId); window._planClient = window._planClient || {}; if (window._planClient[k] === sig) return;
+  try {
+    const r = await _phenixFbRefs(), ref = r.doc(r.db, 'phenix_client_dossiers', String(c.projetId)), x = await r.getDoc(ref);
+    if (!x.exists()) return;
+    if (JSON.stringify(x.data().planning || []) !== sig) await r.setDoc(ref, { planning:pl, planningMaj:new Date().toISOString() }, { merge:true });
+    window._planClient[k] = sig;
+  } catch (e) { console.warn('Planning client non publié', e); }
+}
+window.clientPlanningPublier = clientPlanningPublier;
 async function dlkMajPlanning(c){
+  clientPlanningPublier(c);
   if (!c) return; let r; try { r = await _phenixFbRefs(); } catch (e) { return; }
   for (const g of _dlkGroupes(c)) {
     const lien = _dlkLien(c, g); if (!_dlkActif(lien)) continue;
