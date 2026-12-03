@@ -3233,7 +3233,7 @@ RÈGLES :
 - AUCUN prix, AUCUN montant. Les quantités viennent des postes chiffrés fournis : ne les contredis jamais et ne les invente pas.
 - N'invente aucune donnée du site (dimensions, état des existants, nature du sol…). Si une information manque, écris « à confirmer sur site » ou « selon relevé contradictoire ».
 - RÉFÉRENCES : cite UNIQUEMENT les textes, DTU et normes figurant dans la section « RÉFÉRENCES AUTORISÉES » fournie avec la demande, en recopiant exactement leur numéro. N'en ajoute aucun autre : pour toute autre exigence, écris « selon les DTU et règles de l'art en vigueur ». Ne cite jamais de numéro d'article, de DTU ou de norme absent de cette liste. Précise que les DTU s'appliquent « dans leur version en vigueur à la date de signature du marché ».
-- Matériaux : écris « ou équivalent » sauf si une marque est imposée par le maître d'ouvrage, avec obligation de soumettre l'équivalent à l'approbation du maître d'œuvre avant commande.
+- Matériaux et produits (y compris produits de traitement, biocides, produits chimiques) : exige seulement qu'ils soient conformes aux normes françaises et européennes en vigueur, titulaires des agréments ou certifications requis et autorisés à la vente et à l'usage en France, sous la seule responsabilité de l'entreprise. Écris « ou équivalent » sauf si une marque est imposée par le maître d'ouvrage. N'écris JAMAIS que le maître d'œuvre contrôle, agrée, approuve ou valide les produits, leur qualité, leurs fiches techniques ou des échantillons avant commande : Phénix-Architecture n'est pas spécialiste des produits.
 - Le maître d'œuvre est « Phénix-Architecture ». N'écris jamais « architecte » pour le désigner.
 - Prends en compte l'explication du chantier et les contraintes techniques fournies : elles doivent se retrouver dans les prescriptions.
 - Texte brut structuré : « ## » pour un chapitre numéroté, « ### » pour un sous-titre, « - » pour une puce, **gras** autorisé. Pas de tableau, pas d'autre syntaxe markdown.`;
@@ -3458,7 +3458,7 @@ function cctpModeleLot(c, l){
     ...postes.map(p => '- ' + String(p.n).replace(/\s+/g, ' ').trim() + qte(p)),
     'Les quantités sont données à titre indicatif : l’entreprise les vérifie sur place et sur plans. Toutes les sujétions nécessaires au parfait achèvement des ouvrages sont réputées comprises dans son prix.',
     '## 4. Matériaux et fournitures',
-    'Les matériaux sont neufs, de première qualité, conformes aux normes en vigueur et porteurs du marquage CE lorsqu’il est obligatoire. Les produits sous avis technique sont mis en œuvre dans leur domaine d’emploi. Toute substitution est soumise à l’accord préalable du maître d’œuvre, sur présentation des fiches techniques ; des échantillons peuvent être demandés.',
+    'Les matériaux et produits mis en œuvre, y compris les produits de traitement, sont neufs, conformes aux normes françaises et européennes en vigueur, porteurs du marquage CE lorsqu’il est obligatoire, titulaires des agréments ou certifications requis et autorisés à la vente et à l’usage en France. Leur choix, leur commande et leur conformité relèvent de la seule responsabilité de l’entreprise.',
     '## 5. Mise en œuvre',
     'Les ouvrages sont exécutés selon les DTU, les règles de l’art et les prescriptions des fabricants. L’entreprise prend connaissance des lieux, des existants et des ouvrages des autres lots ; elle protège ses ouvrages et les existants jusqu’à la réception et signale par écrit au maître d’œuvre toute anomalie avant d’intervenir.',
     '## 6. Coordination avec les autres lots',
@@ -3491,7 +3491,7 @@ function cctpModeleGeneral(c){
   ].join('\n');
 }
 let _cctplIdx = null;
-function cctplOuvrir(){ const c = _centC(); if (!c){ showToast('⚠️ Sélectionnez un projet'); return; } cctplRender(); document.getElementById('modal-cctpl').classList.add('open'); }
+function cctplOuvrir(){ const c = _centC(); if (!c){ showToast('⚠️ Sélectionnez un projet'); return; } cctpMigrer(c); cctplRender(); document.getElementById('modal-cctpl').classList.add('open'); }
 function cctplRender(){
   const c = _centC(), el = document.getElementById('cctpl-liste'); if (!c || !el) return;
   const gen = !!(c.cctp && c.cctp.general);
@@ -3552,9 +3552,18 @@ function cctplPreparerManquants(){
 }
 /* [03/12/2026] Maxime : UN bouton « CCTP » qui produit directement le CCTP général et tous les CCTP de lot (PDF complet).
    Les CCTP déjà rédigés ou modifiés sont gardés ; ceux qui manquent sont préparés avec le modèle. */
+/* [03/12/2026] Maxime ne contrôle pas les produits (pas spécialiste des produits chimiques) : l'ancienne phrase du modèle est remplacée dans les CCTP déjà produits */
+const CCTP_PHRASE_ANCIENNE = 'Les matériaux sont neufs, de première qualité, conformes aux normes en vigueur et porteurs du marquage CE lorsqu’il est obligatoire. Les produits sous avis technique sont mis en œuvre dans leur domaine d’emploi. Toute substitution est soumise à l’accord préalable du maître d’œuvre, sur présentation des fiches techniques ; des échantillons peuvent être demandés.', CCTP_PHRASE_NOUVELLE = 'Les matériaux et produits mis en œuvre, y compris les produits de traitement, sont neufs, conformes aux normes françaises et européennes en vigueur, porteurs du marquage CE lorsqu’il est obligatoire, titulaires des agréments ou certifications requis et autorisés à la vente et à l’usage en France. Leur choix, leur commande et leur conformité relèvent de la seule responsabilité de l’entreprise.';
+function cctpMigrer(c){
+  let ch = false;
+  (c.lots || []).forEach(l => { if (l.cctp && l.cctp.indexOf(CCTP_PHRASE_ANCIENNE) >= 0) { l.cctp = l.cctp.split(CCTP_PHRASE_ANCIENNE).join(CCTP_PHRASE_NOUVELLE); ch = true; } });
+  if (ch) saveState();
+  return ch;
+}
 async function cctpProduire(){
   const c = _centC(); if (!c){ showToast('⚠️ Sélectionnez un projet'); return; }
   let n = 0;
+  cctpMigrer(c);
   if (!(c.cctp && c.cctp.general)) { c.cctp = Object.assign({}, c.cctp || {}, { general: cctpModeleGeneral(c), date: new Date().toLocaleDateString('fr-FR') }); n++; }
   (c.lots || []).forEach(l => { if (!l.exclu && !l.cctp) { l.cctp = cctpModeleLot(c, l); n++; } });
   if (n) { saveState(); try { _cctpRenderChantier(); renderLotsTableOrCards(); } catch(e){} }
