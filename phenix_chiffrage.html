@@ -3235,6 +3235,7 @@ RÈGLES :
 - RÉFÉRENCES : cite UNIQUEMENT les textes, DTU et normes figurant dans la section « RÉFÉRENCES AUTORISÉES » fournie avec la demande, en recopiant exactement leur numéro. N'en ajoute aucun autre : pour toute autre exigence, écris « selon les DTU et règles de l'art en vigueur ». Ne cite jamais de numéro d'article, de DTU ou de norme absent de cette liste. Précise que les DTU s'appliquent « dans leur version en vigueur à la date de signature du marché ».
 - Matériaux et produits (y compris produits de traitement, biocides, produits chimiques) : exige seulement qu'ils soient conformes aux normes françaises et européennes en vigueur, titulaires des agréments ou certifications requis et autorisés à la vente et à l'usage en France, sous la seule responsabilité de l'entreprise. Écris « ou équivalent » sauf si une marque est imposée par le maître d'ouvrage. N'écris JAMAIS que le maître d'œuvre contrôle, agrée, approuve ou valide les produits, leur qualité, leurs fiches techniques ou des échantillons avant commande : Phénix-Architecture n'est pas spécialiste des produits.
 - Le maître d'œuvre est « Phénix-Architecture ». N'écris jamais « architecte » pour le désigner.
+- PRÉSENCE DE PHÉNIX : n'exige la présence de Phénix-Architecture (ou du maître d'œuvre) qu'aux deux seuls moments strictement nécessaires : la réception des travaux et les réunions de chantier auxquelles l'entreprise est convoquée. N'écris JAMAIS que Phénix doit être présent, assister, constater contradictoirement, réceptionner ou valider sur place les essais, autocontrôles, livraisons, réceptions de supports, mises en œuvre, traitements, tests, piquetages ou autres étapes : ces opérations sont faites et documentées par l'entreprise seule, qui en remet les justificatifs (fiches, photos, procès-verbaux).
 - Prends en compte l'explication du chantier et les contraintes techniques fournies : elles doivent se retrouver dans les prescriptions.
 - Texte brut structuré : « ## » pour un chapitre numéroté, « ### » pour un sous-titre, « - » pour une puce, **gras** autorisé. Pas de tableau, pas d'autre syntaxe markdown.`;
 
@@ -3554,9 +3555,30 @@ function cctplPreparerManquants(){
    Les CCTP déjà rédigés ou modifiés sont gardés ; ceux qui manquent sont préparés avec le modèle. */
 /* [03/12/2026] Maxime ne contrôle pas les produits (pas spécialiste des produits chimiques) : l'ancienne phrase du modèle est remplacée dans les CCTP déjà produits */
 const CCTP_PHRASE_ANCIENNE = 'Les matériaux sont neufs, de première qualité, conformes aux normes en vigueur et porteurs du marquage CE lorsqu’il est obligatoire. Les produits sous avis technique sont mis en œuvre dans leur domaine d’emploi. Toute substitution est soumise à l’accord préalable du maître d’œuvre, sur présentation des fiches techniques ; des échantillons peuvent être demandés.', CCTP_PHRASE_NOUVELLE = 'Les matériaux et produits mis en œuvre, y compris les produits de traitement, sont neufs, conformes aux normes françaises et européennes en vigueur, porteurs du marquage CE lorsqu’il est obligatoire, titulaires des agréments ou certifications requis et autorisés à la vente et à l’usage en France. Leur choix, leur commande et leur conformité relèvent de la seule responsabilité de l’entreprise.';
+/* [03/12/2026] Maxime : Phénix n'est présent qu'à la réception des travaux et aux réunions de chantier. Les phrases des CCTP déjà rédigés
+   qui exigent sa présence ailleurs (essais, autocontrôles, livraisons, supports…) sont retirées ; celles sur la réception et les réunions restent. */
+const CCTP_RE_PRESENCE = /(pr[ée]sence|assist|contradictoire|constat|en sa pr[ée]sence|convoqu)[^.!?\n]*(Ph[ée]nix|ma[iî]tre d[’']\s?[œo]e?uvre)|(Ph[ée]nix|ma[iî]tre d[’']\s?[œo]e?uvre)[^.!?\n]*(pr[ée]sent|pr[ée]sence|assist|constat|contradictoire)/i;
+const CCTP_RE_GARDER = /r[ée]ception des (travaux|ouvrages)|proc[èe]s-verbal de r[ée]ception|op[ée]rations pr[ée]alables [àa] la r[ée]ception|r[ée]union|prononc[ée]e? par le ma[iî]tre d[’']ouvrage/i;
+function cctpSansPresence(t){
+  if (!t) return t;
+  return String(t).split('\n').map(l => {
+    if (/^\s*#/.test(l)) return l;
+    const ph = l.match(/[^.!?]+[.!?]*\s*/g); if (!ph) return l;
+    const garde = ph.filter(x => !(CCTP_RE_PRESENCE.test(x) && !CCTP_RE_GARDER.test(x)));
+    if (garde.length === ph.length) return l;
+    const r = garde.join('').trim(); return r === '' || r === '-' ? null : (/^\s*-\s*$/.test(r) ? null : r);
+  }).filter(l => l !== null).join('\n');
+}
 function cctpMigrer(c){
   let ch = false;
-  (c.lots || []).forEach(l => { if (l.cctp && l.cctp.indexOf(CCTP_PHRASE_ANCIENNE) >= 0) { l.cctp = l.cctp.split(CCTP_PHRASE_ANCIENNE).join(CCTP_PHRASE_NOUVELLE); ch = true; } });
+  (c.lots || []).forEach(l => {
+    if (!l.cctp) return;
+    let t = l.cctp;
+    if (t.indexOf(CCTP_PHRASE_ANCIENNE) >= 0) t = t.split(CCTP_PHRASE_ANCIENNE).join(CCTP_PHRASE_NOUVELLE);
+    t = cctpSansPresence(t);
+    if (t !== l.cctp) { l.cctp = t; ch = true; }
+  });
+  if (c.cctp && c.cctp.general) { const g = cctpSansPresence(c.cctp.general); if (g !== c.cctp.general) { c.cctp.general = g; ch = true; } }
   if (ch) saveState();
   return ch;
 }
