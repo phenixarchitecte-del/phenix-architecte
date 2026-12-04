@@ -3632,7 +3632,7 @@ function cctpSansPresence(t){
    Source unique : l'adresse du projet de chiffrage (crayon › « Adresse / Localisation »). Vide : reprise de la fiche du dossier (Dossier).
    Les CCTP déjà rédigés reçoivent l'adresse dans leur première phrase (« opération « … », adresse »). */
 async function adressesDepuisDossier(){
-  const vides = (state.chantiers || []).filter(c => c && c.projetId && !String(c.adresse || '').trim());
+  const vides = (state.chantiers || []).filter(c => c && c.projetId && String(c.adresse || '').trim().length < 25);   // vide ou partielle (« Millery ») : complétée depuis le dossier
   if (!vides.length) return 0;
   let n = 0;
   try {
@@ -3640,7 +3640,8 @@ async function adressesDepuisDossier(){
     for (const c of vides){
       try { const ps = await getDoc(doc(db, 'phenix_projets', String(c.projetId))); if (!ps.exists()) continue;
         const p = ps.data() || {}, a = String(p.adresseProjet || p.adresseChantier || p.adresse || '').trim() || [p.cp, p.ville].filter(Boolean).join(' ').trim();
-        if (a){ c.adresse = a; n++; } } catch(e){}
+        const cur = String(c.adresse || '').trim();
+        if (a && a !== cur && (!cur || (a.length > cur.length && a.toLowerCase().indexOf(cur.toLowerCase()) >= 0))){ c.adresse = a; n++; } } catch(e){}
     }
   } catch(e){ return 0; }
   if (n){ (state.chantiers || []).forEach(c => cctpMigrer(c, true)); saveState(); try { renderChantierGrid(); } catch(e){} }
@@ -3648,11 +3649,16 @@ async function adressesDepuisDossier(){
 }
 window.adressesDepuisDossier = adressesDepuisDossier;
 function _cctpAvecAdresse(t, c){
-  const a = String(c.adresse || '').trim(), nom = String(c.nom || '').trim(); if (!a || !t || !nom) return t;
-  const marque = 'opération « ' + nom + ' »', i = t.indexOf(marque); if (i < 0) return t;
-  const suite = t.slice(i + marque.length, i + marque.length + a.length + 4);
-  if (suite.indexOf(a) >= 0 || /^\s*,\s*\S/.test(suite) && t.slice(i, i + 400).indexOf(a) >= 0) return t;
-  return t.slice(0, i + marque.length) + ', ' + a + t.slice(i + marque.length);
+  const a = String(c.adresse || '').trim(); if (!a || !t) return t;
+  if (t.indexOf(a) >= 0) return t;   // déjà présente (ou adresse tenant dans le texte)
+  const m = t.match(/opération « [^»\n]{1,120} »/);
+  if (m){ const k = t.indexOf(m[0]) + m[0].length, ap = t.slice(k), v = ap.match(/^, ([^,.\n]{1,60})/);
+    if (v && a.toLowerCase().indexOf(v[1].trim().toLowerCase()) >= 0) return t.slice(0, k) + ', ' + a + ap.slice(v[0].length);   // ancienne adresse partielle (« Millery ») remplacée
+    return t.slice(0, k) + ', ' + a + ap; }
+  // CCTP rédigé autrement (IA, texte libre) : une ligne « Adresse du chantier » sous le premier titre
+  const L = t.split('\n'), h = L.findIndex(x => /^#{1,3}\s/.test(x));
+  L.splice(h >= 0 ? h + 1 : 0, 0, (h >= 0 ? '\n' : '') + '**Adresse du chantier :** ' + a + '.');
+  return L.join('\n');
 }
 function cctpMigrer(c, sansSauver){
   let ch = false;
