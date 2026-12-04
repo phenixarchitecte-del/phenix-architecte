@@ -7,6 +7,7 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 04/12/2026 — [Rénovation IA] onglet retiré du menu ; bouton « Rénovation IA » dans Lots & Chiffrage : l'estimation est proposée directement dans le projet ouvert (y compris un projet créé depuis Dossier).
  04/12/2026 — [Mail envoyé par Phénix] dossier marché et liens de dates : chaque mail se relit dans Phénix puis part depuis contact@ (collection « mail », fonction envoyerMail) avec un lien cliquable et la signature Outlook ; « Ouvrir dans Outlook » reste possible.
  04/12/2026 — [Adresse chantier] adresse vide reprise de la fiche du dossier (Dossier) au chargement et avant CCTP / dossier marché ; les CCTP déjà rédigés reçoivent l'adresse dans leur première phrase.
  03/12/2026 — [Devis rattaché] offre reçue sans lignes (devis rattaché depuis la cloche, PDF seul) : « ✨ Lire le devis (IA) et créer le lot » ouvre le dossier et lance l'import IA du PDF ; l'offre disparaît à la confirmation.
@@ -608,7 +609,7 @@ if (window.parent !== window) {
   <div class="nav-item" onclick="showPage('metrages')" id="nav-metrages">
     <i class="ti ti-ruler-measure" aria-hidden="true"></i> Métrés / Plans
   </div>
-  <div class="nav-item" onclick="showPage('renovation')" id="nav-renovation">
+  <div class="nav-item" onclick="showPage('renovation')" id="nav-renovation" hidden style="display:none"><!-- [Rénovation IA 04/12/2026] onglet retiré : bouton dans Lots & Chiffrage -->
     <i class="ti ti-refresh" aria-hidden="true"></i> Rénovation IA
   </div>
   <div class="nav-item" onclick="showPage('neuf')" id="nav-neuf">
@@ -685,6 +686,7 @@ if (window.parent !== window) {
           <option value="">— Sélectionner un projet —</option>
         </select>
         <button class="btn btn-primary" onclick="openNewLotModal()"><i class="ti ti-plus" aria-hidden="true"></i>Nouveau lot</button>
+        <button class="btn btn-primary" onclick="chiffrageRenoIA()" style="background:linear-gradient(135deg,#6C3483,#2A5298);border-color:#c896e0" title="Estimation IA à partir du dossier PDF (existant, démoli, projet), rangée dans ce projet"><i class="ti ti-robot" aria-hidden="true"></i>Rénovation IA</button>
           <button class="btn btn-outline" onclick="exportPDF(true)" style="border-color:#4A9CC7;color:#4A9CC7"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>Devis client PDF</button>
           <button class="btn btn-outline" onclick="exportPDF(false)" style="border-color:#4A9CC7;color:#4A9CC7"><i class="ti ti-list-details" aria-hidden="true"></i>Devis client PDF (synthèse)</button>
           <button class="btn btn-outline" onclick="devisAccepteBouton()" title="Le client a signé le devis : son montant devient le montant des travaux du contrat"><i class="ti ti-circle-check" aria-hidden="true"></i>Devis accepté → contrat</button>
@@ -1655,6 +1657,7 @@ if (window.parent !== window) {
   <div class="page" id="page-renovation" style="overflow-y:auto">
     <div class="page-header">
       <div class="page-title">Rénovation IA</div>
+      <div id="reno-dest" style="font-size:13px;margin-top:4px"></div>
       <div class="page-sub">Chargez votre dossier PDF complet — l'IA détecte et analyse automatiquement chaque page (existant, démoli, projet)</div>
       <div class="page-actions">
         <button class="btn btn-primary" onclick="renoLancerIA()" id="btn-reno-analyser" style="display:none;background:linear-gradient(135deg,#6C3483,#2A5298);border-color:#c896e0"><i class="ti ti-robot"></i>Analyser par IA</button>
@@ -2880,6 +2883,7 @@ function showToast(msg){
 }
 
 function showPage(page){
+  if(page!=='renovation') window._iaDestCi = null;   // [Rénovation IA 04/12/2026]
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
   document.getElementById('page-'+page).classList.add('active');
@@ -7398,6 +7402,18 @@ function recalcIAPoste(li, pi) {
   if(totEl) totEl.textContent = "Total HT (prix d'achat, sans marge) : " + Math.round(total).toLocaleString('fr-FR') + ' €';
 }
 
+/* [Rénovation IA 04/12/2026] Maxime : « supprimer l'onglet Rénovation IA et l'intégrer dans Lots & Chiffrage ». Le bouton du projet ouvre
+   l'analyse ; le résultat est proposé directement dans CE projet (créé depuis Dossier ou non). */
+window._iaDestCi = null;
+function chiffrageRenoIA(){
+  const ci = state.currentChantier;
+  if (ci === null || ci === undefined || !state.chantiers[ci]){ showToast('⚠️ Ouvrez d’abord le projet à chiffrer'); return; }
+  window._iaDestCi = ci;
+  showPage('renovation');
+  const d = document.getElementById('reno-dest');
+  if (d) d.innerHTML = '<button class="btn btn-sm btn-outline" onclick="window._iaDestCi=null;showPage(\'chiffrage\')">← Retour à Lots & Chiffrage</button> <span style="margin-left:8px">Le chiffrage sera proposé dans le projet <b>« ' + esc_dpgf(state.chantiers[ci].nom || '') + ' »</b>.</span>';
+}
+window.chiffrageRenoIA = chiffrageRenoIA;
 function onIAChantierChange() {
   const val = document.getElementById('ia-dest-chantier').value;
   // Masquer le formulaire si un chantier existant est sélectionné
@@ -7516,6 +7532,7 @@ function confirmerImportIA() {
   closeModal('modal-ia-resultats');
   renderChantierGrid();
   renderChantierSelects();
+  if (window._iaDestCi != null && window._iaDestCi === ci){ window._iaDestCi = null; try { selectChantier(ci); showPage('chiffrage'); } catch(e){} }
   // Réinitialiser le formulaire pour la prochaine fois
   document.getElementById('ia-chantier-nom').value = '';
   document.getElementById('ia-chantier-client').value = '';
@@ -7712,6 +7729,10 @@ function _ouvrirModalResultats(data) {
   // Nom de chiffrage par défaut (l'utilisateur peut le modifier avant d'importer)
   const nomChiffrageEl = document.getElementById('ia-nom-chiffrage');
   if(nomChiffrageEl) nomChiffrageEl.value = 'Chiffrage du ' + new Date().toLocaleDateString('fr-FR');
+  if (window._iaDestCi != null && state.chantiers[window._iaDestCi]){   // [Rénovation IA 04/12/2026] lancée depuis le projet : destination = ce projet
+    selC.value = String(window._iaDestCi); document.getElementById('ia-new-chantier-form').style.display = 'none';
+    if (nomChiffrageEl) nomChiffrageEl.value = 'Rénovation IA du ' + new Date().toLocaleDateString('fr-FR');
+  }
 
   // Pré-remplir le formulaire depuis les données IA
   const nomAutoClient = (menus.portes_entree?.[0]?.designation||'').replace(/PE.*/,'').trim();
