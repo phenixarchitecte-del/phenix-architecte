@@ -827,7 +827,15 @@
     // [Dossier marché 03/12/2026] si PhenixPDF.capture est un tableau, le PDF y est rangé (base64) au lieu d'être téléchargé
     var cap = global.PhenixPDF && global.PhenixPDF.capture;
     if (Array.isArray(cap)) { cap.push({ nom: nomFichier, b64: this.doc.output('datauristring').split(',')[1] }); return; }
-    this.doc.save(nomFichier);
+    // [Nom de fichier 04/12/2026] Maxime : plus de « (1) », « (2) » ajoutés par le navigateur quand un PDF du même nom est déjà
+    // dans Téléchargements : chaque édition porte sa date et son heure (« … – 04-12-2026 11h12.pdf »), donc un nom unique.
+    this.doc.save(P._nomDate(nomFichier));
+  };
+  P._nomDate = function (nom) {
+    var n = String(nom || 'document.pdf'), d = new Date(), z = function (x) { return (x < 10 ? '0' : '') + x; };
+    var tag = z(d.getDate()) + '-' + z(d.getMonth() + 1) + '-' + d.getFullYear() + ' ' + z(d.getHours()) + 'h' + z(d.getMinutes()) + (d.getSeconds() ? z(d.getSeconds()) : '');
+    var base = n.replace(/\.pdf$/i, '');
+    return base + ' – ' + tag + '.pdf';
   };
 
   global.PhenixPDF = {
