@@ -7,6 +7,7 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 04/12/2026 — [Mail envoyé par Phénix] « ② Relire et envoyer les mails » : une seule fenêtre avec tous les mails (un par destinataire, rendu réel avec lien bleu), cases à cocher, texte modifiable, un bouton « Envoyer ».
  04/12/2026 — [Rénovation IA] onglet retiré du menu ; bouton « Rénovation IA » dans Lots & Chiffrage : l'estimation est proposée directement dans le projet ouvert (y compris un projet créé depuis Dossier).
  04/12/2026 — [Mail envoyé par Phénix] dossier marché et liens de dates : chaque mail se relit dans Phénix puis part depuis contact@ (collection « mail », fonction envoyerMail) avec un lien cliquable et la signature Outlook ; « Ouvrir dans Outlook » reste possible.
  04/12/2026 — [Adresse chantier] adresse vide reprise de la fiche du dossier (Dossier) au chargement et avant CCTP / dossier marché ; les CCTP déjà rédigés reçoivent l'adresse dans leur première phrase.
@@ -2101,7 +2102,7 @@ if (window.parent !== window) {
 <div class="modal-overlay" id="modal-marche">
   <div class="modal" style="max-width:760px;width:96%;max-height:92vh;overflow-y:auto">
     <div class="modal-title">📦 Envoyer le dossier marché</div>
-    <div style="font-size:12.5px;color:var(--text2);margin-bottom:8px">① génère tous les PDF et met en ligne un lien personnel, sans compte, pour chaque partie. ② fait relire chaque mail puis l’envoie depuis contact@, avec un lien cliquable et ta signature. Chaque entreprise ne voit que ses propres documents.</div>
+    <div style="font-size:12.5px;color:var(--text2);margin-bottom:8px">① génère tous les PDF et met en ligne un lien personnel, sans compte, pour chaque partie. ② ouvre tous les mails dans une seule fenêtre, tels qu’ils arriveront (lien bleu, ta signature) : tu décoches, tu modifies si besoin, puis un clic les envoie depuis contact@. Chaque entreprise ne voit que ses propres documents.</div>
     <div id="marche-liste"></div>
     <div class="modal-actions" style="flex-wrap:wrap">
       <button class="btn btn-outline" onclick="closeModal('modal-marche')">Fermer</button>
@@ -9425,6 +9426,12 @@ function _mailHtml(corps, sig){
   const blocs = String(corps || '').split(/\n{2,}/).map(b => '<p style="margin:0 0 12px">' + b.split('\n').map(lien).join('<br>') + '</p>').join('');
   return '<div style="font-family:Aptos,Calibri,Helvetica,sans-serif;font-size:12pt;color:#1b1b1b;line-height:1.45">' + blocs + '</div>' + (sig || '');
 }
+async function _mailEnvoyerServeur(to, su, co, origine){
+  const r = await _phenixFbRefs(), id = 'phx-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+  await r.setDoc(r.doc(r.db, 'mail', id), { to:[to], message:{ subject:su, text:co, html:_mailHtml(co, await _mailSignature()) }, origine:origine || 'chiffrage', creeLe:new Date().toISOString() });
+  for (let k = 0; k < 40; k++){ await new Promise(z => setTimeout(z, 750)); const d = await r.getDoc(r.doc(r.db, 'mail', id)); const dv = d.exists() && d.data().delivery; if (dv && dv.state) return dv.state === 'SUCCESS' ? { ok:true } : { ok:false, err:dv.error || 'erreur du serveur' }; }
+  return { ok:true, lent:true };
+}
 function mailRelireEnvoyer(dest, msg, opts){
   opts = opts || {};
   return new Promise(resolve => {
@@ -9587,15 +9594,49 @@ function marCopier(i){
   const c = _centC(), p = marParties(c)[i], m = p && c.marche[p.key]; if (!m || !m.token) return;
   PhenixMsg.copier(_marUrl(m.token)).then(() => showToast('⧉ Lien de ' + p.nom + ' copié'));
 }
+/* [04/12/2026] Maxime : « Relire et envoyer les mails » = une seule fenêtre avec tous les mails (un par destinataire : chaque lien est
+   personnel), chacun tel qu'il arrivera (lien bleu), à cocher / décocher, texte modifiable, un seul bouton « Envoyer ». */
 async function marMailsSuivant(){
   const c = _centC(); if (!c) return;
-  const parts = marParties(c), file = parts.map((p, i) => i).filter(i => (c.marche[parts[i].key] || {}).token);
-  const sans = file.filter(i => !parts[i].email).map(i => parts[i].nom);
-  if (sans.length) showToast('⚠️ Mail manquant : ' + sans.join(', '));
-  const ok = file.filter(i => parts[i].email); if (!ok.length) return;
-  let n = 0;
-  for (let k = 0; k < ok.length; k++){ const r = await marEnvoyerMail(ok[k], (k + 1) + ' sur ' + ok.length); if (r === 'envoye') n++; }
-  showToast('✓ ' + n + ' mail(s) envoyé(s) sur ' + ok.length);
+  const parts = marParties(c), ids = parts.map((p, i) => i).filter(i => (c.marche[parts[i].key] || {}).token);
+  if (!ids.length){ showToast('⚠️ Générez d’abord le dossier (①)'); return; }
+  const sig = await _mailSignature(), esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const bg = document.createElement('div'); bg.className = 'modal-overlay open'; bg.style.zIndex = 3000;
+  const lignes = ids.map((i, k) => { const p = parts[i], m = c.marche[p.key], msg = _marMessage(c, p, _marUrl(m.token));
+    return '<div class="mrb" data-i="' + i + '" style="border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:10px">' +
+      '<label style="display:flex;gap:8px;align-items:center;font-weight:600;min-height:36px"><input type="checkbox" class="mrb-ok" ' + (p.email ? 'checked' : '') + ' style="width:20px;height:20px"> ' + (p.type === 'client' ? '🏠 ' : '🧱 ') + esc(p.nom) + (m.envoyeLe ? ' <span style="font-weight:400;font-size:12px;color:var(--text3)">(déjà envoyé le ' + new Date(m.envoyeLe).toLocaleDateString('fr-FR') + ')</span>' : '') + '<span class="mrb-st" style="margin-left:auto;font-weight:400;font-size:12.5px"></span></label>' +
+      '<div style="display:grid;grid-template-columns:90px 1fr;gap:6px;align-items:center;font-size:12.5px;margin:6px 0"><span>À</span><input class="mrb-to" type="email" value="' + esc(p.email) + '" placeholder="mail manquant" style="min-height:34px"><span>Objet</span><input class="mrb-su" value="' + esc(msg.sujet) + '" style="min-height:34px"></div>' +
+      '<div class="mrb-vu" style="background:#fff;color:#1b1b1b;border-radius:8px;padding:12px 14px;max-height:260px;overflow:auto">' + _mailHtml(msg.corps, sig) + '</div>' +
+      '<textarea class="mrb-co" rows="9" style="display:none;width:100%;font-family:inherit;font-size:13px;margin-top:6px">' + esc(msg.corps) + '</textarea>' +
+      '<button type="button" class="btn btn-sm btn-outline mrb-ed" style="margin-top:6px">✎ Modifier le texte</button></div>'; }).join('');
+  bg.innerHTML = '<div class="modal" style="max-width:760px;width:96%;max-height:92vh;overflow-y:auto"><div class="modal-title">✉ Relire et envoyer les mails du dossier marché</div>' +
+    '<div style="font-size:12.5px;color:var(--text2);margin-bottom:10px">Un mail par destinataire : chacun ne reçoit que son lien personnel. Voici les mails tels qu’ils arriveront, depuis contact@phenixarchitecte.fr. Décochez ceux à ne pas envoyer.</div>' + lignes +
+    '<div class="modal-actions" style="flex-wrap:wrap"><button class="btn btn-outline" data-x="1">Fermer</button><button class="btn btn-primary" id="mrb-go">✉ Envoyer</button></div></div>';
+  document.body.appendChild(bg);
+  const blocs = [].slice.call(bg.querySelectorAll('.mrb'));
+  const maj = () => { const n = blocs.filter(b => b.querySelector('.mrb-ok').checked && !b.dataset.fait).length; const g = bg.querySelector('#mrb-go'); g.textContent = n ? '✉ Envoyer ' + (n > 1 ? 'les ' + n + ' mails' : 'ce mail') : 'Rien à envoyer'; g.disabled = !n; };
+  blocs.forEach(b => {
+    b.querySelector('.mrb-ok').onchange = maj;
+    b.querySelector('.mrb-ed').onclick = function(){ const ta = b.querySelector('.mrb-co'), vu = b.querySelector('.mrb-vu'); const ouvert = ta.style.display !== 'none';
+      if (ouvert){ vu.innerHTML = _mailHtml(ta.value, sig); ta.style.display = 'none'; vu.style.display = ''; this.textContent = '✎ Modifier le texte'; } else { ta.style.display = ''; vu.style.display = 'none'; this.textContent = '✓ Voir le rendu'; } };
+  });
+  bg.querySelector('[data-x]').onclick = () => { bg.remove(); marRender(); };
+  bg.querySelector('#mrb-go').onclick = async function(){
+    const aEnv = blocs.filter(b => b.querySelector('.mrb-ok').checked && !b.dataset.fait);
+    const sans = aEnv.filter(b => !PhenixMsg.normMail(b.querySelector('.mrb-to').value));
+    if (sans.length){ showToast('⚠️ Mail manquant ou invalide pour ' + sans.length + ' destinataire(s)'); return; }
+    this.disabled = true; let n = 0;
+    for (const b of aEnv){
+      const st = b.querySelector('.mrb-st'), i = +b.dataset.i, p = parts[i], to = PhenixMsg.normMail(b.querySelector('.mrb-to').value);
+      st.textContent = '⏳ Envoi…';
+      try { const r = await _mailEnvoyerServeur(to, b.querySelector('.mrb-su').value.trim(), b.querySelector('.mrb-co').value.trim(), 'chiffrage-marche');
+        if (r.ok){ st.textContent = '✓ Envoyé'; b.dataset.fait = '1'; b.querySelector('.mrb-ok').disabled = true; n++; const m = c.marche[p.key]; m.envoyeLe = Date.now(); if (to !== PhenixMsg.normMail(p.email)) m.email = to; }
+        else st.textContent = '⚠ Non envoyé : ' + r.err; }
+      catch (e){ st.textContent = '⚠ ' + (e && (e.code || e.message) || e); }
+    }
+    saveState(); maj(); showToast('✓ ' + n + ' mail(s) envoyé(s) sur ' + aEnv.length);
+  };
+  maj();
 }
 Object.assign(window, { marOuvrir, marGenerer, marMail, marEnvoyerMail, marCopier, marMailsSuivant });
 </script>
