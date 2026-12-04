@@ -7,6 +7,7 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 04/12/2026 — [Mail envoyé par Phénix] dossier marché et liens de dates : chaque mail se relit dans Phénix puis part depuis contact@ (collection « mail », fonction envoyerMail) avec un lien cliquable et la signature Outlook ; « Ouvrir dans Outlook » reste possible.
  04/12/2026 — [Adresse chantier] adresse vide reprise de la fiche du dossier (Dossier) au chargement et avant CCTP / dossier marché ; les CCTP déjà rédigés reçoivent l'adresse dans leur première phrase.
  03/12/2026 — [Devis rattaché] offre reçue sans lignes (devis rattaché depuis la cloche, PDF seul) : « ✨ Lire le devis (IA) et créer le lot » ouvre le dossier et lance l'import IA du PDF ; l'offre disparaît à la confirmation.
  03/12/2026 — [Planning client] dates d'intervention des lots publiées dans l'espace client (phenix_client_dossiers/{projetId}.planning, sans montant), à chaque enregistrement des dates et à chaque réponse d'entreprise.
@@ -2097,12 +2098,12 @@ if (window.parent !== window) {
 <div class="modal-overlay" id="modal-marche">
   <div class="modal" style="max-width:760px;width:96%;max-height:92vh;overflow-y:auto">
     <div class="modal-title">📦 Envoyer le dossier marché</div>
-    <div style="font-size:12.5px;color:var(--text2);margin-bottom:8px">① génère tous les PDF et met en ligne un lien personnel, sans compte, pour chaque partie. ② ouvre les brouillons de mail un par un (cliquez « Mail suivant » après chaque envoi). Chaque entreprise ne voit que ses propres documents.</div>
+    <div style="font-size:12.5px;color:var(--text2);margin-bottom:8px">① génère tous les PDF et met en ligne un lien personnel, sans compte, pour chaque partie. ② fait relire chaque mail puis l’envoie depuis contact@, avec un lien cliquable et ta signature. Chaque entreprise ne voit que ses propres documents.</div>
     <div id="marche-liste"></div>
     <div class="modal-actions" style="flex-wrap:wrap">
       <button class="btn btn-outline" onclick="closeModal('modal-marche')">Fermer</button>
       <button class="btn btn-primary" id="marche-gen" onclick="marGenerer()">① Générer et mettre en ligne</button>
-      <button class="btn btn-primary" id="marche-mails" onclick="marMailsSuivant()">② Préparer tous les mails</button>
+      <button class="btn btn-primary" id="marche-mails" onclick="marMailsSuivant()">② Relire et envoyer les mails</button>
     </div>
   </div>
 </div>
@@ -9368,7 +9369,7 @@ function dlkEnvoyer(i, canal){
   /* [02/12/2026] la note de Maxime n'est PAS dans le message : elle s'affiche seulement sur le lien */
   const txt = 'Bonjour,\n\nPour organiser le chantier ' + (c.nom || '') + ', pouvez-vous indiquer vos dates d\'intervention ?\n\nLien simple, sans compte : ' + url + '\n\nDès vos dates validées, nous organiserons les acomptes pour vos commandes.\n\nMerci beaucoup !';
   const msg = { sujet:'Chantier ' + (c.nom || '') + ' : vos dates d\'intervention', corps:txt, sms:txt + '\n\nMaxime, Phénix-Architecture' };
-  if (canal === 'mail') { if (!PhenixMsg.ouvrirMail(a.email, msg)) showToast('⚠️ Mail manquant'); }
+  if (canal === 'mail') { mailRelireEnvoyer(a.email || '', msg, { nom:g.nom, origine:'chiffrage-dates' }); }
   else if (canal === 'sms') { if (!PhenixMsg.ouvrirSms(a.tel, msg)) showToast('⚠️ Téléphone manquant'); }
   else PhenixMsg.copier(msg.sms).then(() => showToast('⧉ Message copié (avec le lien)'));
 }
@@ -9383,6 +9384,59 @@ async function dlkRetirer(i){
 }
 /* les réponses sont reprises dès que Chiffrage est ouvert, même sans ouvrir la fenêtre */
 setTimeout(() => { try { if (state && state.chantiers && state.chantiers.length) dlkStart(); } catch (e) {} }, 4000);
+</script>
+<script>
+/* ===== [Mail envoyé par Phénix 04/12/2026] Maxime : « le lien du mail ne se met pas en lien, on ne peut pas cliquer dessus ».
+   Un brouillon « mailto » ne transporte que du texte brut : la nouvelle version d'Outlook n'en fait pas un lien. Désormais, Phénix
+   envoie lui-même le mail depuis contact@ (fonction « envoyerMail » déjà en service, collection « mail », même serveur que la
+   surveillance des mails) : mail mis en forme, lien bleu cliquable, signature Outlook de Maxime reprise. Rien ne part sans le clic
+   « Envoyer » après relecture ; « Ouvrir dans Outlook » reste possible. ===== */
+let _sigMail = null;
+async function _mailSignature(){
+  if (_sigMail !== null) return _sigMail;
+  try { const r = await _phenixFbRefs(), d = await r.getDoc(r.doc(r.db, 'phenix_meta', 'copilote')), sg = ((d.exists() && d.data().signatures) || {});
+    const v = sg.contact || sg.maxime; _sigMail = (v && v.html && !(v.images || []).length) ? String(v.html) : ''; } catch (e){ _sigMail = ''; }
+  return _sigMail;
+}
+function _mailHtml(corps, sig){
+  const e = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const lien = t => e(t).replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)»]/g, u => '<a href="' + u + '" style="color:#1f5fbf;text-decoration:underline">' + u + '</a>');
+  const blocs = String(corps || '').split(/\n{2,}/).map(b => '<p style="margin:0 0 12px">' + b.split('\n').map(lien).join('<br>') + '</p>').join('');
+  return '<div style="font-family:Aptos,Calibri,Helvetica,sans-serif;font-size:12pt;color:#1b1b1b;line-height:1.45">' + blocs + '</div>' + (sig || '');
+}
+function mailRelireEnvoyer(dest, msg, opts){
+  opts = opts || {};
+  return new Promise(resolve => {
+    const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+    const bg = document.createElement('div'); bg.className = 'modal-overlay open'; bg.style.zIndex = 3000;
+    bg.innerHTML = '<div class="modal" style="max-width:640px;width:96%;max-height:92vh;overflow-y:auto">' +
+      '<div class="modal-title">✉ Mail à ' + esc(opts.nom || dest || '') + (opts.etape ? ' <span style="font-weight:400;font-size:13px;color:var(--text3)">(' + esc(opts.etape) + ')</span>' : '') + '</div>' +
+      '<label style="font-size:12px;color:var(--text2)">Destinataire</label><input id="mre-to" type="email" value="' + esc(dest) + '" style="width:100%;min-height:38px;margin-bottom:8px">' +
+      '<label style="font-size:12px;color:var(--text2)">Objet</label><input id="mre-su" type="text" value="' + esc(msg.sujet) + '" style="width:100%;min-height:38px;margin-bottom:8px">' +
+      '<label style="font-size:12px;color:var(--text2)">Message (le lien sera cliquable ; ta signature Outlook est ajoutée)</label><textarea id="mre-co" rows="11" style="width:100%;font-family:inherit;font-size:13.5px;line-height:1.45">' + esc(msg.corps) + '</textarea>' +
+      '<div id="mre-st" style="font-size:12.5px;margin-top:6px;color:var(--text2)">Envoyé depuis contact@phenixarchitecte.fr. Rien ne part avant « Envoyer ».</div>' +
+      '<div class="modal-actions" style="flex-wrap:wrap"><button class="btn btn-outline" data-r="annule">' + (opts.suite ? 'Passer' : 'Annuler') + '</button><button class="btn btn-outline" data-r="outlook">Ouvrir dans Outlook</button><button class="btn btn-primary" data-r="envoyer">✉ Envoyer</button></div></div>';
+    document.body.appendChild(bg);
+    const fin = r => { bg.remove(); resolve(r); };
+    bg.querySelector('[data-r="annule"]').onclick = () => fin(null);
+    bg.querySelector('[data-r="outlook"]').onclick = () => { const to = bg.querySelector('#mre-to').value.trim(); if (!PhenixMsg.ouvrirMail(to, { sujet:bg.querySelector('#mre-su').value, corps:bg.querySelector('#mre-co').value })) { showToast('⚠️ Mail invalide'); return; } fin('outlook'); };
+    bg.querySelector('[data-r="envoyer"]').onclick = async function(){
+      const to = PhenixMsg.normMail(bg.querySelector('#mre-to').value), su = bg.querySelector('#mre-su').value.trim(), co = bg.querySelector('#mre-co').value.trim(), st = bg.querySelector('#mre-st');
+      if (!to){ showToast('⚠️ Mail du destinataire invalide'); return; }
+      this.disabled = true; this.textContent = 'Envoi…'; st.textContent = '⏳ Envoi en cours…';
+      try {
+        const r = await _phenixFbRefs(), id = 'phx-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+        await r.setDoc(r.doc(r.db, 'mail', id), { to:[to], message:{ subject:su, text:co, html:_mailHtml(co, await _mailSignature()) }, origine:opts.origine || 'chiffrage', creeLe:new Date().toISOString() });
+        let etat = null;
+        for (let k = 0; k < 40 && !etat; k++){ await new Promise(z => setTimeout(z, 750)); const d = await r.getDoc(r.doc(r.db, 'mail', id)); const dv = d.exists() && d.data().delivery; if (dv && dv.state) etat = dv; }
+        if (etat && etat.state === 'SUCCESS'){ showToast('✓ Mail envoyé à ' + to); fin('envoye'); return; }
+        if (!etat){ showToast('✉ Mail confié au serveur pour ' + to + ' (confirmation un peu lente)'); fin('envoye'); return; }
+        st.textContent = '⚠ Non envoyé : ' + (etat.error || 'erreur du serveur') + '. Vous pouvez réessayer ou l’ouvrir dans Outlook.'; this.disabled = false; this.textContent = '✉ Envoyer';
+      } catch (e){ st.textContent = '⚠ Envoi impossible : ' + (e && (e.code || e.message) || e); this.disabled = false; this.textContent = '✉ Envoyer'; }
+    };
+  });
+}
+window.mailRelireEnvoyer = mailRelireEnvoyer;
 </script>
 <script>
 /* ===== [Dossier marché 03/12/2026] Maxime : une fois CCTP et contrats d'engagement prêts, tout envoyer à toutes les parties d'une seule traite.
@@ -9428,7 +9482,8 @@ function marRender(){
   h += parts.map((p, i) => {
     const m = c.marche[p.key] || {}, d = m.token ? _marEtat[m.token] : null;
     let st = '<span style="color:var(--text3)">○ Pas encore mis en ligne</span>';
-    if (m.token) st = d && d.ouvertLe ? '<b>✓ Ouvert le ' + fr(d.ouvertLe) + '</b>' + (d.nb > 1 ? ' (' + d.nb + ' fois)' : '') : '<span>◔ En ligne depuis le ' + fr(m.creeLe) + ', pas encore ouvert</span>';
+    if (m.token && m.envoyeLe && !(d && d.ouvertLe)) st = '<span>✉ Envoyé le ' + fr(m.envoyeLe) + ', pas encore ouvert</span>';
+    else if (m.token) st = d && d.ouvertLe ? '<b>✓ Ouvert le ' + fr(d.ouvertLe) + '</b>' + (d.nb > 1 ? ' (' + d.nb + ' fois)' : '') : '<span>◔ En ligne depuis le ' + fr(m.creeLe) + ', pas encore ouvert</span>';
     return '<div style="border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:8px;display:flex;flex-direction:column;gap:6px">'
       + '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>' + (p.type === 'client' ? '🏠 Client · ' : '🧱 ') + e(p.nom) + '</b><span style="font-size:12.5px">' + st + '</span></div>'
       + '<div style="font-size:12.5px;color:var(--text2)">Reçoit : ' + e(p.docs) + '.</div>'
@@ -9437,7 +9492,7 @@ function marRender(){
   }).join('');
   el.innerHTML = h;
   const b = document.getElementById('marche-mails'), enLigne = parts.filter(p => (c.marche[p.key] || {}).token).length;
-  if (b){ b.disabled = !enLigne || _marBusy; b.textContent = _marFile.length ? '✉ Mail suivant (' + _marFile.length + ' restant' + (_marFile.length > 1 ? 's' : '') + ')' : '② Préparer tous les mails'; }
+  if (b){ b.disabled = !enLigne || _marBusy; b.textContent = '② Relire et envoyer les mails'; }
   const g = document.getElementById('marche-gen'); if (g){ g.disabled = _marBusy; g.textContent = _marBusy ? 'Préparation…' : (enLigne ? '① Regénérer et remettre en ligne' : '① Générer et mettre en ligne'); }
 }
 function marMail(i, v){ const c = _centC(), p = marParties(c)[i]; if (!p) return; c.marche[p.key] = Object.assign({}, c.marche[p.key], { email:String(v || '').trim() }); if (p.type === 'client' && v) c.clientEmail = c.clientEmail || String(v).trim(); saveState(); }
@@ -9501,25 +9556,25 @@ function _marMessage(c, p, url){
   return { sujet:'Chantier ' + (c.nom || '') + ' : votre contrat et vos CCTP',
     corps:'Bonjour,\n\nVoici les documents du chantier ' + (c.nom || '') + ' qui vous concernent : votre contrat d’engagement, le CCTP général et le CCTP de vos lots.\n\nLien simple, sans compte : ' + url + '\n\nMerci de les relire, puis de nous les retourner signés avec la mention « Lu et approuvé ». Pour toute question, nous sommes à votre écoute.\n\nMerci beaucoup !' };
 }
-function marEnvoyerMail(i){
-  const c = _centC(), p = marParties(c)[i], m = p && c.marche[p.key]; if (!m || !m.token) return;
-  if (!PhenixMsg.ouvrirMail(p.email, _marMessage(c, p, _marUrl(m.token)))) showToast('⚠️ Mail manquant pour ' + p.nom);
+async function marEnvoyerMail(i, etape){
+  const c = _centC(), p = marParties(c)[i], m = p && c.marche[p.key]; if (!m || !m.token) return null;
+  const r = await mailRelireEnvoyer(p.email || '', _marMessage(c, p, _marUrl(m.token)), { nom:p.nom, etape:etape, suite:!!etape, origine:'chiffrage-marche' });
+  if (r === 'envoye'){ m.envoyeLe = Date.now(); saveState(); marRender(); }
+  return r;
 }
 function marCopier(i){
   const c = _centC(), p = marParties(c)[i], m = p && c.marche[p.key]; if (!m || !m.token) return;
   PhenixMsg.copier(_marUrl(m.token)).then(() => showToast('⧉ Lien de ' + p.nom + ' copié'));
 }
-function marMailsSuivant(){
+async function marMailsSuivant(){
   const c = _centC(); if (!c) return;
-  if (!_marFile.length){
-    const parts = marParties(c);
-    _marFile = parts.map((p, i) => i).filter(i => (c.marche[parts[i].key] || {}).token);
-    const sans = _marFile.filter(i => !parts[i].email).map(i => parts[i].nom);
-    if (sans.length) showToast('⚠️ Mail manquant : ' + sans.join(', '));
-    _marFile = _marFile.filter(i => parts[i].email);
-    if (!_marFile.length){ marRender(); return; }
-  }
-  marEnvoyerMail(_marFile.shift()); marRender();
+  const parts = marParties(c), file = parts.map((p, i) => i).filter(i => (c.marche[parts[i].key] || {}).token);
+  const sans = file.filter(i => !parts[i].email).map(i => parts[i].nom);
+  if (sans.length) showToast('⚠️ Mail manquant : ' + sans.join(', '));
+  const ok = file.filter(i => parts[i].email); if (!ok.length) return;
+  let n = 0;
+  for (let k = 0; k < ok.length; k++){ const r = await marEnvoyerMail(ok[k], (k + 1) + ' sur ' + ok.length); if (r === 'envoye') n++; }
+  showToast('✓ ' + n + ' mail(s) envoyé(s) sur ' + ok.length);
 }
 Object.assign(window, { marOuvrir, marGenerer, marMail, marEnvoyerMail, marCopier, marMailsSuivant });
 </script>
