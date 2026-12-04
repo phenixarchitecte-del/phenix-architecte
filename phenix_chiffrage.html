@@ -7,6 +7,7 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 04/12/2026 — [Adresse chantier] adresse vide reprise de la fiche du dossier (Dossier) au chargement et avant CCTP / dossier marché ; les CCTP déjà rédigés reçoivent l'adresse dans leur première phrase.
  03/12/2026 — [Devis rattaché] offre reçue sans lignes (devis rattaché depuis la cloche, PDF seul) : « ✨ Lire le devis (IA) et créer le lot » ouvre le dossier et lance l'import IA du PDF ; l'offre disparaît à la confirmation.
  03/12/2026 — [Planning client] dates d'intervention des lots publiées dans l'espace client (phenix_client_dossiers/{projetId}.planning, sans montant), à chaque enregistrement des dates et à chaque réponse d'entreprise.
  03/12/2026 — [Dossier marché] bouton « 📦 Envoyer le dossier marché » : PDF générés, lien personnel par partie (phenix_marche.html, collection phenix_marche), brouillons de mail un par un, suivi d'ouverture.
@@ -2603,6 +2604,7 @@ async function loadChantiers(){
     updateSyncStatus('ok');
     _jrnPrev = _jrnSnap();
     planAssistanteChiffrage(9000);
+    setTimeout(() => { try { adressesDepuisDossier(); } catch(e){} }, 2500);
   }catch(e){
     console.error('[Chiffrage] Erreur chargement:', e);
     // Fallback localStorage si Firestore inaccessible
@@ -3626,8 +3628,36 @@ function cctpSansPresence(t){
     const r = garde.join('').trim(); return r === '' || r === '-' ? null : (/^\s*-\s*$/.test(r) ? null : r);
   }).filter(l => l !== null).join('\n');
 }
-function cctpMigrer(c){
+/* [Adresse chantier 04/12/2026] Maxime : « il manque l'adresse du chantier dans mes CCTP et mes actes d'engagement ».
+   Source unique : l'adresse du projet de chiffrage (crayon › « Adresse / Localisation »). Vide : reprise de la fiche du dossier (Dossier).
+   Les CCTP déjà rédigés reçoivent l'adresse dans leur première phrase (« opération « … », adresse »). */
+async function adressesDepuisDossier(){
+  const vides = (state.chantiers || []).filter(c => c && c.projetId && !String(c.adresse || '').trim());
+  if (!vides.length) return 0;
+  let n = 0;
+  try {
+    const { db, doc, getDoc } = await _phenixFbRefs();
+    for (const c of vides){
+      try { const ps = await getDoc(doc(db, 'phenix_projets', String(c.projetId))); if (!ps.exists()) continue;
+        const p = ps.data() || {}, a = String(p.adresseProjet || p.adresseChantier || p.adresse || '').trim() || [p.cp, p.ville].filter(Boolean).join(' ').trim();
+        if (a){ c.adresse = a; n++; } } catch(e){}
+    }
+  } catch(e){ return 0; }
+  if (n){ (state.chantiers || []).forEach(c => cctpMigrer(c, true)); saveState(); try { renderChantierGrid(); } catch(e){} }
+  return n;
+}
+window.adressesDepuisDossier = adressesDepuisDossier;
+function _cctpAvecAdresse(t, c){
+  const a = String(c.adresse || '').trim(), nom = String(c.nom || '').trim(); if (!a || !t || !nom) return t;
+  const marque = 'opération « ' + nom + ' »', i = t.indexOf(marque); if (i < 0) return t;
+  const suite = t.slice(i + marque.length, i + marque.length + a.length + 4);
+  if (suite.indexOf(a) >= 0 || /^\s*,\s*\S/.test(suite) && t.slice(i, i + 400).indexOf(a) >= 0) return t;
+  return t.slice(0, i + marque.length) + ', ' + a + t.slice(i + marque.length);
+}
+function cctpMigrer(c, sansSauver){
   let ch = false;
+  (c.lots || []).forEach(l => { if (l.cctp){ const t = _cctpAvecAdresse(l.cctp, c); if (t !== l.cctp){ l.cctp = t; ch = true; } } });
+  if (c.cctp && c.cctp.general){ const g = _cctpAvecAdresse(c.cctp.general, c); if (g !== c.cctp.general){ c.cctp.general = g; ch = true; } }
   (c.lots || []).forEach(l => {
     if (!l.cctp) return;
     let t = l.cctp;
@@ -3636,12 +3666,13 @@ function cctpMigrer(c){
     if (t !== l.cctp) { l.cctp = t; ch = true; }
   });
   if (c.cctp && c.cctp.general) { const g = cctpSansPresence(c.cctp.general); if (g !== c.cctp.general) { c.cctp.general = g; ch = true; } }
-  if (ch) saveState();
+  if (ch && !sansSauver) saveState();
   return ch;
 }
 async function cctpProduire(){
   const c = _centC(); if (!c){ showToast('⚠️ Sélectionnez un projet'); return; }
   let n = 0;
+  await adressesDepuisDossier();
   cctpMigrer(c);
   if (!(c.cctp && c.cctp.general)) { c.cctp = Object.assign({}, c.cctp || {}, { general: cctpModeleGeneral(c), date: new Date().toLocaleDateString('fr-FR') }); n++; }
   (c.lots || []).forEach(l => { if (!l.exclu && !l.cctp) { l.cctp = cctpModeleLot(c, l); n++; } });
@@ -9154,6 +9185,7 @@ function _centChargerPdf(){
 }
 async function centExporter(key, silencieux){
   const c = _centC(); if (!c) return false;
+  try { await adressesDepuisDossier(); } catch(e){}
   const g = centGroupes(c).find(x => x.key === key); if (!g) return false;
   if (!c.modeIntervention){ showToast('⚠️ Choisissez d\'abord le mode : contractant général ou maître d\'œuvre'); return false; }
   centRang(c, key); saveState();
@@ -9415,6 +9447,7 @@ async function marGenerer(){
   try {
     try { await _centChargerPdf(); } catch(e){}
     if (!(window.jspdf && window.PhenixPDF)) throw new Error('Bibliothèque PDF non chargée (connexion ?)');
+    await adressesDepuisDossier();
     cctpMigrer(c);
     if (!(c.cctp && c.cctp.general)) c.cctp = Object.assign({}, c.cctp || {}, { general: cctpModeleGeneral(c), date: new Date().toLocaleDateString('fr-FR') });
     (c.lots || []).forEach(l => { if (!l.exclu && !l.cctp) l.cctp = cctpModeleLot(c, l); });
