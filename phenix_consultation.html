@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<script src="phenix_heic.js?v=20261130"></script><!-- photos iPhone HEIC acceptées partout -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Phénix Artisans · Consultation des entreprises</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Italiana&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+<script src="phenix_messages.js?v=20261201c"></script>
+<!--
+══════════════════════════════════════════════════════════════════════
+ HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
+──────────────────────────────────────────────────────────────────────
+ 07/12/2026 — [Phénix Artisans] Création : reconception complète de Phénix Artisans. Ce n'est plus aux artisans de venir
+   sur une plateforme : Phénix va les chercher.
+   ① Chantier : on part d'un projet de Chiffrage (lots et quantités repris), photo du projet, plans (PDF) rangés par lot,
+     démarrage souhaité, date limite de réponse, et pour chaque lot une checklist des informations à fournir (électricité,
+     fluides, chauffage, VMC, cloisons…) : ⚠ ce qui manque est signalé avant l'envoi.
+   ② Artisans : pour chaque lot, détection des entreprises locales = Annuaire (favoris d'abord) + Google (recherche par
+     métier autour de la commune, téléphone et site repris). Distance, source, contact ; « ✨ Trouver le mail » (IA, sources
+     publiques, jamais inventé). Les 10 plus proches joignables sont cochées d'office. Liste « ne plus solliciter » respectée.
+   ③ Envoi : un lien personnel par artisan et par lot (phenix_devis.html?t=jeton, collection phenix_consult_liens).
+     Tous les mails partent d'un clic depuis contact@ (collection « mail », fonction envoyerMail, signature Outlook reprise) ;
+     les SMS s'ouvrent ensuite un par un sur le téléphone. Les nouvelles entreprises sont ajoutées à l'Annuaire.
+   ④ Réponses : par lot, statut en toutes lettres avec symbole (envoyé, ouvert, devis reçu, pas disponible, visite demandée,
+     ne plus solliciter), montant, disponibilité, devis à ouvrir ; relance groupée des sans-réponse ; « Retenir » envoie le devis
+     dans Chiffrage (phenix_chiffrage_import, offre « Lire le devis (IA) et créer le lot »).
+   Données : phenix_consultations (administrateur), phenix_consult_liens (+ sous-collection devis), phenix_meta/consult_stop.
+══════════════════════════════════════════════════════════════════════
+-->
+<style>
+:root{--bg:#0b1f4a;--bg2:#0e2654;--surface:rgba(255,255,255,.055);--surface2:rgba(255,255,255,.09);--border:rgba(207,220,239,.22);--border2:rgba(207,220,239,.4);
+  --text:#ffffff;--text2:#dfe9f6;--text3:#a9c1e3;--text4:#8aa5cc;--or:#d4b26a;--or2:#f3dca6;--red:#ff9d85;--ok:#bfe3c9;
+  --or-fond:linear-gradient(180deg,#f6e2a8 0%,#dcbc76 42%,#c49c4f 100%)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text2);font:400 14.5px/1.45 'DM Sans',system-ui,sans-serif}
+body{background:radial-gradient(1200px 600px at 85% -10%,#17357a 0%,rgba(23,53,122,0) 60%),var(--bg)}
+a{color:var(--or2)}
+button,input,select,textarea{font-family:inherit;font-size:14.5px}
+.volutes{position:fixed;right:-60px;top:0;width:520px;height:100%;pointer-events:none;z-index:0;opacity:.35}
+#app{position:relative;z-index:1;max-width:1180px;margin:0 auto;padding:18px 18px 80px}
+.tete{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.eyebrow{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--text4)}
+h1{margin:2px 0 0;font:400 36px/1.05 'Italiana',serif;color:var(--text)}
+h2{margin:0;font:400 24px/1.15 'Italiana',serif;color:var(--text)}
+h3{margin:0;font-size:15.5px;font-weight:600;color:var(--text)}
+.sous{color:var(--text3);font-size:13.5px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:8px 16px;border-radius:12px;border:1px solid var(--border2);background:var(--surface);color:var(--text);cursor:pointer;font-weight:500;text-decoration:none;white-space:nowrap}
+.btn:hover{background:var(--surface2)}
+.btn.or{border:0;background:var(--or-fond);color:#0b1f4a;font-weight:600}
+.btn.sm{min-height:36px;padding:6px 12px;font-size:13.5px;border-radius:10px}
+.btn:disabled{opacity:.55;cursor:default}
+.carte{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:16px 18px}
+.grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.cc{cursor:pointer;display:flex;flex-direction:column;gap:10px;transition:border-color .15s}
+.cc:hover{border-color:var(--or)}
+.cc .img{height:120px;border-radius:12px;background:#17306a center/cover;display:flex;align-items:flex-end;padding:8px}
+.chiffres{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--text3)}
+.chiffres b{color:var(--text);font-size:15px}
+.etapes{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 16px}
+.etape{display:flex;align-items:center;gap:8px;min-height:42px;padding:8px 14px;border-radius:999px;border:1px solid var(--border);background:transparent;color:var(--text3);cursor:pointer;font-weight:500}
+.etape .n{width:22px;height:22px;border-radius:50%;border:1px solid currentColor;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+.etape.on{color:#0b1f4a;background:var(--or-fond);border-color:transparent}
+.etape.on .n{border-color:#0b1f4a}
+.ligne2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ligne3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media (max-width:760px){.ligne2,.ligne3{grid-template-columns:1fr}}
+label.f{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--text3)}
+input[type=text],input[type=email],input[type=tel],input[type=date],input[type=number],select,textarea{width:100%;min-height:40px;padding:8px 11px;border-radius:10px;border:1px solid var(--border2);background:rgba(255,255,255,.06);color:var(--text)}
+select option{color:#0b1f4a}
+textarea{min-height:80px;resize:vertical;line-height:1.45}
+input[type=checkbox]{width:20px;height:20px;accent-color:#d4b26a;flex:0 0 auto}
+.pile{display:flex;flex-direction:column;gap:12px}
+.rang{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.esp{flex:1}
+.lot{border:1px solid var(--border);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;background:rgba(255,255,255,.03)}
+.lot-tete{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pastille{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;border:1px solid var(--border2);font-size:12.5px;color:var(--text2);white-space:nowrap}
+.pastille.or{border-color:var(--or);color:var(--or2)}
+.pastille.alerte{border-color:var(--red);color:var(--red)}
+.pastille.ok{border-color:var(--ok);color:var(--ok)}
+.check{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:4px 14px}
+.check label{display:flex;gap:8px;align-items:flex-start;font-size:13.5px;color:var(--text2);min-height:30px;cursor:pointer}
+.plans{display:flex;flex-direction:column;gap:8px}
+.plan{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--border);border-radius:12px}
+.puce{display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:3px 10px;border-radius:999px;border:1px solid var(--border2);background:transparent;color:var(--text3);font-size:12.5px;cursor:pointer}
+.puce.on{border-color:var(--or);color:var(--or2);background:rgba(212,178,106,.12)}
+.table{width:100%;border-collapse:collapse}
+.table th{font-size:11.5px;letter-spacing:.6px;text-transform:uppercase;color:var(--text4);font-weight:500;text-align:left;padding:6px 8px;border-bottom:1px solid var(--border)}
+.table td{padding:9px 8px;border-bottom:1px solid rgba(207,220,239,.12);vertical-align:top;font-size:13.5px}
+.table tr:last-child td{border-bottom:0}
+.nom{color:var(--text);font-weight:600}
+.min{font-size:12.5px;color:var(--text3)}
+.statut{white-space:nowrap;font-weight:500}
+.vide{padding:30px 16px;text-align:center;color:var(--text3)}
+.photo{width:100%;max-width:380px;aspect-ratio:16/9;border-radius:14px;background:#17306a center/cover;border:1px dashed var(--border2);display:flex;align-items:center;justify-content:center;color:var(--text3);cursor:pointer}
+.modal{position:fixed;inset:0;z-index:50;background:rgba(3,10,30,.7);display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow-y:auto}
+.modal .boite{width:100%;max-width:760px;background:var(--bg2);border:1px solid var(--border2);border-radius:20px;padding:18px 20px;display:flex;flex-direction:column;gap:12px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:90;background:#0e2654;border:1px solid var(--or);color:var(--text);padding:10px 16px;border-radius:12px;max-width:92vw;display:none}
+#login{position:fixed;inset:0;z-index:80;background:var(--bg);display:none;align-items:center;justify-content:center;padding:20px}
+#login .carte{width:100%;max-width:380px;display:flex;flex-direction:column;gap:10px}
+.alerte-txt{color:var(--red)}
+.cache{display:none!important}
+@media (max-width:640px){
+  #app{padding:12px 12px 80px} h1{font-size:30px}
+  .table thead{display:none}.table,.table tbody,.table tr,.table td{display:block;width:100%}
+  .table tr{border:1px solid var(--border);border-radius:14px;padding:8px 10px;margin-bottom:10px}
+  .table td{border:0;padding:4px 0}
+}
+</style>
+</head>
+<body>
+<svg class="volutes" aria-hidden="true" viewBox="0 0 520 900" preserveAspectRatio="xMidYMid slice" fill="none" stroke="#d4b26a" stroke-linecap="round"><path stroke-width="0.75" d="M40 660 C 120 610, 180 700, 260 665 S 390 570, 360 520 C 342 488, 298 496, 306 528 C 312 550, 344 544, 344 526"/><path stroke-width="0.5" d="M40 680 C 130 636, 186 720, 272 683 S 414 580, 384 522"/><path stroke-width="0.5" d="M50 380 C 90 350, 130 390, 110 412 C 96 427, 78 414, 88 402"/></svg>
+<div id="login"><div class="carte"><h2>Phénix Artisans</h2><div class="sous">Connexion administrateur</div>
+  <label class="f">E-mail<input type="email" id="lg-mail" autocomplete="username"></label>
+  <label class="f">Mot de passe<input type="password" id="lg-mdp" autocomplete="current-password"></label>
+  <button class="btn or" id="lg-ok">Se connecter</button><div class="min alerte-txt" id="lg-err"></div></div></div>
+<div id="app"><div class="vide">Chargement…</div></div>
+<div id="toast" role="status"></div>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { initializeAppCheck, ReCaptchaV3Provider } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check.js';
+import { getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot, query, where } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getStorage, ref as stRef, uploadString, getDownloadURL } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js';
+if (!window._fbc) {   // les tests injectent leur propre _fbc
+  const app = initializeApp({ apiKey: "AIzaSyCjNKNvS6p3nqE6-_Gw9I397ZtXm2FG1ew", authDomain: "phenix-architecte-9151b.firebaseapp.com", projectId: "phenix-architecte-9151b",
+    storageBucket: "phenix-architecte-9151b.firebasestorage.app", messagingSenderId: "811231684720", appId: "1:811231684720:web:413fa324ae43c07607acb5" });
+  try { initializeAppCheck(app, { provider: new ReCaptchaV3Provider('6LeObWktAAAAAL9eyppDRtLp5yZTyBaF4ZNKXNIO'), isTokenAutoRefreshEnabled: true }); } catch (e) { console.warn('App Check', e); }
+  const db = getFirestore(app), auth = getAuth(app);
+  const lst = (snap) => { const l = []; snap.forEach((d) => l.push({ _id: d.id, ...d.data() })); return l; };
+  window._fbc = {
+    uid: () => auth.currentUser && auth.currentUser.uid,
+    email: () => auth.currentUser && auth.currentUser.email,
+    ecouter: (col, cb, err) => onSnapshot(collection(db, col), (s) => cb(lst(s)), err),
+    ecouterLiens: (cid, cb, err) => onSnapshot(query(collection(db, 'phenix_consult_liens'), where('cid', '==', cid)), (s) => cb(lst(s)), err),
+    lire: async (col, id) => { const s = await getDoc(doc(db, col, id)); return s.exists() ? s.data() : null; },
+    lireSous: async (col, id, sous) => lst(await getDocs(collection(db, col, id, sous))),
+    ecrire: (col, id, d, fusion) => setDoc(doc(db, col, id), d, fusion ? { merge: true } : {}),
+    maj: (col, id, d) => updateDoc(doc(db, col, id), d),
+    suppr: (col, id) => deleteDoc(doc(db, col, id)),
+    deposer: async (chemin, b64, type) => { const r = stRef(getStorage(app), chemin); await uploadString(r, b64, 'base64', { contentType: type }); return getDownloadURL(r); }
+  };
+  window._fbcLogin = (m, p) => signInWithEmailAndPassword(auth, m, p);
+  window.addEventListener('message', (ev) => { const d = ev.data; if (d && d.source === 'phenix-shell' && d.action === 'auto-login' && d.email && d.password && ev.source === window.parent) signInWithEmailAndPassword(auth, d.email, d.password).catch(() => {}); });
+  try { window.parent.postMessage({ source: 'phenix-module', readyForLogin: true }, '*'); } catch (e) {}
+  onAuthStateChanged(auth, (u) => { if (u) window.dispatchEvent(new Event('fbc-pret')); else if (window.parent === window) document.getElementById('login').style.display = 'flex'; });
+} else setTimeout(() => window.dispatchEvent(new Event('fbc-pret')), 0);
+</script>
+<script>
+// Google Maps (même clé que l'Annuaire) : recherche des entreprises autour du chantier
+window._gReady = false;
+function initGoogleMaps(){ window._gReady = true; }
+</script>
+<script async defer src="https://maps.googleapis.com/maps/api/js?key=AIzaSyCAcWLVUGBBKyh2sq8bJwDFNQndsXF1bq4&libraries=places,geometry&language=fr&callback=initGoogleMaps"></script>
+<script>
+/* ═════════════════════════════ [Phénix Artisans] logique ═════════════════════════════ */
+'use strict';
+const PROXY = 'https://phenix-proxy.phenixarchitecte.workers.dev';
+const COL = 'phenix_consultations', COL_L = 'phenix_consult_liens';
+const JOUR = 86400000, RELANCE_JOURS = 4, NB_COCHES = 10;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9@. ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const dateFr = (v) => { if (!v) return ''; const d = new Date(v); return isNaN(d) ? String(v) : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }); };
+const dateLong = (v) => { if (!v) return ''; const d = new Date(v); return isNaN(d) ? String(v) : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }); };
+const euros = (n) => n == null || n === '' ? '' : Number(n).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + ' € HT';
+const nouveauJeton = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return btoa(String.fromCharCode.apply(null, a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const estMobile = (t) => window.PhenixMsg ? PhenixMsg.estMobile(t) : /^(\+33|0)[67]/.test(String(t || '').replace(/\s/g, ''));
+const normTel = (t) => window.PhenixMsg ? PhenixMsg.normTel(t) : String(t || '').trim();
+const normMail = (m) => window.PhenixMsg ? PhenixMsg.normMail(m) : (/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(String(m || '').trim()) ? String(m).trim().toLowerCase() : '');
+const surTel = /Android|iPhone|iPad/i.test(navigator.userAgent);
+function toast(t, ms){ const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast._t); toast._t = setTimeout(() => el.style.display = 'none', ms || 3200); }
+function distKm(a, b, c, d){ const R = 6371, r = (x) => x * Math.PI / 180, x = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); }
+
+/* ── Métiers : correspondance lot → métier de l'Annuaire → mots pour Google ── */
+const METIERS = [
+  [/electri|courant faible|domotique/, 'Électricité', 'électricien'],
+  [/plomb|sanitaire/, 'Plomberie', 'plombier'],
+  [/chauff|cvc|pompe a chaleur|\bpac\b|clim|vmc|ventil|poele/, 'Chauffage / CVC', 'chauffagiste'],
+  [/charpent|ossature/, 'Charpente', 'charpentier'],
+  [/couvert|toitur|zingu/, 'Couverture', 'couvreur'],
+  [/etanch/, 'Étanchéité', 'étanchéité toiture terrasse'],
+  [/menuis|fenetre|porte|volet/, 'Menuiserie', 'menuisier'],
+  [/carrel|faience|revetement|sols? souple|parquet/, 'Carrelage', 'carreleur'],
+  [/peint|ravalement|facade/, 'Peinture', 'peintre en bâtiment'],
+  [/platr|plaqu|cloison|doublage|faux plafond/, 'Plâtrerie', 'plâtrier plaquiste'],
+  [/isol/, 'Isolation', 'isolation'],
+  [/terrass|vrd|assainiss|reseau|voirie/, 'Terrassement', 'terrassement'],
+  [/serrur|metall|garde.?corps/, 'Serrurerie / Métallerie', 'métallier serrurier'],
+  [/demol|desamiant/, 'Démolition', 'démolition'],
+  [/cuisine|agencement/, 'Agencement', 'cuisiniste agencement'],
+  [/macon|gros.?oeuvre|beton|fondation|dalle|enduit/, 'Maçonnerie', 'maçon']
+];
+function metierDuLot(nom){ const n = norm(nom); for (const m of METIERS) if (m[0].test(n)) return { metier: m[1], mots: m[2] }; return { metier: 'Autre', mots: String(nom || '').replace(/^\s*lot\s*\d+\s*[—–:\-.]\s*/i, '') }; }
+
+/* ── Ce que l'artisan doit trouver dans le dossier, par métier (demande de Maxime du 07/12/2026) ── */
+const CHECK = {
+  'Électricité': ['Emplacement du tableau, de la GTL et du compteur', 'Prises et points lumineux placés sur plan', 'Interrupteurs placés sur plan', 'Prises spécialisées (plaque, four, lave-linge, lave-vaisselle)', 'Réseau RJ45, prises TV et antenne', 'Alimentation des volets roulants et de la VMC', 'Détecteurs de fumée, prises et éclairage extérieurs'],
+  'Plomberie': ['Emplacement du chauffe-eau ou du ballon', 'Arrivées d\'eau chaude et d\'eau froide placées', 'Évacuations et chutes', 'Implantation cuisine et salle de bain', 'Douche à l\'italienne ou receveur, WC suspendu ou posé', 'Raccordement à l\'assainissement'],
+  'Chauffage / CVC': ['Type et emplacement du chauffage (PAC, chaudière, poêle)', 'Unité extérieure placée', 'Radiateurs ou plancher chauffant placés', 'Production d\'eau chaude', 'Type de VMC, caisson, bouches et sortie en toiture'],
+  'Maçonnerie': ['Murs porteurs et ouvertures à créer (linteaux)', 'Trémies et réservations', 'Fondations et dalles', 'Raccordements aux réseaux et tranchées', 'Assainissement'],
+  'Charpente': ['Type de charpente et pentes', 'Trémies (fenêtres de toit, conduit)', 'État de l\'existant et traitement'],
+  'Couverture': ['Matériau de couverture', 'Zinguerie et eaux pluviales', 'Fenêtres de toit et sortie de VMC'],
+  'Menuiserie': ['Dimensions des menuiseries', 'Sens d\'ouverture et hauteurs d\'allège', 'Type de volets et motorisation', 'Matériau et teinte'],
+  'Plâtrerie': ['Cloisons placées sur plan', 'Hauteurs sous plafond et faux plafonds', 'Trappe d\'accès aux combles', 'Épaisseur et résistance de l\'isolant'],
+  'Isolation': ['Zones à isoler', 'Épaisseur et résistance thermique visée', 'Pare-vapeur et étanchéité à l\'air'],
+  'Carrelage': ['Revêtement de sol par pièce', 'Zones de faïence', 'Pente et siphon de la douche à l\'italienne', 'Chape et seuils'],
+  'Peinture': ['Finitions par pièce', 'Préparation des supports', 'Teintes'],
+  'Terrassement': ['Plan de masse avec réseaux et tranchées', 'Eaux pluviales (regards, puisard)', 'Assainissement', 'Accès des engins'],
+  'Agencement': ['Implantation de la cuisine (plaque, four, hotte, évier)', 'Sortie de hotte', 'Arrivées et évacuations prévues']
+};
+const CHECK_DEFAUT = ['Description des travaux', 'Quantités principales'];
+
+/* ── Modèles de messages (esprit Phénix : vouvoiement, simple, pas de « Cordialement » ni de signature : Outlook l'ajoute) ── */
+const MODELES = {
+  sujet: 'Chantier à {commune} : votre devis pour le lot {lot} ?',
+  mail: 'Bonjour,\n\nJe prépare un chantier à {commune}{distance} et je cherche une entreprise de confiance pour le lot {lot}, avec un démarrage souhaité {periode}.\n\nTout est réuni sur une fiche simple : le projet, les travaux attendus, les quantités et les plans. Vous pouvez y déposer votre devis en deux minutes, sans créer de compte, ou demander une visite du chantier :\n{lien}\n\nRéponse souhaitée avant le {limite}. Si ce n\'est pas le bon moment, un clic sur « Pas disponible » suffit.\n\nChez Phénix, les chantiers sont préparés en amont, les plans sont fournis et les règlements suivent le planning (30 % au démarrage, 40 % en cours, 30 % à la réception).\n\nMerci d\'avance pour votre retour.',
+  sms: 'Bonjour, Maxime Suchet de Phénix-Architecture. Je cherche une entreprise pour le lot {lot} sur un chantier à {commune}, démarrage {periode}. Fiche du chantier et dépôt du devis : {lien} Merci !',
+  sujetRelance: 'Rappel : chantier à {commune}, lot {lot}',
+  mailRelance: 'Bonjour,\n\nJe me permets de revenir vers vous au sujet du chantier à {commune} (lot {lot}). La fiche est toujours en ligne, avec les plans et les quantités :\n{lien}\n\nVous pouvez y déposer votre devis, demander une visite, ou simplement indiquer que vous n\'êtes pas disponible. Réponse souhaitée avant le {limite}.\n\nMerci beaucoup.',
+  smsRelance: 'Bonjour, petit rappel de Maxime (Phénix-Architecture) pour le chantier à {commune}, lot {lot}. La fiche et le dépôt du devis : {lien} Merci !'
+};
+
+/* ── État ── */
+let S = { consults: [], arts: [], chiffrage: [], stop: { cles: [] }, liens: [], vue: 'liste', cid: null, etape: 'chantier', ecoutLiens: null, smsFile: [] };
+const C = () => S.consults.find((c) => c._id === S.cid) || null;
+
+window.addEventListener('fbc-pret', demarrer, { once: true });
+let _demarre = false;
+async function demarrer(){
+  if (_demarre) return; _demarre = true;
+  $('login').style.display = 'none';
+  const F = window._fbc, refus = (e) => { if (e && /permission/i.test(e.code || e.message || '')) erreurRegles(); else console.warn(e); };
+  F.ecouter(COL, (l) => { S.consults = l.sort((a, b) => (b.creeLe || 0) - (a.creeLe || 0)); rendre(); }, refus);
+  F.ecouter('phenix_artisans', (l) => { S.arts = l; }, (e) => console.warn('annuaire', e));
+  try { const d = await F.lire('phenix_chiffrage', F.uid()); S.chiffrage = (d && d.chantiers) || []; } catch (e) { console.warn('chiffrage', e); }
+  try { S.stop = (await F.lire('phenix_meta', 'consult_stop')) || { cles: [] }; } catch (e) {}
+  ouvrirDepuisUrl();
+  rendre();
+}
+function erreurRegles(){
+  $('app').innerHTML = '<div class="carte" style="max-width:640px;margin:40px auto"><h2>Accès refusé par la base</h2><p class="sous">Les règles Firestore de Phénix Artisans ne sont pas encore publiées (collections <b>phenix_consultations</b> et <b>phenix_consult_liens</b>). Collez les lignes fournies par Claude dans la console Firebase (Firestore › Règles › Publier), puis rechargez la page.</p></div>';
+}
+function ouvrirDepuisUrl(){ const id = new URLSearchParams(location.search).get('c'); if (id) { S.cid = id; S.vue = 'consult'; } }
+$('lg-ok').onclick = async () => { try { await window._fbcLogin($('lg-mail').value.trim(), $('lg-mdp').value); } catch (e) { $('lg-err').textContent = '⚠ Connexion refusée'; } };
+
+async function sauver(c, champs){
+  const F = window._fbc; c.majLe = Date.now(); if (champs) Object.assign(c, champs);
+  const copie = Object.assign({}, c); delete copie._id;
+  try { await F.ecrire(COL, c._id, copie); } catch (e) { console.warn(e); toast('⚠ Enregistrement impossible : ' + (e.code || e.message)); }
+}
+
+/* ══════════════════════════ AFFICHAGE ══════════════════════════ */
+function rendre(){
+  if (!_demarre) return;
+  if (S.vue === 'consult' && C()) { rendreConsult(); return; }
+  if (S.vue === 'consult' && S.cid && !S.consults.length) { $('app').innerHTML = '<div class="vide">Chargement de la consultation…</div>'; return; }
+  S.vue = 'liste'; if (S.ecoutLiens) { S.ecoutLiens(); S.ecoutLiens = null; S.liens = []; }
+  const cartes = S.consults.map((c) => {
+    const env = Object.values(c.envois || {}), devis = env.filter((e) => e.devisLe).length, nb = env.length;
+    return `<div class="carte cc" data-cid="${esc(c._id)}" tabindex="0" role="button">
+      <div class="img" style="${c.photo ? `background-image:url('${c.photo}')` : ''}"><span class="pastille or" style="background:rgba(11,31,74,.7)">${esc((c.lots || []).length)} lot${(c.lots || []).length > 1 ? 's' : ''}</span></div>
+      <div><h3>${esc(c.titre || 'Consultation')}</h3><div class="min">📍 ${esc(c.commune || 'commune à préciser')} · créée le ${esc(dateFr(c.creeLe))}</div></div>
+      <div class="chiffres"><span><b>${nb}</b> sollicité${nb > 1 ? 's' : ''}</span><span><b>${devis}</b> devis reçu${devis > 1 ? 's' : ''}</span>${c.ferme ? '<span class="pastille">◼ Terminée</span>' : ''}</div></div>`;
+  }).join('');
+  $('app').innerHTML = `<div class="tete"><div><div class="eyebrow">Phénix Artisans</div><h1>Consultations</h1>
+      <div class="sous">Une demande, une dizaine d'artisans du coin par lot, et vous choisissez parmi leurs devis.</div></div>
+      <button class="btn or" id="b-nouvelle">＋ Nouvelle consultation</button></div>
+    ${cartes ? `<div class="grille">${cartes}</div>` : '<div class="carte vide">Aucune consultation pour l\'instant. Commencez par « Nouvelle consultation » : les lots viennent de Chiffrage.</div>'}`;
+  $('b-nouvelle').onclick = nouvelle;
+  document.querySelectorAll('.cc').forEach((el) => { const f = () => ouvrir(el.dataset.cid); el.onclick = f; el.onkeydown = (e) => { if (e.key === 'Enter') f(); }; });
+}
+function ouvrir(cid){ S.cid = cid; S.vue = 'consult'; S.etape = (C() && Object.keys(C().envois || {}).length) ? 'reponses' : 'chantier'; rendre(); window.scrollTo(0, 0); }
+
+function nouvelle(){
+  const opts = S.chiffrage.map((c, i) => `<option value="${i}">${esc(c.nom || c.client || 'Projet ' + (i + 1))}${c.adresse ? ' — ' + esc(c.adresse) : ''}</option>`).join('');
+  modal(`<h2>Nouvelle consultation</h2><div class="sous">Les lots et les quantités sont repris du projet de Chiffrage. Vous pourrez tout ajuster ensuite.</div>
+    <label class="f">Projet de Chiffrage<select id="n-proj"><option value="">— Projet vide (lots à saisir) —</option>${opts}</select></label>
+    <div class="rang"><span class="esp"></span><button class="btn" data-ferme>Annuler</button><button class="btn or" id="n-ok">Créer</button></div>`);
+  $('n-ok').onclick = async () => {
+    const v = $('n-proj').value, src = v === '' ? null : S.chiffrage[+v];
+    const id = 'cons-' + Date.now().toString(36), lim = new Date(Date.now() + 10 * JOUR).toISOString().slice(0, 10);
+    const lots = src ? (src.lots || []).filter((l) => !l.exclu && (l.nom || '').trim()).map((l, i) => lotDepuisChiffrage(l, i)) : [];
+    const c = { _id: id, creeLe: Date.now(), titre: src ? (src.nom || '') : 'Nouvelle consultation', projetId: src ? String(src.projetId || '') : '', chiffrageNom: src ? (src.nom || '') : '',
+      adresse: src ? (src.adresse || '') : '', commune: communeDe(src ? src.adresse : ''), type: src ? (src.type || '') : '', description: '', periode: '', dateLimite: lim, rayon: 30,
+      lots, plans: [], artisans: {}, envois: {}, modeles: Object.assign({}, MODELES) };
+    S.consults.unshift(c); fermerModal(); await sauver(c); ouvrir(id);
+  };
+}
+function lotDepuisChiffrage(l, i){
+  const nom = String(l.nom || '').trim(), m = metierDuLot(nom);
+  return { key: 'l' + i + '-' + Math.random().toString(36).slice(2, 6), nom, num: l.num || '', metier: m.metier, mots: m.mots, description: '',
+    postes: (l.postes || []).filter((p) => (p.n || '').trim()).map((p) => ({ n: String(p.n).trim(), u: p.u || '', q: parseFloat(p.q) || 0 })).slice(0, 80), check: {} };
+}
+function communeDe(adr){ const m = String(adr || '').match(/\b\d{5}\s+([^,]+)/); if (m) return m[1].trim(); const p = String(adr || '').split(',').map((x) => x.trim()).filter(Boolean); return p.length ? p[p.length - 1] : ''; }
+
+/* ── Écran d'une consultation ── */
+function rendreConsult(){
+  const c = C();
+  if (!S.ecoutLiens) S.ecoutLiens = window._fbc.ecouterLiens(c._id, (l) => { S.liens = l; traiterReponses(); if (S.etape === 'reponses') rendreEtape(); }, (e) => console.warn('liens', e));
+  const env = Object.keys(c.envois || {}).length;
+  const et = [['chantier', 'Chantier et lots'], ['artisans', 'Artisans'], ['envoi', 'Envoi'], ['reponses', 'Réponses' + (env ? ' (' + env + ')' : '')]];
+  $('app').innerHTML = `<div class="tete"><div><button class="btn sm" id="b-retour">‹ Toutes les consultations</button>
+      <div class="eyebrow" style="margin-top:10px">Phénix Artisans · consultation</div><h1>${esc(c.titre || 'Consultation')}</h1><div class="sous">📍 ${esc(c.commune || 'commune à préciser')}${c.projetId ? ' · dossier relié' : ''}</div></div></div>
+    <div class="etapes" role="tablist">${et.map((e, i) => `<button class="etape${S.etape === e[0] ? ' on' : ''}" data-et="${e[0]}" role="tab" aria-selected="${S.etape === e[0]}"><span class="n">${i + 1}</span>${esc(e[1])}</button>`).join('')}</div>
+    <div id="etape"></div>`;
+  $('b-retour').onclick = () => { S.vue = 'liste'; S.cid = null; rendre(); };
+  document.querySelectorAll('.etape').forEach((b) => b.onclick = () => { S.etape = b.dataset.et; rendreConsult(); });
+  rendreEtape();
+}
+function rendreEtape(){ const z = $('etape'); if (!z) return; ({ chantier: etapeChantier, artisans: etapeArtisans, envoi: etapeEnvoi, reponses: etapeReponses })[S.etape](z); }
+
+/* ① Chantier et lots */
+function manquants(c, l){
+  const items = CHECK[l.metier] || CHECK_DEFAUT, m = items.filter((x) => !(l.check || {})[x]);
+  if (!(c.plans || []).some((p) => (p.lots || []).includes(l.key))) m.unshift('Plans du lot joints');
+  return m;
+}
+function etapeChantier(z){
+  const c = C();
+  const lots = (c.lots || []).map((l, i) => {
+    const items = CHECK[l.metier] || CHECK_DEFAUT, manq = manquants(c, l);
+    return `<div class="lot" data-i="${i}"><div class="lot-tete"><h3 style="flex:1;min-width:200px">${esc(l.nom)}</h3>
+        ${manq.length ? `<span class="pastille alerte">⚠ ${manq.length} point${manq.length > 1 ? 's' : ''} à préciser</span>` : '<span class="pastille ok">✓ Dossier complet</span>'}
+        <button class="btn sm" data-suppr-lot="${i}" aria-label="Retirer le lot">Retirer</button></div>
+      <div class="ligne2"><label class="f">Nom du lot (affiché à l'artisan)<input type="text" data-l="nom" value="${esc(l.nom)}"></label>
+        <label class="f">Métier recherché<select data-l="metier">${[...new Set(METIERS.map((m) => m[1]).concat(['Autre']))].map((m) => `<option${m === l.metier ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></label></div>
+      <label class="f">Ce qu'on attend de l'entreprise (en quelques phrases simples)<textarea data-l="description" placeholder="${esc(l.metier === 'Électricité' ? 'Ex. Installation électrique complète de la maison, tableau neuf, mise en conformité NF C 15-100…' : 'Ex. Ce que comprend le lot, ce qui est exclu, les contraintes du chantier…')}">${esc(l.description || '')}</textarea></label>
+      <div class="min">${(l.postes || []).length} poste${(l.postes || []).length > 1 ? 's' : ''} repris de Chiffrage (quantités sans prix)${(l.postes || []).length ? ' : ' + esc(l.postes.slice(0, 3).map((p) => p.n).join(' · ')) + (l.postes.length > 3 ? '…' : '') : ''}</div>
+      <div><div class="eyebrow" style="margin-bottom:6px">Informations fournies à l'artisan</div><div class="check">${items.map((x) => `<label><input type="checkbox" data-chk="${esc(x)}"${(l.check || {})[x] ? ' checked' : ''}> ${esc(x)}</label>`).join('')}</div></div></div>`;
+  }).join('');
+  const plans = (c.plans || []).map((p, i) => `<div class="plan"><span>📐</span><a href="${esc(p.url)}" target="_blank" rel="noopener" style="flex:1;min-width:160px">${esc(p.nom)}</a>
+      <span class="min">Pour :</span>${(c.lots || []).map((l) => `<button class="puce${(p.lots || []).includes(l.key) ? ' on' : ''}" data-plan="${i}" data-lk="${esc(l.key)}">${(p.lots || []).includes(l.key) ? '✓ ' : ''}${esc(l.nom)}</button>`).join('')}
+      <button class="btn sm" data-suppr-plan="${i}">Retirer</button></div>`).join('');
+  z.innerHTML = `<div class="pile">
+    <div class="carte pile"><h2>Le chantier</h2>
+      <div class="ligne2"><div class="pile">
+        <label class="f">Titre affiché aux artisans<input type="text" id="c-titre" value="${esc(c.titre)}" placeholder="Ex. Rénovation d'une grange en habitation"></label>
+        <div class="ligne2"><label class="f">Commune<input type="text" id="c-commune" value="${esc(c.commune)}" placeholder="Ex. Riom"></label>
+          <label class="f">Type de chantier<input type="text" id="c-type" value="${esc(c.type || '')}" placeholder="Rénovation, extension…"></label></div>
+        <label class="f">Adresse (jamais montrée aux artisans : sert à mesurer les distances)<input type="text" id="c-adresse" value="${esc(c.adresse)}"></label>
+        <div class="ligne3"><label class="f">Démarrage souhaité<input type="text" id="c-periode" value="${esc(c.periode)}" placeholder="Ex. mars 2027"></label>
+          <label class="f">Réponse avant le<input type="date" id="c-limite" value="${esc(c.dateLimite || '')}"></label>
+          <label class="f">Rayon de recherche<select id="c-rayon">${[15, 20, 30, 40, 50].map((r) => `<option value="${r}"${+c.rayon === r ? ' selected' : ''}>${r} km</option>`).join('')}</select></label></div>
+      </div><div class="pile"><div class="photo" id="c-photo" role="button" tabindex="0" style="${c.photo ? `background-image:url('${c.photo}');border-style:solid` : ''}">${c.photo ? '' : '＋ Photo ou rendu du projet'}</div>
+        <div class="min">La photo donne envie : elle s'affiche en grand en haut de la fiche de l'artisan.</div><input type="file" id="f-photo" accept="image/*" class="cache"></div></div>
+      <label class="f">Le projet en quelques phrases (affiché sur la fiche)<textarea id="c-desc" placeholder="Ex. Transformation d'une grange en maison de 140 m², ossature bois, chantier préparé, maître d'ouvrage disponible pour une visite.">${esc(c.description || '')}</textarea></label>
+      <div class="min">Ce qui est montré aux artisans : titre, commune, type, démarrage, projet, et pour chacun SON lot (description, quantités sans prix, plans). Jamais l'adresse exacte ni le nom du client.</div></div>
+    <div class="carte pile"><div class="rang"><h2 class="esp">Les plans</h2><button class="btn" id="b-plans">＋ Ajouter des plans (PDF)</button><input type="file" id="f-plans" accept="application/pdf,.pdf,image/*" multiple class="cache"></div>
+      <div class="min">Plans électriques, fluides, cloisons… Touchez un lot pour lui donner (ou retirer) un plan : chaque artisan ne voit que les plans de son lot.</div>
+      <div class="plans">${plans || '<div class="min">Aucun plan pour l\'instant.</div>'}</div><div class="min" id="plans-etat" role="status"></div></div>
+    <div class="carte pile"><div class="rang"><h2 class="esp">Les lots à consulter</h2><button class="btn" id="b-lot">＋ Ajouter un lot</button></div>${lots || '<div class="min">Aucun lot : ajoutez-en un.</div>'}</div>
+    <div class="rang"><span class="esp"></span><button class="btn or" id="b-suite">Trouver les artisans ›</button></div></div>`;
+  const champ = (id, k) => { $(id).onchange = (e) => { c[k] = k === 'rayon' ? +e.target.value : e.target.value; if (k === 'adresse') { delete c.lat; delete c.lng; } sauver(c); if (k === 'titre' || k === 'commune') rendreConsult(); }; };
+  [['c-titre', 'titre'], ['c-commune', 'commune'], ['c-type', 'type'], ['c-adresse', 'adresse'], ['c-periode', 'periode'], ['c-limite', 'dateLimite'], ['c-rayon', 'rayon'], ['c-desc', 'description']].forEach((x) => champ(x[0], x[1]));
+  const ph = $('c-photo'); ph.onclick = () => $('f-photo').click(); ph.onkeydown = (e) => { if (e.key === 'Enter') $('f-photo').click(); };
+  $('f-photo').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { c.photo = await reduireImage(f, 1100, 0.72); await sauver(c); rendreEtape(); } catch (er) { toast('⚠ Photo illisible'); } };
+  z.querySelectorAll('.lot').forEach((el) => {
+    const l = c.lots[+el.dataset.i];
+    el.querySelectorAll('[data-l]').forEach((inp) => inp.onchange = () => { l[inp.dataset.l] = inp.value; if (inp.dataset.l === 'metier') { const m = METIERS.find((x) => x[1] === inp.value); l.mots = m ? m[2] : l.nom; } sauver(c); if (inp.dataset.l !== 'description') rendreEtape(); });
+    el.querySelectorAll('[data-chk]').forEach((cb) => cb.onchange = () => { l.check = l.check || {}; l.check[cb.dataset.chk] = cb.checked; sauver(c); rendreEtape(); });
+  });
+  z.querySelectorAll('[data-suppr-lot]').forEach((b) => b.onclick = () => { const l = c.lots[+b.dataset.supprLot]; if (!confirm('Retirer le lot « ' + l.nom + ' » de la consultation ?')) return; c.lots.splice(+b.dataset.supprLot, 1); sauver(c); rendreEtape(); });
+  $('b-lot').onclick = () => { const nom = prompt('Nom du lot (ex. Électricité)'); if (!nom) return; c.lots.push(lotDepuisChiffrage({ nom }, c.lots.length)); sauver(c); rendreEtape(); };
+  $('b-plans').onclick = () => $('f-plans').click();
+  $('f-plans').onchange = (e) => ajouterPlans([...e.target.files]);
+  z.querySelectorAll('[data-plan]').forEach((b) => b.onclick = () => { const p = c.plans[+b.dataset.plan], k = b.dataset.lk; p.lots = p.lots || []; const j = p.lots.indexOf(k); if (j >= 0) p.lots.splice(j, 1); else p.lots.push(k); sauver(c); rendreEtape(); });
+  z.querySelectorAll('[data-suppr-plan]').forEach((b) => b.onclick = () => { c.plans.splice(+b.dataset.supprPlan, 1); sauver(c); rendreEtape(); });
+  $('b-suite').onclick = () => { S.etape = 'artisans'; rendreConsult(); window.scrollTo(0, 0); };
+}
+function lireDataUrl(f){ return new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = ko; r.readAsDataURL(f); }); }
+async function reduireImage(f, max, q){
+  const du = await lireDataUrl(f), img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = du; });
+  const k = Math.min(1, max / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+  cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+  return cv.toDataURL('image/jpeg', q);
+}
+async function ajouterPlans(files){
+  const c = C(), st = $('plans-etat');
+  for (const f of files) {
+    if (f.size > 25 * 1024 * 1024) { toast('⚠ ' + f.name + ' dépasse 25 Mo'); continue; }
+    st.textContent = '⏳ Mise en ligne de ' + f.name + '…';
+    try {
+      const du = await lireDataUrl(f), type = du.slice(5, du.indexOf(';')), sur = String(f.name).replace(/[^\w.\-]+/g, '_').slice(-80);
+      const url = await window._fbc.deposer('financement/consultations/' + c._id + '/' + Date.now() + '_' + sur, du.split(',')[1], type);
+      c.plans = c.plans || []; c.plans.push({ nom: f.name.replace(/\.[^.]+$/, ''), url, lots: (c.lots || []).map((l) => l.key) });
+      await sauver(c);
+    } catch (e) { console.warn(e); toast('⚠ ' + f.name + ' : mise en ligne impossible'); }
+  }
+  st.textContent = ''; rendreEtape();
+}
+
+/* ② Artisans : détection */
+function bloque(a){
+  const cles = new Set((S.stop && S.stop.cles) || []), t = String(a.tel || '').replace(/\D/g, '').slice(-9), m = normMail(a.email);
+  return (t && cles.has('t:' + t)) || (m && cles.has('m:' + m)) || cles.has('n:' + norm(a.nom)) || (a.annId && (S.arts.find((x) => x.id === a.annId) || {}).nePlusSolliciter);
+}
+function memeEntreprise(a, b){
+  const t = (x) => String(x || '').replace(/\D/g, '').slice(-9);
+  if (a.pid && b.pid && a.pid === b.pid) return true;
+  if (t(a.tel) && t(a.tel) === t(b.tel)) return true;
+  const na = norm(a.nom), nb = norm(b.nom); if (na.length >= 4 && nb.length >= 4 && (na === nb || na.includes(nb) || nb.includes(na))) return true;
+  return false;
+}
+async function geocoder(c){
+  if (c.lat && c.lng) return true;
+  if (!window._gReady || !window.google) return false;
+  const q = (c.adresse || c.commune || '') + ', France';
+  return new Promise((ok) => new google.maps.Geocoder().geocode({ address: q, region: 'fr' }, (r, s) => {
+    if (s === 'OK' && r && r[0]) { const l = r[0].geometry.location; c.lat = l.lat(); c.lng = l.lng();
+      if (!c.commune) { const loc = (r[0].address_components || []).find((x) => x.types.includes('locality')); if (loc) c.commune = loc.long_name; }
+      ok(true); } else ok(false); }));
+}
+function chercherGoogle(q, c){
+  return new Promise((ok) => {
+    if (!window._gReady || !window.google) return ok([]);
+    const svc = new google.maps.places.PlacesService(document.createElement('div'));
+    svc.textSearch({ query: q, location: new google.maps.LatLng(c.lat, c.lng), radius: (c.rayon || 30) * 1000, region: 'fr' }, (res, st) => ok(st === 'OK' && res ? res : []));
+  });
+}
+function details(pid){
+  return new Promise((ok) => {
+    const svc = new google.maps.places.PlacesService(document.createElement('div'));
+    svc.getDetails({ placeId: pid, fields: ['formatted_phone_number', 'international_phone_number', 'website', 'business_status'] }, (p, s) => ok(s === 'OK' && p ? p : null));
+  });
+}
+async function detecter(lk){
+  const c = C(), l = c.lots.find((x) => x.key === lk); if (!l) return;
+  const st = $('st-' + lk); if (st) st.textContent = '⏳ Recherche des entreprises autour de ' + (c.commune || 'chantier') + '…';
+  const okGeo = await geocoder(c);
+  const res = [], mots = l.mots || metierDuLot(l.nom).mots;
+  // 1. Annuaire (favoris et bien notés d'abord)
+  S.arts.filter((a) => a.metier === l.metier || (l.metier !== 'Autre' && norm((a.specialite || '') + ' ' + (a.metier || '')).includes(norm(mots.split(' ')[0])))).forEach((a) => {
+    const x = { id: 'a-' + a.id, annId: a.id, src: 'annuaire', nom: a.entreprise || a.nom, contact: a.entreprise && a.nom !== a.entreprise ? a.nom : '', ville: a.ville || '', tel: normTel(a.tel) || a.tel || '', email: normMail(a.email), fav: a.favori == 1, note: +a.note || 0, pid: a._pid || '' };
+    if (okGeo && a.lat && a.lng) x.distKm = Math.round(distKm(c.lat, c.lng, +a.lat, +a.lng));
+    res.push(x);
+  });
+  // 2. Google, autour du chantier
+  if (okGeo) {
+    const vus = new Set(), g = [];
+    for (const q of [mots + ' ' + (c.commune || ''), mots + ' ' + (c.commune ? '' : 'Puy-de-Dôme')]) {
+      (await chercherGoogle(q.trim(), c)).forEach((p) => { if (vus.has(p.place_id) || p.business_status === 'CLOSED_PERMANENTLY') return; vus.add(p.place_id); g.push(p); });
+    }
+    g.map((p) => { const la = p.geometry.location.lat(), ln = p.geometry.location.lng(), adr = p.formatted_address || '';
+        return { id: 'g-' + p.place_id, pid: p.place_id, src: 'google', nom: p.name, ville: (adr.match(/\d{5}\s+([^,]+)/) || [])[1] || '', adresse: adr, distKm: Math.round(distKm(c.lat, c.lng, la, ln)), lat: la, lng: ln, noteG: p.rating || 0, avisG: p.user_ratings_total || 0, tel: '', email: '' }; })
+      .filter((x) => x.distKm <= (c.rayon || 30) * 1.2)
+      .sort((a, b) => a.distKm - b.distKm).slice(0, 25)
+      .forEach((x) => { const d = res.find((r) => memeEntreprise(r, x)); if (d) { d.pid = d.pid || x.pid; if (d.distKm == null) d.distKm = x.distKm; d.noteG = x.noteG; d.avisG = x.avisG; d.lat = x.lat; d.lng = x.lng; } else res.push(x); });
+  } else if (st) st.textContent = '⚠ Google Maps indisponible ou commune introuvable : seules les entreprises de l\'Annuaire sont proposées.';
+  // 3. Coordonnées Google (téléphone, site) pour les plus proches
+  const aCompleter = res.filter((x) => x.pid && !x.tel).sort((a, b) => (a.distKm || 99) - (b.distKm || 99)).slice(0, 15);
+  let k = 0;
+  for (const x of aCompleter) {
+    if (st) st.textContent = '⏳ Coordonnées des entreprises… ' + (++k) + ' / ' + aCompleter.length;
+    const d = await details(x.pid); if (d) { x.tel = normTel(d.formatted_phone_number || d.international_phone_number || '') || d.formatted_phone_number || ''; x.site = d.website || ''; if (d.business_status === 'CLOSED_PERMANENTLY') x.ferme = true; }
+  }
+  const liste = res.filter((x) => !x.ferme && !bloque(x));
+  liste.sort((a, b) => ((b.fav ? 1 : 0) - (a.fav ? 1 : 0)) || ((a.distKm == null ? 60 : a.distKm) - (b.distKm == null ? 60 : b.distKm)));
+  // les 10 premiers joignables sont cochés d'office ; on garde les choix déjà faits
+  const avant = (c.artisans || {})[lk] || [];
+  let n = 0;
+  liste.forEach((x) => { const p = avant.find((a) => a.id === x.id); if (p) { x.coche = p.coche; x.email = x.email || p.email; x.emailSrc = p.emailSrc; } else x.coche = (x.email || estMobile(x.tel)) && n < NB_COCHES; if (x.coche) n++; });
+  avant.filter((a) => a.manuel && !liste.find((x) => x.id === a.id)).forEach((a) => liste.unshift(a));
+  c.artisans = c.artisans || {}; c.artisans[lk] = liste.slice(0, 40);
+  await sauver(c);
+  if (S.etape === 'artisans') rendreEtape();
+  toast(liste.length + ' entreprise' + (liste.length > 1 ? 's' : '') + ' trouvée' + (liste.length > 1 ? 's' : '') + ' pour ' + l.nom);
+}
+function etapeArtisans(z){
+  const c = C();
+  const blocs = (c.lots || []).map((l) => {
+    const liste = (c.artisans || {})[l.key] || [], coches = liste.filter((a) => a.coche).length;
+    const lignes = liste.map((a, i) => {
+      const env = Object.values(c.envois || {}).find((e) => e.lotKey === l.key && e.artisanId === a.id);
+      const joignable = a.email || estMobile(a.tel);
+      return `<tr><td><input type="checkbox" data-coche="${esc(l.key)}|${i}"${a.coche ? ' checked' : ''}${env ? ' disabled' : ''} aria-label="Solliciter ${esc(a.nom)}"></td>
+        <td><div class="nom">${a.fav ? '★ ' : ''}${esc(a.nom)}</div><div class="min">${esc(a.ville || '')}${a.distKm != null ? ' · ' + a.distKm + ' km' : ''} · ${a.src === 'annuaire' ? 'Annuaire' : a.src === 'google' ? 'Google' + (a.noteG ? ' ' + String(a.noteG).replace('.', ',') + '/5 (' + a.avisG + ' avis)' : '') : 'ajouté à la main'}</div>
+          ${env ? `<div class="min" style="color:var(--or2)">✉ Déjà sollicité le ${esc(dateFr(env.envoyeLe))}</div>` : ''}</td>
+        <td><input type="tel" data-tel="${esc(l.key)}|${i}" value="${esc(a.tel || '')}" placeholder="Téléphone" style="min-width:130px"><div class="min">${a.tel ? (estMobile(a.tel) ? '📱 mobile : SMS possible' : '☎ fixe : pas de SMS') : ''}</div></td>
+        <td><input type="email" data-mail="${esc(l.key)}|${i}" value="${esc(a.email || '')}" placeholder="Mail" style="min-width:180px">
+          <div class="min">${a.emailSrc ? '✨ trouvé sur ' + (/^https?:/.test(a.emailSrc) ? `<a href="${esc(a.emailSrc)}" target="_blank" rel="noopener">la source</a>` : esc(a.emailSrc)) + ' : à vérifier' : ''}</div></td>
+        <td><div class="rang">${!a.email ? `<button class="btn sm" data-ia="${esc(l.key)}|${i}">✨ Trouver le mail</button>` : ''}
+          <a class="btn sm" href="https://www.google.com/search?q=${encodeURIComponent(a.nom + ' ' + (a.ville || '') + ' contact')}" target="_blank" rel="noopener">🔎</a>${a.site ? `<a class="btn sm" href="${esc(a.site)}" target="_blank" rel="noopener">Site</a>` : ''}</div>
+          ${!joignable ? '<div class="min alerte-txt">⚠ Pas de mail ni de mobile</div>' : ''}</td></tr>`;
+    }).join('');
+    return `<div class="lot"><div class="lot-tete"><h3 style="flex:1;min-width:180px">${esc(l.nom)}</h3><span class="pastille${coches ? ' or' : ''}">${coches ? '✓ ' + coches + ' coché' + (coches > 1 ? 's' : '') : '○ aucun coché'}</span>
+        <button class="btn sm${liste.length ? '' : ' or'}" data-detect="${esc(l.key)}">${liste.length ? '↻ Relancer la recherche' : '🔍 Trouver les artisans'}</button><button class="btn sm" data-ajout="${esc(l.key)}">＋ À la main</button></div>
+      <div class="min" id="st-${esc(l.key)}" role="status">Métier recherché : ${esc(l.metier)} · rayon ${esc(c.rayon || 30)} km autour de ${esc(c.commune || 'la commune')}</div>
+      ${liste.length ? `<table class="table"><thead><tr><th></th><th>Entreprise</th><th>Téléphone</th><th>Mail</th><th></th></tr></thead><tbody>${lignes}</tbody></table>` : ''}</div>`;
+  }).join('');
+  const total = (c.lots || []).reduce((s, l) => s + ((c.artisans || {})[l.key] || []).filter((a) => a.coche).length, 0);
+  z.innerHTML = `<div class="pile"><div class="carte"><div class="rang"><div class="esp"><h2>Les artisans autour du chantier</h2>
+      <div class="sous">Annuaire (favoris ★ d'abord) + Google autour de ${esc(c.commune || 'la commune')}. Les ${NB_COCHES} plus proches joignables par mail ou SMS sont cochés d'office.</div></div>
+      <button class="btn" id="b-tout">🔍 Chercher pour tous les lots</button></div></div>
+    ${blocs || '<div class="carte vide">Ajoutez d\'abord des lots à l\'étape 1.</div>'}
+    <div class="rang"><span class="esp"></span><span class="min">${total} sollicitation${total > 1 ? 's' : ''} prête${total > 1 ? 's' : ''}</span><button class="btn or" id="b-suite"${total ? '' : ' disabled'}>Préparer l'envoi ›</button></div></div>`;
+  const art = (v) => { const [lk, i] = v.split('|'); return c.artisans[lk][+i]; };
+  z.querySelectorAll('[data-coche]').forEach((cb) => cb.onchange = () => { art(cb.dataset.coche).coche = cb.checked; sauver(c); rendreEtape(); });
+  z.querySelectorAll('[data-tel]').forEach((inp) => inp.onchange = () => { art(inp.dataset.tel).tel = normTel(inp.value) || inp.value.trim(); sauver(c); rendreEtape(); });
+  z.querySelectorAll('[data-mail]').forEach((inp) => inp.onchange = () => { const a = art(inp.dataset.mail), m = normMail(inp.value); if (inp.value.trim() && !m) { toast('⚠ Mail invalide'); return; } a.email = m; a.emailSrc = ''; sauver(c); rendreEtape(); });
+  z.querySelectorAll('[data-ia]').forEach((b) => b.onclick = () => trouverMail(art(b.dataset.ia), b));
+  z.querySelectorAll('[data-detect]').forEach((b) => b.onclick = () => detecter(b.dataset.detect));
+  z.querySelectorAll('[data-ajout]').forEach((b) => b.onclick = () => ajoutManuel(b.dataset.ajout));
+  $('b-tout').onclick = async () => { for (const l of c.lots) await detecter(l.key); };
+  $('b-suite').onclick = () => { S.etape = 'envoi'; rendreConsult(); window.scrollTo(0, 0); };
+}
+function ajoutManuel(lk){
+  const c = C();
+  modal(`<h2>Ajouter une entreprise</h2><label class="f">Entreprise<input type="text" id="m-nom"></label><div class="ligne2"><label class="f">Téléphone<input type="tel" id="m-tel"></label><label class="f">Mail<input type="email" id="m-mail"></label></div>
+    <label class="f">Commune<input type="text" id="m-ville"></label><div class="rang"><span class="esp"></span><button class="btn" data-ferme>Annuler</button><button class="btn or" id="m-ok">Ajouter</button></div>`);
+  $('m-ok').onclick = () => { const nom = $('m-nom').value.trim(); if (!nom) { toast('⚠ Nom obligatoire'); return; }
+    c.artisans = c.artisans || {}; c.artisans[lk] = c.artisans[lk] || [];
+    c.artisans[lk].unshift({ id: 'm-' + Date.now().toString(36), src: 'manuel', manuel: true, nom, tel: normTel($('m-tel').value) || $('m-tel').value.trim(), email: normMail($('m-mail').value), ville: $('m-ville').value.trim(), coche: true });
+    fermerModal(); sauver(c); rendreEtape(); };
+}
+async function trouverMail(a, b){
+  b.disabled = true; b.textContent = '✨ Recherche…';
+  try {
+    const res = await fetch(PROXY, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 800, metadata: { user_id: 'artisans-mail' },
+      tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }],
+      system: 'Tu cherches l\'adresse e-mail professionnelle PUBLIÉE d\'une entreprise artisanale française (site de l\'entreprise, Pages Jaunes, annuaire officiel). Tu n\'inventes JAMAIS une adresse : si tu ne la trouves pas écrite telle quelle sur une page, réponds email vide. Réponds UNIQUEMENT par un JSON {"email":"","source":"url de la page"}.',
+      messages: [{ role: 'user', content: 'Entreprise : ' + a.nom + '\nCommune : ' + (a.ville || '') + (a.site ? '\nSite : ' + a.site : '') + (a.tel ? '\nTéléphone : ' + a.tel : '') }] }) });
+    const brut = await res.text(); if (!res.ok) throw new Error('HTTP ' + res.status);
+    let txt = ''; try { const d = JSON.parse(brut); txt = (d.content || []).filter((x) => x.type === 'text').map((x) => x.text).join(''); } catch (e) { txt = brut; }
+    const j = (txt.match(/\{[\s\S]*\}/) || [])[0]; let o = {}; try { o = JSON.parse(j); } catch (e) {}
+    const m = normMail(o.email || '');
+    if (m && !/example|exemple|domaine|xxx/.test(m)) { a.email = m; a.emailSrc = o.source || 'le web'; if (!a.coche) a.coche = true; await sauver(C()); toast('✨ Mail trouvé : ' + m + ' (à vérifier)'); }
+    else toast('Aucun mail publié trouvé pour ' + a.nom + ' : SMS ou appel', 4500);
+  } catch (e) { console.warn(e); toast('⚠ Recherche impossible : ouvrez la recherche 🔎 ou le site'); }
+  rendreEtape();
+}
+
+/* ③ Envoi */
+function remplir(t, v){ return String(t || '').replace(/\{(\w+)\}/g, (m, k) => v[k] != null ? v[k] : m); }
+function varsDe(c, l, a, jeton){
+  return { commune: c.commune || 'chez vous', lot: l.nom, periode: c.periode ? (/^(en|à|a|dès|des|courant|fin|début|debut|mi)\b/i.test(c.periode) ? c.periode : 'en ' + c.periode) : 'à convenir',
+    limite: c.dateLimite ? dateLong(c.dateLimite) : 'dès que possible', distance: a.distKm != null ? ' (à ' + a.distKm + ' km de chez vous)' : '', lien: urlFiche(jeton), nom: a.nom };
+}
+function urlFiche(t){ return new URL('phenix_devis.html', location.href).href.split('?')[0].split('#')[0] + '?t=' + t; }
+function aEnvoyer(c){
+  const out = [];
+  (c.lots || []).forEach((l) => ((c.artisans || {})[l.key] || []).forEach((a) => {
+    if (!a.coche) return;
+    if (Object.values(c.envois || {}).some((e) => e.lotKey === l.key && e.artisanId === a.id)) return;
+    out.push({ l, a, mail: normMail(a.email), mobile: estMobile(a.tel) ? normTel(a.tel) : '' });
+  }));
+  return out;
+}
+function etapeEnvoi(z){
+  const c = C(), M = c.modeles = Object.assign({}, MODELES, c.modeles || {}), file = aEnvoyer(c);
+  const nbMail = file.filter((x) => x.mail).length, nbSms = file.filter((x) => x.mobile).length, sans = file.filter((x) => !x.mail && !x.mobile);
+  const incomplets = (c.lots || []).filter((l) => file.some((x) => x.l.key === l.key) && manquants(c, l).length);
+  const ex = file[0] ? varsDe(c, file[0].l, file[0].a, 'EXEMPLE') : null;
+  z.innerHTML = `<div class="pile">
+    ${incomplets.length ? `<div class="carte" style="border-color:var(--red)"><b class="alerte-txt">⚠ Dossier incomplet</b><div class="min">${incomplets.map((l) => esc(l.nom) + ' : ' + esc(manquants(c, l).join(', '))).join('<br>')}</div><div class="min">Vous pouvez envoyer quand même : les artisans pourront demander une visite ou vous appeler.</div></div>` : ''}
+    <div class="carte pile"><h2>Le message</h2><div class="min">Variables : {lot} {commune} {distance} {periode} {limite} {lien}. Le lien est personnel : chaque artisan arrive sur la fiche de SON lot. Votre signature Outlook est ajoutée au mail.</div>
+      <label class="f">Objet du mail<input type="text" id="m-sujet" value="${esc(M.sujet)}"></label>
+      <label class="f">Mail<textarea id="m-mail" rows="12">${esc(M.mail)}</textarea></label>
+      <label class="f">SMS (aux numéros de mobile)<textarea id="m-sms" rows="3">${esc(M.sms)}</textarea></label>
+      ${ex ? `<details><summary class="min" style="cursor:pointer">Aperçu pour ${esc(file[0].a.nom)}</summary><div class="carte" style="margin-top:8px;white-space:pre-line;font-size:13.5px"><b>${esc(remplir(M.sujet, ex))}</b>\n\n${esc(remplir(M.mail, ex))}</div></details>` : ''}
+      <div class="rang"><button class="btn sm" id="b-apercu">👁 Voir la fiche artisan (aperçu)</button><span class="min" id="ap-etat"></span></div></div>
+    <div class="carte pile"><h2>À envoyer</h2>
+      ${file.length ? `<div class="sous">${file.length} artisan${file.length > 1 ? 's' : ''} : <b>${nbMail}</b> mail${nbMail > 1 ? 's' : ''} depuis contact@ et <b>${nbSms}</b> SMS.</div>
+      <table class="table"><thead><tr><th>Lot</th><th>Entreprise</th><th>Canal</th></tr></thead><tbody>${file.map((x) => `<tr><td>${esc(x.l.nom)}</td><td class="nom">${esc(x.a.nom)}</td><td class="min">${x.mail ? '✉ ' + esc(x.mail) : ''}${x.mail && x.mobile ? '<br>' : ''}${x.mobile ? '💬 ' + esc(x.mobile) : ''}${!x.mail && !x.mobile ? '<span class="alerte-txt">⚠ aucun contact : sera ignoré</span>' : ''}</td></tr>`).join('')}</tbody></table>
+      ${sans.length ? `<div class="min alerte-txt">⚠ ${sans.length} sans mail ni mobile : complétez-les à l'étape 2 ou appelez-les.</div>` : ''}
+      <div class="rang"><span class="esp"></span><button class="btn or" id="b-envoyer"${file.length - sans.length ? '' : ' disabled'}>✉ Envoyer ${nbMail} mail${nbMail > 1 ? 's' : ''}${nbSms ? ' et préparer ' + nbSms + ' SMS' : ''}</button></div>`
+      : '<div class="min">Rien à envoyer : cochez des artisans à l\'étape 2 (ceux déjà sollicités ne sont pas renvoyés).</div>'}
+      <div class="min" id="env-etat" role="status"></div></div>
+    <div id="sms-zone"></div></div>`;
+  ['sujet', 'mail', 'sms'].forEach((k) => { $('m-' + k).onchange = (e) => { M[k] = e.target.value; sauver(c); }; });
+  $('b-apercu').onclick = apercu;
+  if ($('b-envoyer')) $('b-envoyer').onclick = () => envoyer(file.filter((x) => x.mail || x.mobile), false);
+  rendreSms();
+}
+function lienDoc(c, l, a){
+  const plans = (c.plans || []).filter((p) => (p.lots || []).includes(l.key)).map((p) => ({ nom: p.nom, url: p.url }));
+  return { cid: c._id, lotKey: l.key, creeLe: Date.now(), dateLimite: c.dateLimite || '', nb: 0,
+    chantier: { titre: c.titre || '', commune: c.commune || '', type: c.type || '', periode: c.periode || '', description: c.description || '', photo: c.photo || '' },
+    lot: { nom: l.nom, description: l.description || '', postes: (l.postes || []).map((p) => ({ n: p.n, u: p.u, q: p.q })), plans },
+    artisan: { nom: a.nom || '', distKm: a.distKm != null ? a.distKm : null, tel: a.tel || '' } };
+}
+async function apercu(){
+  const c = C(), l = (c.lots || [])[0]; if (!l) { toast('⚠ Aucun lot'); return; }
+  c.apercu = c.apercu || nouveauJeton();
+  try { await window._fbc.ecrire(COL_L, c.apercu, Object.assign(lienDoc(c, l, { nom: 'Entreprise exemple', distKm: 12 }), { apercu: true })); await sauver(c);
+    window.open(urlFiche(c.apercu), '_blank'); } catch (e) { toast('⚠ Aperçu impossible : ' + (e.code || e.message)); }
+}
+let _sig = null;
+async function signature(){
+  if (_sig !== null) return _sig;
+  try { const d = await window._fbc.lire('phenix_meta', 'copilote'), sg = (d && d.signatures) || {}, v = sg.contact || sg.maxime; _sig = v && v.html && !(v.images || []).length ? String(v.html) : ''; } catch (e) { _sig = ''; }
+  return _sig;
+}
+function mailHtml(corps, sig){
+  const e = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const lien = (t) => e(t).replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)»]/g, (u) => '<a href="' + u + '" style="color:#1f5fbf;text-decoration:underline">' + u + '</a>');
+  return '<div style="font-family:Aptos,Calibri,Helvetica,sans-serif;font-size:12pt;color:#1b1b1b;line-height:1.45">' + String(corps || '').split(/\n{2,}/).map((b) => '<p style="margin:0 0 12px">' + b.split('\n').map(lien).join('<br>') + '</p>').join('') + '</div>' + (sig || '');
+}
+async function envoyer(file, relance){
+  const c = C(), M = Object.assign({}, MODELES, c.modeles || {}), F = window._fbc, st = $('env-etat'), b = $('b-envoyer') || $('b-relancer');
+  if (b) b.disabled = true;
+  const sig = await signature(), sms = [];
+  let ok = 0, ko = 0, i = 0;
+  for (const x of file) {
+    i++; if (st) st.textContent = '⏳ ' + i + ' / ' + file.length + ' — ' + x.a.nom;
+    try {
+      let jeton = x.jeton;
+      if (!jeton) { jeton = nouveauJeton(); await F.ecrire(COL_L, jeton, lienDoc(c, x.l, x.a));
+        c.envois = c.envois || {}; c.envois[jeton] = { lotKey: x.l.key, lotNom: x.l.nom, artisanId: x.a.id, nom: x.a.nom, email: x.mail || '', tel: x.a.tel || '', annId: x.a.annId || '', envoyeLe: Date.now(), relances: [] }; }
+      const v = varsDe(c, x.l, x.a, jeton), e = c.envois[jeton];
+      if (relance) e.relances = (e.relances || []).concat([Date.now()]);
+      if (x.mail) {
+        const su = remplir(relance ? M.sujetRelance : M.sujet, v), co = remplir(relance ? M.mailRelance : M.mail, v), id = 'phx-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+        await F.ecrire('mail', id, { to: [x.mail], message: { subject: su, text: co, html: mailHtml(co, sig) }, origine: 'phenix-artisans', creeLe: new Date().toISOString() });
+        e.mailId = id; e.mailLe = Date.now();
+      }
+      if (x.mobile) sms.push({ jeton, tel: x.mobile, nom: x.a.nom, texte: remplir(relance ? M.smsRelance : M.sms, v), fait: false });
+      if (!relance) await versAnnuaire(c, x.l, x.a);
+      ok++;
+    } catch (er) { console.warn(er); ko++; }
+  }
+  await sauver(c);
+  S.smsFile = sms;
+  if (st) st.textContent = (ok ? '✓ ' + ok + ' envoi' + (ok > 1 ? 's' : '') + ' confié' + (ok > 1 ? 's' : '') + ' au serveur' : '') + (ko ? ' · ⚠ ' + ko + ' en échec' : '') + (sms.length ? ' · reste ' + sms.length + ' SMS à ouvrir ci-dessous' : '');
+  toast(ok + (relance ? ' relance' : ' demande') + (ok > 1 ? 's' : '') + ' envoyée' + (ok > 1 ? 's' : ''));
+  verifierLivraison(c);
+  if (S.etape === 'envoi') etapeEnvoi($('etape')); else rendreEtape();
+}
+async function verifierLivraison(c){
+  const F = window._fbc, ids = Object.entries(c.envois || {}).filter(([, e]) => e.mailId && !e.mailEtat);
+  for (let k = 0; k < 20 && ids.length; k++) {
+    await new Promise((r) => setTimeout(r, 1500));
+    for (let j = ids.length - 1; j >= 0; j--) { const [, e] = ids[j]; try { const d = await F.lire('mail', e.mailId), dv = d && d.delivery; if (dv && dv.state && dv.state !== 'PROCESSING' && dv.state !== 'PENDING') { e.mailEtat = dv.state === 'SUCCESS' ? 'ok' : 'erreur'; e.mailErreur = dv.error || ''; ids.splice(j, 1); } } catch (er) {} }
+  }
+  await sauver(c); if (S.etape === 'reponses') rendreEtape();
+}
+function rendreSms(){
+  const z = $('sms-zone'); if (!z) return;
+  const f = S.smsFile || []; if (!f.length) { z.innerHTML = ''; return; }
+  const reste = f.filter((x) => !x.fait).length;
+  z.innerHTML = `<div class="carte pile" style="border-color:var(--or)"><h2>SMS à envoyer (${reste} restant${reste > 1 ? 's' : ''})</h2>
+    <div class="min">${surTel ? 'Chaque bouton ouvre le SMS prêt à partir dans votre application de messages.' : 'Sur ordinateur, le bouton copie le texte : collez-le dans un SMS au numéro indiqué (ou ouvrez cette page sur votre téléphone).'}</div>
+    ${f.map((x, i) => `<div class="rang" style="border-top:1px solid var(--border);padding-top:8px"><div class="esp"><div class="nom">${x.fait ? '✓ ' : ''}${esc(x.nom)}</div><div class="min">${esc(x.tel)}</div></div>
+      <button class="btn sm${x.fait ? '' : ' or'}" data-sms="${i}">${x.fait ? 'Rouvrir' : '💬 ' + (surTel ? 'Ouvrir le SMS' : 'Copier le SMS')}</button></div>`).join('')}</div>`;
+  z.querySelectorAll('[data-sms]').forEach((b) => b.onclick = () => {
+    const x = f[+b.dataset.sms];
+    if (surTel) location.href = 'sms:' + x.tel.replace(/\s/g, '') + (/iPhone|iPad/i.test(navigator.userAgent) ? '&' : '?') + 'body=' + encodeURIComponent(x.texte);
+    else { try { navigator.clipboard.writeText(x.texte); toast('SMS copié pour ' + x.tel); } catch (e) { prompt('Texte du SMS pour ' + x.tel, x.texte); } }
+    x.fait = true; const c = C(), e = c.envois[x.jeton]; if (e) { e.smsLe = Date.now(); sauver(c); }
+    rendreSms();
+  });
+}
+async function versAnnuaire(c, l, a){
+  // nouvelles entreprises : ajoutées à l'Annuaire (la base grandit à chaque consultation) ; existantes : mail / téléphone complétés s'ils manquaient
+  const F = window._fbc, ex = a.annId ? S.arts.find((x) => x.id === a.annId) : S.arts.find((x) => memeEntreprise({ nom: x.entreprise || x.nom, tel: x.tel, pid: x._pid }, a));
+  try {
+    if (ex) { const maj = {}; if (!ex.email && a.email) maj.email = a.email; if (!ex.tel && a.tel) maj.tel = a.tel; if (Object.keys(maj).length) await F.ecrire('phenix_artisans', String(ex.id), Object.assign({}, ex, maj, { updatedAt: new Date().toISOString() })); a.annId = ex.id; return; }
+    const id = 'art-c-' + Date.now() + Math.floor(Math.random() * 1000);
+    await F.ecrire('phenix_artisans', id, { id, nom: a.contact || a.nom, entreprise: a.nom, metier: l.metier === 'Autre' ? 'Autre' : l.metier, ville: a.ville || '', adresse: a.adresse || '', tel: a.tel || '', email: a.email || '',
+      lat: a.lat || '', lng: a.lng || '', _pid: a.pid || '', noteG: a.noteG || 0, avisG: a.avisG || 0, note: 0, favori: 0, dispo: 'contactez', source: 'consultation',
+      notes: 'Sollicité le ' + new Date().toLocaleDateString('fr-FR') + ' (Phénix Artisans) pour « ' + (c.titre || '') + ' », lot ' + l.nom + '.', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+    a.annId = id;
+  } catch (e) { console.warn('annuaire', e); }
+}
+
+/* ④ Réponses */
+function lienDe(jeton){ return S.liens.find((x) => x._id === jeton) || null; }
+function statutDe(e, L){
+  if (e.retenu) return ['★', 'Retenu — envoyé dans Chiffrage', 'or'];
+  if (L && L.stop) return ['⛔', 'Ne plus solliciter', 'alerte'];
+  const r = (L && L.reponse) || {};
+  if (r.statut === 'devis') return ['✓', 'Devis reçu le ' + dateFr(r.le), 'ok'];
+  if (r.statut === 'pasdispo') return ['○', 'Pas disponible', ''];
+  if (e.mailEtat === 'erreur' && !e.smsLe) return ['⚠', 'Mail non parti' + (e.mailErreur ? ' : ' + e.mailErreur.slice(0, 60) : ''), 'alerte'];
+  if (L && L.ouvertLe) return ['👁', 'Fiche ouverte le ' + dateFr(L.ouvertLe) + (L.nb > 1 ? ' (' + L.nb + ' fois)' : ''), ''];
+  return ['✉', 'Envoyé le ' + dateFr(e.envoyeLe) + ((e.relances || []).length ? ' · relancé le ' + dateFr(e.relances[e.relances.length - 1]) : ''), ''];
+}
+function sansReponse(c){
+  return Object.entries(c.envois || {}).filter(([j, e]) => { const L = lienDe(j), r = (L && L.reponse) || {};
+    const dernier = Math.max(e.envoyeLe || 0, ...(e.relances || [0]));
+    return !e.retenu && !(L && L.stop) && !r.statut && !(L && L.visite) && Date.now() - dernier > RELANCE_JOURS * JOUR; });
+}
+async function traiterReponses(){
+  // « ne plus me solliciter » : reporté une fois dans la liste d'exclusion et sur la fiche Annuaire
+  const c = C(); if (!c) return; let modif = false;
+  for (const [j, e] of Object.entries(c.envois || {})) {
+    const L = lienDe(j); if (!L) continue;
+    if (L.reponse && L.reponse.statut === 'devis' && !e.devisLe) { e.devisLe = L.reponse.le; modif = true; }
+    if (L.stop && !e.stopTraite) {
+      e.stopTraite = true; modif = true;
+      const cles = new Set((S.stop && S.stop.cles) || []), t = String(e.tel || '').replace(/\D/g, '').slice(-9);
+      if (t) cles.add('t:' + t); if (e.email) cles.add('m:' + e.email); cles.add('n:' + norm(e.nom));
+      S.stop = { cles: [...cles], majLe: Date.now() };
+      try { await window._fbc.ecrire('phenix_meta', 'consult_stop', S.stop); } catch (er) { console.warn(er); }
+      const a = e.annId && S.arts.find((x) => x.id === e.annId);
+      if (a) try { await window._fbc.ecrire('phenix_artisans', String(a.id), Object.assign({}, a, { nePlusSolliciter: true, nePlusSolliciterLe: new Date().toISOString(), updatedAt: new Date().toISOString() })); } catch (er) {}
+    }
+  }
+  if (modif) sauver(c);
+}
+function etapeReponses(z){
+  const c = C(), env = Object.entries(c.envois || {}), relancer = sansReponse(c);
+  const nbDevis = env.filter(([j]) => ((lienDe(j) || {}).reponse || {}).statut === 'devis').length, nbVisite = env.filter(([j]) => (lienDe(j) || {}).visite).length;
+  const blocs = (c.lots || []).map((l) => {
+    const rows = env.filter(([, e]) => e.lotKey === l.key).sort(([ja], [jb]) => { const ra = ((lienDe(ja) || {}).reponse || {}), rb = ((lienDe(jb) || {}).reponse || {}); return (rb.statut === 'devis') - (ra.statut === 'devis') || (ra.montantHT || 9e9) - (rb.montantHT || 9e9); });
+    if (!rows.length) return '';
+    return `<div class="lot"><div class="lot-tete"><h3 style="flex:1">${esc(l.nom)}</h3><span class="pastille">${rows.length} sollicité${rows.length > 1 ? 's' : ''}</span>
+      <span class="pastille${rows.some(([j]) => ((lienDe(j) || {}).reponse || {}).statut === 'devis') ? ' ok' : ''}">${rows.filter(([j]) => ((lienDe(j) || {}).reponse || {}).statut === 'devis').length} devis</span></div>
+      <table class="table"><thead><tr><th>Entreprise</th><th>Où en est-il</th><th>Devis</th><th></th></tr></thead><tbody>${rows.map(([j, e]) => {
+        const L = lienDe(j), r = (L && L.reponse) || {}, s = statutDe(e, L), v = L && L.visite;
+        return `<tr><td><div class="nom">${esc(e.nom)}</div><div class="min">${e.email ? '✉ ' + esc(e.email) : ''}${e.tel ? (e.email ? ' · ' : '') + '☎ <a href="tel:' + esc(String(e.tel).replace(/\s/g, '')) + '">' + esc(e.tel) + '</a>' : ''}</div></td>
+          <td><span class="statut${s[2] === 'alerte' ? ' alerte-txt' : ''}" style="${s[2] === 'or' ? 'color:var(--or2)' : s[2] === 'ok' ? 'color:var(--ok)' : ''}">${s[0]} ${esc(s[1])}</span>
+            ${v ? `<div class="pastille or" style="margin-top:6px;white-space:normal">🏠 Visite demandée le ${esc(dateFr(v.demandeLe))} · ☎ <a href="tel:${esc(String(v.tel || '').replace(/\s/g, ''))}">${esc(v.tel || '')}</a>${v.dispo ? ' · ' + esc(v.dispo) : ''}</div>` : ''}</td>
+          <td>${r.statut === 'devis' ? `<div class="nom">${esc(euros(r.montantHT) || 'montant non indiqué')}</div><div class="min">${r.dispo ? 'Dispo : ' + esc(r.dispo) : ''}${r.duree ? (r.dispo ? ' · ' : '') + 'Durée : ' + esc(r.duree) : ''}</div>${r.message ? `<div class="min" style="font-style:italic">« ${esc(r.message)} »</div>` : ''}` : '<span class="min">—</span>'}</td>
+          <td><div class="rang">${r.statut === 'devis' && r.devis ? `<button class="btn sm" data-voir="${esc(j)}">📄 Voir</button>` : ''}${r.statut === 'devis' && !e.retenu ? `<button class="btn sm or" data-retenir="${esc(j)}">★ Retenir</button>` : ''}
+            <button class="btn sm" data-copier="${esc(j)}" title="Copier le lien personnel">⧉ Lien</button></div></td></tr>`;
+      }).join('')}</tbody></table></div>`;
+  }).join('');
+  z.innerHTML = `<div class="pile"><div class="carte"><div class="rang"><div class="esp"><h2>Réponses</h2><div class="sous">${env.length} sollicitation${env.length > 1 ? 's' : ''} · ${nbDevis} devis reçu${nbDevis > 1 ? 's' : ''}${nbVisite ? ' · ' + nbVisite + ' visite' + (nbVisite > 1 ? 's' : '') + ' demandée' + (nbVisite > 1 ? 's' : '') : ''}</div></div>
+      ${relancer.length ? `<button class="btn or" id="b-relancer">↻ Relancer ${relancer.length} sans réponse</button>` : `<span class="min">Relance proposée ${RELANCE_JOURS} jours après l'envoi, si l'artisan n'a pas répondu.</span>`}
+      <button class="btn" id="b-ferme">${c.ferme ? 'Rouvrir la consultation' : '◼ Clore la consultation'}</button></div><div class="min" id="env-etat" role="status"></div></div>
+    <div id="sms-zone"></div>
+    ${blocs || '<div class="carte vide">Aucune demande envoyée pour l\'instant (étape 3).</div>'}</div>`;
+  if ($('b-relancer')) $('b-relancer').onclick = () => {
+    const file = relancer.map(([j, e]) => { const l = c.lots.find((x) => x.key === e.lotKey) || { key: e.lotKey, nom: e.lotNom }, a = ((c.artisans || {})[e.lotKey] || []).find((x) => x.id === e.artisanId) || { nom: e.nom, tel: e.tel, email: e.email };
+      return { jeton: j, l, a, mail: normMail(e.email || a.email), mobile: estMobile(e.tel || a.tel) ? normTel(e.tel || a.tel) : '' }; }).filter((x) => x.mail || x.mobile);
+    if (!confirm('Relancer ' + file.length + ' artisan' + (file.length > 1 ? 's' : '') + ' (mail depuis contact@, puis SMS à ouvrir) ?')) return;
+    envoyer(file, true);
+  };
+  $('b-ferme').onclick = async () => { c.ferme = !c.ferme; await sauver(c);
+    for (const j of Object.keys(c.envois || {})) try { await window._fbc.maj(COL_L, j, { ferme: c.ferme }); } catch (e) {}
+    toast(c.ferme ? 'Consultation close : les fiches indiquent qu\'elle est terminée' : 'Consultation rouverte'); rendreConsult(); };
+  z.querySelectorAll('[data-voir]').forEach((b) => b.onclick = () => voirDevis(b.dataset.voir, b));
+  z.querySelectorAll('[data-retenir]').forEach((b) => b.onclick = () => retenir(b.dataset.retenir, b));
+  z.querySelectorAll('[data-copier]').forEach((b) => b.onclick = () => { const u = urlFiche(b.dataset.copier); try { navigator.clipboard.writeText(u); toast('Lien copié'); } catch (e) { prompt('Lien personnel', u); } });
+  rendreSms();
+}
+async function devisB64(jeton){
+  const L = lienDe(jeton), d = L && L.reponse && L.reponse.devis; if (!d) throw new Error('pas de devis');
+  const parts = await window._fbc.lireSous(COL_L, jeton, 'devis');
+  let b64 = ''; for (let i = 0; i < d.n; i++) { const p = parts.find((x) => x._id === d.ver + '_' + i); if (!p) throw new Error('morceau manquant'); b64 += p.d || ''; }
+  return { b64, type: d.type || 'application/pdf', nom: d.nom || 'devis.pdf' };
+}
+async function voirDevis(jeton, b){
+  const lib = b.textContent; b.disabled = true; b.textContent = '…';
+  try { const d = await devisB64(jeton), bin = atob(d.b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    window.open(URL.createObjectURL(new Blob([u], { type: d.type })), '_blank'); } catch (e) { toast('⚠ Devis illisible : ' + e.message); }
+  b.disabled = false; b.textContent = lib;
+}
+async function retenir(jeton, b){
+  const c = C(), e = c.envois[jeton], L = lienDe(jeton), r = (L && L.reponse) || {};
+  if (!confirm('Retenir le devis de ' + e.nom + ' pour le lot ' + e.lotNom + ' ?\nIl part dans Chiffrage (« Offres reçues ») pour créer le lot.')) return;
+  b.disabled = true; b.textContent = '…';
+  try {
+    const d = await devisB64(jeton), ext = /pdf/.test(d.type) ? 'pdf' : 'jpg';
+    const url = await window._fbc.deposer('financement/' + (c.projetId || 'consultations') + '/devis_' + e.lotKey + '_' + Date.now() + '.' + ext, d.b64, d.type);
+    await window._fbc.ecrire('phenix_chiffrage_import', 'consult-' + jeton, { source: 'mail', origine: 'phenix-artisans', accepte: true, valide: true, projetId: c.projetId || '', chantierTitre: c.chiffrageNom || c.titre || '',
+      lot: e.lotNom, artisan: { nom: e.nom, tel: e.tel || '', email: e.email || '' }, lignes: [], pdf: { url, nom: d.nom }, totalHtDevis: r.montantHT || 0, recuLe: new Date(r.le || Date.now()).toISOString(),
+      disponibilite: r.dispo || '', commentaireGeneral: [r.duree ? 'Durée annoncée : ' + r.duree + '.' : '', r.message || ''].filter(Boolean).join(' ') || null, createdAt: new Date().toISOString() });
+    e.retenu = Date.now(); await sauver(c); toast('★ Devis de ' + e.nom + ' envoyé dans Chiffrage'); rendreEtape();
+  } catch (er) { console.warn(er); toast('⚠ Envoi vers Chiffrage impossible : ' + (er.code || er.message)); b.disabled = false; b.textContent = '★ Retenir'; }
+}
+
+/* ── Fenêtre ── */
+function modal(h){ fermerModal(); const m = document.createElement('div'); m.className = 'modal'; m.id = 'modal'; m.innerHTML = '<div class="boite" role="dialog">' + h + '</div>';
+  m.onclick = (e) => { if (e.target === m || e.target.hasAttribute('data-ferme')) fermerModal(); }; document.body.appendChild(m); }
+function fermerModal(){ const m = $('modal'); if (m) m.remove(); }
+</script>
+</body>
+</html>
