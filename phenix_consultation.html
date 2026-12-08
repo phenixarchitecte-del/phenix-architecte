@@ -13,6 +13,8 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
 ──────────────────────────────────────────────────────────────────────
+ 08/12/2026 — [Contact rapide] sur chaque ligne d'artisan : ✉ Mail, 💬 SMS (pré-remplis, relus avant l'envoi, lien personnel créé à l'envoi) et 📞 Appeler.
+   Plus de cochage automatique (c'est Maxime qui coche) ; alertes « moins de 5 » retirées.
  08/12/2026 — [Recherche v3] Téléphone et mail cherchés sur Internet (IA, sources publiques) pour CHAQUE entreprise qui en manque, avec le dirigeant
    et les autres noms ; doublons regroupés (même téléphone, mail, site, gérant ou nom commercial : ex. « Ruby Rénov » = « Cyril Rouberry »).
    Coordonnées Google pour toutes les fiches Google. La fiche affiche « Dirigeant » et « aussi : » les autres noms.
@@ -637,10 +639,10 @@ async function detecter(lk){
   if (manque.length) await enrichirIA(manque, c, l, dire);
   liste = dedoublonner(liste).filter((x) => !bloque(x));
   liste.sort((a, b) => ((b.fav ? 1 : 0) - (a.fav ? 1 : 0)) || (a.distKm - b.distKm));
-  // les 10 premiers joignables sont cochés d'office ; on garde les choix déjà faits
+  // rien n'est coché d'office (c'est Maxime qui choisit) ; on garde les choix déjà faits
   const avant = (c.artisans || {})[lk] || [];
   let n = 0;
-  liste.forEach((x) => { const p = avant.find((a) => a.id === x.id); if (p) { x.coche = p.coche; x.email = x.email || p.email; x.emailSrc = x.emailSrc || p.emailSrc; } else x.coche = !!(x.email || estMobile(x.tel)) && n < NB_COCHES; if (x.coche) n++; });
+  liste.forEach((x) => { const p = avant.find((a) => a.id === x.id); if (p) { x.coche = p.coche; x.email = x.email || p.email; x.emailSrc = x.emailSrc || p.emailSrc; } else x.coche = false; /* [Contact rapide] c'est Maxime qui coche */ if (x.coche) n++; });
   avant.filter((a) => a.manuel && !liste.find((x) => x.id === a.id)).forEach((a) => liste.unshift(a));
   c.artisans = c.artisans || {}; c.artisans[lk] = liste.slice(0, 40);
   l.rayonEff = rayon; l.horsRayon = horsAnn; l.nbJoignables = liste.filter((x) => x.email || estMobile(x.tel)).length;
@@ -661,19 +663,18 @@ function etapeArtisans(z){
         <td><input type="tel" data-tel="${esc(l.key)}|${i}" value="${esc(a.tel || '')}" placeholder="Téléphone" style="min-width:130px"><div class="min">${a.tel ? (estMobile(a.tel) ? '📱 mobile : SMS possible' : '☎ fixe : pas de SMS') : ''}</div></td>
         <td><input type="email" data-mail="${esc(l.key)}|${i}" value="${esc(a.email || '')}" placeholder="Mail" style="min-width:180px">
           <div class="min">${a.emailSrc ? '✨ trouvé sur ' + (/^https?:/.test(a.emailSrc) ? `<a href="${esc(a.emailSrc)}" target="_blank" rel="noopener">la source</a>` : esc(a.emailSrc)) + ' : à vérifier' : ''}</div></td>
-        <td><div class="rang">${!a.email ? `<button class="btn sm" data-ia="${esc(l.key)}|${i}">✨ Trouver le mail</button>` : ''}
+        <td><div class="rang">${a.email ? `<button class="btn sm or" data-rap="${esc(l.key)}|${i}|mail" title="Mail pré-rempli, relu avant l'envoi">✉ Mail</button>` : ''}${a.tel ? `<button class="btn sm${estMobile(a.tel) ? ' or' : ''}" data-rap="${esc(l.key)}|${i}|sms" title="SMS pré-rempli">💬 SMS</button><a class="btn sm" href="tel:${esc(String(a.tel).replace(/\s/g, ''))}">📞</a>` : ''}${!a.email ? `<button class="btn sm" data-ia="${esc(l.key)}|${i}">✨ Trouver le mail</button>` : ''}
           <a class="btn sm" href="https://www.google.com/search?q=${encodeURIComponent(a.nom + ' ' + (a.ville || '') + ' contact')}" target="_blank" rel="noopener">🔎</a>${a.site ? `<a class="btn sm" href="${esc(a.site)}" target="_blank" rel="noopener">Site</a>` : ''}</div>
-          ${!joignable ? '<div class="min alerte-txt">⚠ Pas de mail ni de mobile</div>' : ''}</td></tr>`;
+          ${!a.tel && !a.email ? '<div class="min">Ni téléphone ni mail trouvés : 🔎 pour chercher</div>' : ''}</td></tr>`;
     }).join('');
     return `<div class="lot"><div class="lot-tete"><h3 style="flex:1;min-width:180px">${esc(l.nom)}</h3><span class="pastille${coches ? ' or' : ''}">${coches ? '✓ ' + coches + ' coché' + (coches > 1 ? 's' : '') : '○ aucun coché'}</span>
-        ${liste.length && coches < NB_MIN ? `<span class="pastille alerte">⚠ moins de ${NB_MIN} : ajoutez-en ou trouvez leur mail</span>` : ''}
         <button class="btn sm${liste.length ? '' : ' or'}" data-detect="${esc(l.key)}">${liste.length ? '↻ Relancer la recherche' : '🔍 Trouver les artisans'}</button><button class="btn sm" data-ajout="${esc(l.key)}">＋ À la main</button></div>
-      <div class="min" id="st-${esc(l.key)}" role="status">Métier recherché : ${esc(l.metier)} · rayon ${esc(c.rayon || 30)} km autour de ${esc(c.commune || 'la commune')} (Annuaire + Google + Internet)${l.rayonEff && l.rayonEff !== +(c.rayon || 30) ? ' · ⚠ rayon changé : relancez la recherche' : ''}${liste.length && liste.length < NB_MIN ? ' · ⚠ seulement ' + liste.length + ' dans ce rayon' : ''}</div>
+      <div class="min" id="st-${esc(l.key)}" role="status">Métier recherché : ${esc(l.metier)} · rayon ${esc(c.rayon || 30)} km autour de ${esc(c.commune || 'la commune')} (Annuaire + Google + Internet)${l.rayonEff && l.rayonEff !== +(c.rayon || 30) ? ' · ⚠ rayon changé : relancez la recherche' : ''}</div>
       ${liste.length ? `<table class="table"><thead><tr><th></th><th>Entreprise</th><th>Téléphone</th><th>Mail</th><th></th></tr></thead><tbody>${lignes}</tbody></table>` : ''}</div>`;
   }).join('');
   const total = (c.lots || []).reduce((s, l) => s + ((c.artisans || {})[l.key] || []).filter((a) => a.coche).length, 0);
   z.innerHTML = `<div class="pile"><div class="carte"><div class="rang"><div class="esp"><h2>Les artisans autour du chantier</h2>
-      <div class="sous">Annuaire (favoris ★ d'abord) + Google + Internet, uniquement dans le rayon de ${esc(c.rayon || 30)} km autour de ${esc(c.commune || 'la commune')}. Les ${NB_COCHES} plus proches joignables par mail ou SMS sont cochés d'office.</div></div>
+      <div class="sous">Annuaire (favoris ★ d'abord) + Google + Internet, uniquement dans le rayon de ${esc(c.rayon || 30)} km autour de ${esc(c.commune || 'la commune')}. Cochez ceux à solliciter, ou contactez-les tout de suite avec ✉ Mail, 💬 SMS ou 📞.</div></div>
       <button class="btn" id="b-tout">🔍 Chercher pour tous les lots</button></div></div>
     ${blocs || '<div class="carte vide">Ajoutez d\'abord des lots à l\'étape 1.</div>'}
     <div class="rang"><span class="esp"></span><span class="min">${total} sollicitation${total > 1 ? 's' : ''} prête${total > 1 ? 's' : ''}</span><button class="btn or" id="b-suite"${total ? '' : ' disabled'}>Préparer l'envoi ›</button></div></div>`;
@@ -682,6 +683,7 @@ function etapeArtisans(z){
   z.querySelectorAll('[data-tel]').forEach((inp) => inp.onchange = () => { art(inp.dataset.tel).tel = normTel(inp.value) || inp.value.trim(); sauver(c); rendreEtape(); });
   z.querySelectorAll('[data-mail]').forEach((inp) => inp.onchange = () => { const a = art(inp.dataset.mail), m = normMail(inp.value); if (inp.value.trim() && !m) { toast('⚠ Mail invalide'); return; } a.email = m; a.emailSrc = ''; sauver(c); rendreEtape(); });
   z.querySelectorAll('[data-ia]').forEach((b) => b.onclick = () => trouverMail(art(b.dataset.ia), b));
+  z.querySelectorAll('[data-rap]').forEach((b) => b.onclick = () => { const [lk, i, canal] = b.dataset.rap.split('|'); contactRapide(lk, +i, canal); });
   z.querySelectorAll('[data-detect]').forEach((b) => b.onclick = () => detecter(b.dataset.detect));
   z.querySelectorAll('[data-ajout]').forEach((b) => b.onclick = () => ajoutManuel(b.dataset.ajout));
   $('b-tout').onclick = async () => { for (const l of c.lots) await detecter(l.key); };
@@ -695,6 +697,44 @@ function ajoutManuel(lk){
     c.artisans = c.artisans || {}; c.artisans[lk] = c.artisans[lk] || [];
     c.artisans[lk].unshift({ id: 'm-' + Date.now().toString(36), src: 'manuel', manuel: true, nom, tel: normTel($('m-tel').value) || $('m-tel').value.trim(), email: normMail($('m-mail').value), ville: $('m-ville').value.trim(), coche: true });
     fermerModal(); sauver(c); rendreEtape(); };
+}
+/* [Contact rapide] Maxime : « que je puisse envoyer un message très rapidement avec un bouton, par mail ou par SMS, pré-rempli ».
+   Sur chaque ligne : ✉ Mail · 💬 SMS · 📞 Appeler. Le message est pré-rempli (modèles de l'étape Envoi) et se relit avant de partir ;
+   le lien personnel vers la fiche du lot est créé au moment de l'envoi, comme à l'étape Envoi. */
+function contactRapide(lk, i, canal){
+  const c = C(), l = (c.lots || []).find((x) => x.key === lk), a = ((c.artisans || {})[lk] || [])[i]; if (!l || !a) return;
+  const M = Object.assign({}, MODELES, c.modeles || {});
+  const ex = Object.entries(c.envois || {}).find(([, e]) => e.lotKey === lk && e.artisanId === a.id);
+  const jeton = ex ? ex[0] : nouveauJeton(), v = varsDe(c, l, a, jeton);
+  const dest = canal === 'mail' ? normMail(a.email) : normTel(a.tel) || a.tel;
+  modal(`<h2>${canal === 'mail' ? '✉ Mail' : '💬 SMS'} à ${esc(a.nom)}</h2><div class="min">${esc(l.nom)} · ${esc(dest)}${ex ? ' · déjà sollicité le ' + esc(dateFr(ex[1].envoyeLe)) : ''}</div>
+    ${canal === 'mail' ? `<label class="f">Objet<input type="text" id="r-sujet" value="${esc(remplir(M.sujet, v))}"></label>` : ''}
+    <label class="f">Message<textarea id="r-texte" rows="${canal === 'mail' ? 12 : 5}">${esc(remplir(canal === 'mail' ? M.mail : M.sms, v))}</textarea></label>
+    <div class="rang"><span class="esp"></span><button class="btn" data-ferme>Annuler</button><button class="btn or" id="r-ok">${canal === 'mail' ? '✉ Envoyer depuis contact@' : surTel ? '💬 Ouvrir le SMS' : '💬 Copier le SMS'}</button></div>`);
+  $('r-ok').onclick = async () => {
+    const b = $('r-ok'); b.disabled = true; const texte = $('r-texte').value, sujet = canal === 'mail' ? $('r-sujet').value : '';
+    try {
+      const F = window._fbc;
+      if (!ex) { await F.ecrire(COL_L, jeton, lienDoc(c, l, a));
+        c.envois = c.envois || {}; c.envois[jeton] = { lotKey: l.key, lotNom: l.nom, artisanId: a.id, nom: a.nom, email: normMail(a.email) || '', tel: a.tel || '', annId: a.annId || '', envoyeLe: Date.now(), relances: [] }; }
+      const e = c.envois[jeton];
+      if (canal === 'mail') {
+        const id = 'phx-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+        await F.ecrire('mail', id, { to: [dest], message: { subject: sujet, text: texte, html: mailHtml(texte, await signature()) }, origine: 'phenix-artisans', creeLe: new Date().toISOString() });
+        e.mailId = id; e.mailLe = Date.now(); delete e.mailEtat;
+      } else {
+        if (surTel) location.href = 'sms:' + String(dest).replace(/\s/g, '') + (/iPhone|iPad/i.test(navigator.userAgent) ? '&' : '?') + 'body=' + encodeURIComponent(texte);
+        else { try { await navigator.clipboard.writeText(texte); } catch (er) { prompt('Texte du SMS pour ' + dest, texte); } }
+        e.smsLe = Date.now();
+      }
+      if (!ex) await versAnnuaire(c, l, a);
+      a.coche = true;
+      await sauver(c); fermerModal();
+      toast(canal === 'mail' ? '✉ Mail envoyé à ' + a.nom : surTel ? '💬 SMS prêt pour ' + a.nom : '💬 SMS copié : collez-le au ' + dest, 4000);
+      if (canal === 'mail') verifierLivraison(c);
+      rendreEtape();
+    } catch (er) { console.warn(er); b.disabled = false; toast('⚠ Envoi impossible : ' + (er.code || er.message)); }
+  };
 }
 /* [IA en flux] le proxy Phénix répond en flux (streaming SSE) : on lit le texte qu'il soit en flux ou en JSON d'un bloc */
 async function lireReponseIA(res){
