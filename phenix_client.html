@@ -20,6 +20,9 @@
  PHÉNIX — ESPACE CLIENT (phenix_client.html)
 ──────────────────────────────────────────────────────────────────────
  HISTORIQUE DES MODIFICATIONS
+ 08/12/2026 — [Visites client] chaque visite d'un client (au plus une toutes les 30 min par appareil) écrit « s'est connecté(e) » dans phenix_historique,
+   avec le dossier (projetId, projetNom) ; ouvertures du carnet, de la visite et messages aussi rattachés au dossier. L'aperçu de Phénix n'est pas compté.
+   Lecture : Journal d'activité (module Espace client) et fiche du dossier (« Visites du client »).
  03/12/2026 — [Planning client] bouton « Planning » (forme du bouton visite 3D, bleu écrit en doré) qui se déroule au clic ; dates proposées : barre en pointillés + mention « proposé, à confirmer » en rouge ; « Planning des entreprises » dans Avancement (d.planning publié par Chiffrage) ; [Carnet = visite iso] si une visite 3D est déposée, le carnet ouvre la visite iso.
  27/11/2026 — [Statuts client v2] 52 statuts (S01 à S52) : petit texte sous le titre, et dessous les compteurs (devis, décennales, contrats), pièces de la
    déclaration, dommages-ouvrage, délai de recours, étapes du chantier, dernier compte rendu, constat, réserves, garanties et règlement de l'étape (d.suivi).
@@ -327,9 +330,11 @@ const villeDe = adr => { const m = String(adr || '').match(/\b\d{5}\s+(.+)$/); r
 const liens = t => esc(t).replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, (m, a, u) => `<a href="${u}" target="_blank" rel="noopener">${a}</a>`);
 const nid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 function journal(action, objet, libelle) {
-  try { const u = auth.currentUser; if (!u) return; const now = new Date();
+  try { const u = auth.currentUser; if (!u || S.apercu || S.role !== 'client') return; const now = new Date();   // [Visites client] l'aperçu de Phénix n'est pas compté
+    const pid = S.acces && S.acces.projetId != null ? String(S.acces.projetId) : '', dn = S.dossier || {};
     setDoc(doc(db, 'phenix_historique', now.getTime().toString(36) + '_' + Math.random().toString(36).slice(2, 7)),
-      { ts: now.toISOString(), jour: jourISO(now), email: String(u.email || '').toLowerCase(), module: 'espace-client', action, objet: objet || '', libelle: String(libelle || '').slice(0, 200) }).catch(() => {});
+      { ts: now.toISOString(), jour: jourISO(now), email: String(u.email || '').toLowerCase(), module: 'espace-client', action, objet: objet || '', libelle: String(libelle || '').slice(0, 200),
+        projetId: pid, projetNom: String(dn.nom || dn.clientNom || '').slice(0, 80), nom: String(dn.clientNom || '').slice(0, 80) }).catch(() => {});
   } catch (e) {}
 }
 
@@ -476,6 +481,9 @@ onAuthStateChanged(auth, async user => {
     unsubs.push(onSnapshot(doc(db, COL_DOS, String(S.acces.projetId)), s => { const avant = S._dosCopie || null; S.dossier = s.exists() ? s.data() : null; try { S._dosCopie = S.dossier ? JSON.parse(JSON.stringify(S.dossier)) : null; } catch (e) { S._dosCopie = null; } rendreClient(); alerteDossier(avant, S.dossier); },
       e => { console.warn(e); vueSansAcces(email, true); }));
     ecouterMessages(String(S.acces.projetId), () => { if (S.onglet === 'fil') rendreClient(); });
+    // [Visites client 08/12/2026] une ligne « s'est connecté(e) » par visite (pas plus d'une toutes les 30 min sur un même appareil)
+    try { const k = 'pxVisite_' + email, t = +(localStorage.getItem(k) || 0); if (Date.now() - t > 30 * 60000) { localStorage.setItem(k, String(Date.now())); setTimeout(() => journal('connexion', 'espace', 'Espace client'), 2500); } }
+    catch (e) { setTimeout(() => journal('connexion', 'espace', 'Espace client'), 2500); }
   } catch (e) { console.warn(e); vueSansAcces(email, true); }
 });
 function vueSansAcces(email, erreur) {
