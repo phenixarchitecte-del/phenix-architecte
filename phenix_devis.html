@@ -11,6 +11,8 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_devis.html (fiche chantier envoyée aux artisans)
 ══════════════════════════════════════════════════════════════════
+ 08/12/2026 — [Phénix Artisans v2.2] Le DPGF, c'est le lot de Chiffrage : « ⬇ Télécharger » en fait un PDF à la charte Phénix (phenix_pdf.js,
+   même mise en page que la demande de prix de Chiffrage), vierge à remplir ou avec les prix déjà saisis en ligne.
  08/12/2026 — [Phénix Artisans v2.1] Plus d'export Excel : la fiche montre un résumé du DPGF (3 premières lignes) et « Dérouler le DPGF »
    ouvre le DPGF complet au format de Phénix Artisans (Désignation · Quantité · Prix unit. HT · Montant HT, total du lot, commentaire),
    chiffrable en ligne. Lien « Ne plus recevoir de demandes » retiré. Boutons recadrés (rien ne dépasse de son cadre, même à 360 px).
@@ -193,7 +195,7 @@ function fiche() {
   if (P.length) h += `<div class="verre bloc"><div class="entete"><span class="eyebrow">DPGF du lot</span><span class="aide">${P.length} poste${P.length > 1 ? 's' : ''}</span></div>
     <div class="postes">${P.slice(0, 3).map((p) => `<div class="poste"><span>${esc(p.n)}</span><span class="q">${p.q ? esc(nb(+p.q)) + ' ' + esc(p.u || '') : ''}</span></div>`).join('')}
     ${P.length > 3 ? `<div class="poste"><span class="aide">… et ${P.length - 3} autre${P.length - 3 > 1 ? 's' : ''}</span><span></span></div>` : ''}</div>
-    <button class="btn vr sm" type="button" id="b-dpgf">Dérouler le DPGF ›</button></div>`;
+    <div class="duo"><button class="btn vr sm" type="button" id="b-dpgf">Dérouler ›</button><button class="btn vr sm" type="button" data-pdf>⬇ Télécharger</button></div></div>`;
   const plans = L.plans || [];
   if (plans.length) h += `<div class="verre bloc"><span class="eyebrow">Plans</span>${plans.map((p) => `<a class="plan" href="${esc(p.url)}" target="_blank" rel="noopener"><span>📐</span><span>${esc(p.nom || 'Plan')}</span><span class="fl">›</span></a>`).join('')}</div>`;
   if (!ferme) h += `<div class="duo">${D.visite && D.visite.demandeLe ? `<div class="etat" style="grid-column:1/-1"><span class="s">✓</span><span>Visite demandée. Je vous rappelle.</span></div>` : `<button class="btn vr sm" type="button" id="b-visite">🏠 Visiter</button>`}
@@ -203,6 +205,7 @@ function fiche() {
   $('barre').classList.toggle('cache', ferme);
   $('b-repondre').textContent = R.statut === 'devis' ? 'Modifier ma réponse' : 'Répondre';
   if ($('b-dpgf')) $('b-dpgf').onclick = vueReponse;
+  main.querySelectorAll('[data-pdf]').forEach((b) => b.onclick = () => telechargerDpgf(b));
   if ($('b-visite')) $('b-visite').onclick = vueVisite;
   if ($('b-non')) $('b-non').onclick = pasDispo;
 }
@@ -226,7 +229,8 @@ function vueReponse() {
       <tbody>${P.map((p, i) => `<tr><td class="d">${esc(p.n)}</td><td class="n q">${esc(nb(+p.q || 0))} ${esc(p.u || '')}</td>
         <td class="n"><input inputmode="decimal" data-i="${i}" placeholder="0,00" value="${deja[i] != null ? esc(String(deja[i]).replace('.', ',')) : ''}" aria-label="Prix unitaire HT : ${esc(p.n)}"></td>
         <td class="n m" id="st-${i}">—</td></tr>`).join('')}</tbody>
-      <tfoot><tr><td colspan="2">Total HT du lot</td><td colspan="2" class="n t" id="tot">—</td></tr></tfoot></table>` : ''}
+      <tfoot><tr><td colspan="2">Total HT du lot</td><td colspan="2" class="n t" id="tot">—</td></tr></tfoot></table>
+      <button class="btn vr sm" type="button" data-pdf>⬇ Télécharger le DPGF</button>` : ''}
       <label class="fichier"><span style="font-size:22px">📎</span><span id="f-nom">${R.devis ? '✓ ' + esc(R.devis.nom) + ' (le remplacer)' : (P.length ? 'Joindre mon devis (facultatif)' : 'Joindre mon devis (PDF ou photo)')}</span>
         <input type="file" id="f-devis" accept="application/pdf,.pdf,image/*"></label>
       ${P.length ? '' : `<label>Montant total HT (€)<input inputmode="decimal" id="r-montant" value="${esc(R.montantHT ? String(R.montantHT).replace('.', ',') : '')}" placeholder="Ex. 12 500"></label>`}
@@ -238,6 +242,7 @@ function vueReponse() {
   $('barre').classList.add('cache'); window.scrollTo(0, 0);
   $('b-retour').onclick = retour;
   main.querySelectorAll('input[data-i]').forEach((x) => x.oninput = totaliser); totaliser();
+  main.querySelectorAll('[data-pdf]').forEach((b) => b.onclick = () => telechargerDpgf(b));
   $('f-devis').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
     try { fichier = await preparer(f); $('f-nom').textContent = '✓ ' + fichier.nom + ' (' + Math.max(1, Math.round(fichier.octets / 1024)) + ' ko)'; $('r-etat').textContent = ''; }
@@ -253,6 +258,34 @@ function totaliser() {
   return { total: Math.round(t * 100) / 100, n: prix.length };
 }
 function retour() { fiche(); window.scrollTo(0, 0); }
+
+/* ── Le DPGF (= le lot de Chiffrage) en PDF, même mise en page que la demande de prix de Chiffrage ── */
+function chargerScript(src, ok) { return new Promise((res, rej) => { if (ok()) return res(); const s = document.createElement('script'); s.src = src; s.onload = () => res(); s.onerror = () => rej(new Error('chargement ' + src)); document.head.appendChild(s); }); }
+async function telechargerDpgf(b) {
+  const lib = b.textContent; b.disabled = true; b.textContent = 'Préparation…';
+  try {
+    await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', () => window.jspdf && window.jspdf.jsPDF);
+    await chargerScript('phenix_pdf.js?v=20261204a', () => window.PhenixPDF);
+    const L = D.lot || {}, C = D.chantier || {}, A = D.artisan || {}, P = postes();
+    const enCours = main.querySelector('input[data-i]') ? lirePrix() : ((D.reponse || {}).lignes || []);
+    const pu = {}; enCours.forEach((x) => { pu[x.i] = x.pu; });
+    const remplis = enCours.length > 0; let total = 0;
+    const lignes = P.map((p, i) => { const q = +p.q || 0, v = pu[i], o = { designation: p.n || '', qte: (nb(q) + ' ' + (p.u || 'u')).trim() };
+      if (remplis) { o.pu = v != null ? eur(v) : ''; o.total = v != null ? eur(q * v) : ''; if (v != null) total += q * v; } return o; });
+    const titreLot = (L.num ? L.num + ' — ' : '') + (L.nom || '');
+    const px = PhenixPDF.create({ titre: 'DPGF', sousTitre: titreLot + ' · ' + (C.commune || '') + ' · ' + new Date().toLocaleDateString('fr-FR') });
+    px.cadres([{ titre: 'Chantier', lignes: ['**' + (C.titre || C.type || 'Chantier') + '**'].concat(C.commune ? [C.commune] : []).concat(C.periode ? ['Démarrage souhaité : ' + C.periode] : []) },
+               { titre: 'Entreprise', lignes: A.nom ? ['**' + A.nom + '**'] : ['________________________', 'À compléter par vos soins'] }]);
+    px.texte(remplis ? 'Vos prix unitaires saisis en ligne. Quantités indicatives, à vérifier sur plans ou lors d’une visite.'
+      : 'Merci de vérifier les quantités, de renseigner vos prix unitaires et totaux HT, puis de nous répondre depuis le lien reçu, ou à ' + MAIL + '.');
+    px.section('Lot concerné', 40);
+    px.tableauLots({ lots: [{ titre: titreLot, postes: lignes }], prix: true, aRemplir: !remplis, titres: { pu: 'PU HT', total: 'Total HT' }, reserveFin: 20 });
+    px.totaux([{ libelle: remplis ? 'TOTAL HT' : 'TOTAL HT proposé', valeur: remplis ? eur(total) : ' ', fort: true }]);
+    px.zoneLibre('Remarques ou corrections de l’entreprise', 22);
+    px.enregistrer(('DPGF ' + (L.nom || 'lot') + ' ' + (C.commune || '')).trim() + '.pdf');
+  } catch (e) { console.warn(e); alert('Le PDF n\'a pas pu être préparé (connexion ?). Réessayez dans un instant.'); }
+  b.disabled = false; b.textContent = lib;
+}
 function lireDataUrl(f) { return new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ko(new Error('Fichier illisible')); r.readAsDataURL(f); }); }
 async function preparer(f) {
   if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {

@@ -13,6 +13,10 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
 ──────────────────────────────────────────────────────────────────────
+ 08/12/2026 — [Phénix Artisans v2.2] Lancement depuis Chiffrage (« 🔍 Consulter les artisans ») : ordre du shell « consulter » ou
+   localStorage phenix-open-in-artisans. Le lot de Chiffrage EST le DPGF : la consultation du projet est créée (ou reprise) avec les lots
+   du moment, les fiches déjà envoyées sans réponse reçoivent les quantités à jour ; puis l'écran Artisans propose au moins 5 artisans
+   joignables par lot (rayon élargi tout seul à 50 puis 80 km s'il en manque, avec un ⚠ si on reste en dessous).
  08/12/2026 — [Phénix Artisans v2] Tout en verre dépoli avec le grand phénix en fond. Fiche artisan épurée, DPGF chiffrable en ligne
    (ou téléchargeable pour Excel). Chaque réponse rejoint seule Chiffrage › Offres reçues (phenix_consult_sync.js), statut
    « ↪ Dans Chiffrage ». « ★ Retenir » marque le choix ; « 🔑 Ouvrir l'espace chantier » affiche sur sa fiche le bouton vers l'espace chantier.
@@ -168,7 +172,7 @@ function initGoogleMaps(){ window._gReady = true; }
 'use strict';
 const PROXY = 'https://phenix-proxy.phenixarchitecte.workers.dev';
 const COL = 'phenix_consultations', COL_L = 'phenix_consult_liens';
-const JOUR = 86400000, RELANCE_JOURS = 4, NB_COCHES = 10;
+const JOUR = 86400000, RELANCE_JOURS = 4, NB_COCHES = 10, NB_MIN = 5, RAYONS = [30, 50, 80];
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9@. ]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -248,6 +252,35 @@ async function demarrer(){
   try { S.stop = (await F.lire('phenix_meta', 'consult_stop')) || { cles: [] }; } catch (e) {}
   ouvrirDepuisUrl();
   rendre();
+  try { window.parent.postMessage({ source: 'phenix-artisans', ready: true }, '*'); } catch (e) {}
+  try { const raw = localStorage.getItem('phenix-open-in-artisans'); if (raw) { localStorage.removeItem('phenix-open-in-artisans'); const o = JSON.parse(raw); if (o && Date.now() - (o._ts || 0) < 5 * 60000) consulterDepuisChiffrage(o); } } catch (e) {}
+  if (_ordreEnAttente) { const o = _ordreEnAttente; _ordreEnAttente = null; consulterDepuisChiffrage(o); }
+}
+let _ordreEnAttente = null;
+window.addEventListener('message', (ev) => { const d = ev.data; if (d && d.source === 'phenix-shell' && d.action === 'consulter' && d.chantier) { if (_demarre) consulterDepuisChiffrage(d.chantier); else _ordreEnAttente = d.chantier; } });
+/* [v2.2] Depuis Chiffrage : le lot de Chiffrage est le DPGF ; au moins 5 artisans proposés par lot */
+async function consulterDepuisChiffrage(ch){
+  let c = S.consults.find((x) => !x.ferme && ((ch.projetId && x.projetId === ch.projetId) || (!ch.projetId && x.chiffrageNom === ch.nom)));
+  const lots = ch.lots || ((S.chiffrage.find((x) => (ch.projetId && String(x.projetId || '') === ch.projetId) || x.nom === ch.nom) || {}).lots || []).filter((l) => !l.exclu);
+  if (!c) {
+    const id = 'cons-' + Date.now().toString(36);
+    c = { _id: id, creeLe: Date.now(), titre: ch.nom || 'Consultation', projetId: ch.projetId || '', chiffrageNom: ch.nom || '', adresse: ch.adresse || '', commune: communeDe(ch.adresse || ''), type: ch.type || '',
+      description: '', periode: '', dateLimite: new Date(Date.now() + 10 * JOUR).toISOString().slice(0, 10), rayon: 30, lots: [], plans: [], artisans: {}, envois: {}, modeles: Object.assign({}, MODELES) };
+    S.consults.unshift(c);
+  }
+  // les lots du moment (le DPGF suit Chiffrage) ; un lot déjà présent garde ses réglages (description, checklist, plans)
+  lots.filter((l) => (l.nom || '').trim()).forEach((l, i) => {
+    const nl = lotDepuisChiffrage(l, (c.lots || []).length + i), ex = (c.lots || []).find((x) => norm(x.nom) === norm(nl.nom));
+    if (ex) { ex.postes = nl.postes; ex.num = nl.num; } else { c.lots = c.lots || []; c.lots.push(nl); }
+  });
+  await sauver(c);
+  for (const [j, e] of Object.entries(c.envois || {})) {   // fiches envoyées sans réponse : quantités à jour
+    const l = c.lots.find((x) => x.key === e.lotKey), L = S.liens.find((x) => x._id === j);
+    if (l && !(L && L.reponse)) try { await window._fbc.maj(COL_L, j, { 'lot.postes': l.postes }); } catch (er) {}
+  }
+  S.cid = c._id; S.vue = 'consult'; S.etape = 'artisans'; rendre(); window.scrollTo(0, 0);
+  toast('Projet « ' + (c.titre || '') + ' » : recherche des artisans pour ' + c.lots.length + ' lot' + (c.lots.length > 1 ? 's' : '') + '…', 4000);
+  for (const l of c.lots) if (!((c.artisans || {})[l.key] || []).length) await detecter(l.key);
 }
 function erreurRegles(){
   $('app').innerHTML = '<div class="carte" style="max-width:640px;margin:40px auto"><h2>Accès refusé par la base</h2><p class="sous">Les règles Firestore de Phénix Artisans ne sont pas encore publiées (collections <b>phenix_consultations</b> et <b>phenix_consult_liens</b>). Collez les lignes fournies par Claude dans la console Firebase (Firestore › Règles › Publier), puis rechargez la page.</p></div>';
@@ -422,11 +455,11 @@ async function geocoder(c){
       if (!c.commune) { const loc = (r[0].address_components || []).find((x) => x.types.includes('locality')); if (loc) c.commune = loc.long_name; }
       ok(true); } else ok(false); }));
 }
-function chercherGoogle(q, c){
+function chercherGoogle(q, c, rayon){
   return new Promise((ok) => {
     if (!window._gReady || !window.google) return ok([]);
     const svc = new google.maps.places.PlacesService(document.createElement('div'));
-    svc.textSearch({ query: q, location: new google.maps.LatLng(c.lat, c.lng), radius: (c.rayon || 30) * 1000, region: 'fr' }, (res, st) => ok(st === 'OK' && res ? res : []));
+    svc.textSearch({ query: q, location: new google.maps.LatLng(c.lat, c.lng), radius: (rayon || c.rayon || 30) * 1000, region: 'fr' }, (res, st) => ok(st === 'OK' && res ? res : []));
   });
 }
 function details(pid){
@@ -447,14 +480,22 @@ async function detecter(lk){
     res.push(x);
   });
   // 2. Google, autour du chantier
+  let rayonEff = c.rayon || 30;
   if (okGeo) {
     const vus = new Set(), g = [];
-    for (const q of [mots + ' ' + (c.commune || ''), mots + ' ' + (c.commune ? '' : 'Puy-de-Dôme')]) {
-      (await chercherGoogle(q.trim(), c)).forEach((p) => { if (vus.has(p.place_id) || p.business_status === 'CLOSED_PERMANENTLY') return; vus.add(p.place_id); g.push(p); });
+    const joignablesAnn = res.filter((x) => x.email || estMobile(x.tel)).length;
+    for (const r of [rayonEff].concat(RAYONS.filter((x) => x > rayonEff))) {
+      rayonEff = r;
+      for (const q of [mots + ' ' + (c.commune || ''), mots + ' ' + (c.commune ? '' : 'Puy-de-Dôme')]) {
+        (await chercherGoogle(q.trim(), c, r)).forEach((p) => { if (vus.has(p.place_id) || p.business_status === 'CLOSED_PERMANENTLY') return; vus.add(p.place_id); g.push(p); });
+      }
+      const dansRayon = g.filter((p) => distKm(c.lat, c.lng, p.geometry.location.lat(), p.geometry.location.lng()) <= r * 1.2).length;
+      if (dansRayon + joignablesAnn >= NB_MIN * 2 || r >= RAYONS[RAYONS.length - 1]) break;   // assez de candidats (une partie n'aura ni mail ni mobile)
+      if (st) st.textContent = '⏳ Pas assez d\'entreprises à ' + r + ' km : recherche élargie…';
     }
     g.map((p) => { const la = p.geometry.location.lat(), ln = p.geometry.location.lng(), adr = p.formatted_address || '';
         return { id: 'g-' + p.place_id, pid: p.place_id, src: 'google', nom: p.name, ville: (adr.match(/\d{5}\s+([^,]+)/) || [])[1] || '', adresse: adr, distKm: Math.round(distKm(c.lat, c.lng, la, ln)), lat: la, lng: ln, noteG: p.rating || 0, avisG: p.user_ratings_total || 0, tel: '', email: '' }; })
-      .filter((x) => x.distKm <= (c.rayon || 30) * 1.2)
+      .filter((x) => x.distKm <= rayonEff * 1.2)
       .sort((a, b) => a.distKm - b.distKm).slice(0, 25)
       .forEach((x) => { const d = res.find((r) => memeEntreprise(r, x)); if (d) { d.pid = d.pid || x.pid; if (d.distKm == null) d.distKm = x.distKm; d.noteG = x.noteG; d.avisG = x.avisG; d.lat = x.lat; d.lng = x.lng; } else res.push(x); });
   } else if (st) st.textContent = '⚠ Google Maps indisponible ou commune introuvable : seules les entreprises de l\'Annuaire sont proposées.';
@@ -473,6 +514,7 @@ async function detecter(lk){
   liste.forEach((x) => { const p = avant.find((a) => a.id === x.id); if (p) { x.coche = p.coche; x.email = x.email || p.email; x.emailSrc = p.emailSrc; } else x.coche = (x.email || estMobile(x.tel)) && n < NB_COCHES; if (x.coche) n++; });
   avant.filter((a) => a.manuel && !liste.find((x) => x.id === a.id)).forEach((a) => liste.unshift(a));
   c.artisans = c.artisans || {}; c.artisans[lk] = liste.slice(0, 40);
+  l.rayonEff = rayonEff; l.nbJoignables = liste.filter((x) => x.email || estMobile(x.tel)).length;
   await sauver(c);
   if (S.etape === 'artisans') rendreEtape();
   toast(liste.length + ' entreprise' + (liste.length > 1 ? 's' : '') + ' trouvée' + (liste.length > 1 ? 's' : '') + ' pour ' + l.nom);
@@ -495,8 +537,9 @@ function etapeArtisans(z){
           ${!joignable ? '<div class="min alerte-txt">⚠ Pas de mail ni de mobile</div>' : ''}</td></tr>`;
     }).join('');
     return `<div class="lot"><div class="lot-tete"><h3 style="flex:1;min-width:180px">${esc(l.nom)}</h3><span class="pastille${coches ? ' or' : ''}">${coches ? '✓ ' + coches + ' coché' + (coches > 1 ? 's' : '') : '○ aucun coché'}</span>
+        ${liste.length && coches < NB_MIN ? `<span class="pastille alerte">⚠ moins de ${NB_MIN} : ajoutez-en ou trouvez leur mail</span>` : ''}
         <button class="btn sm${liste.length ? '' : ' or'}" data-detect="${esc(l.key)}">${liste.length ? '↻ Relancer la recherche' : '🔍 Trouver les artisans'}</button><button class="btn sm" data-ajout="${esc(l.key)}">＋ À la main</button></div>
-      <div class="min" id="st-${esc(l.key)}" role="status">Métier recherché : ${esc(l.metier)} · rayon ${esc(c.rayon || 30)} km autour de ${esc(c.commune || 'la commune')}</div>
+      <div class="min" id="st-${esc(l.key)}" role="status">Métier recherché : ${esc(l.metier)} · rayon ${esc(l.rayonEff || c.rayon || 30)} km autour de ${esc(c.commune || 'la commune')}${l.rayonEff && l.rayonEff > (c.rayon || 30) ? ' (élargi pour trouver au moins ' + NB_MIN + ' artisans)' : ''}</div>
       ${liste.length ? `<table class="table"><thead><tr><th></th><th>Entreprise</th><th>Téléphone</th><th>Mail</th><th></th></tr></thead><tbody>${lignes}</tbody></table>` : ''}</div>`;
   }).join('');
   const total = (c.lots || []).reduce((s, l) => s + ((c.artisans || {})[l.key] || []).filter((a) => a.coche).length, 0);

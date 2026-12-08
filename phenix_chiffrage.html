@@ -7,6 +7,7 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 08/12/2026 — [Phénix Artisans] bouton « Consulter les artisans » (remplace « Envoyer vers Appels d'offres ») : le projet s'ouvre dans Phénix Artisans, chaque lot sert de DPGF, au moins 5 artisans proposés par lot.
  08/12/2026 — [Phénix Artisans] les devis déposés par les artisans sur leur fiche (DPGF chiffré en ligne ou devis joint) arrivent tout seuls dans « Offres reçues » (phenix_consult_sync.js, source 'consultation', mention « 🔗 Phénix Artisans »).
  04/12/2026 — [Mail envoyé par Phénix] « ② Relire et envoyer les mails » : une seule fenêtre avec tous les mails (un par destinataire, rendu réel avec lien bleu), cases à cocher, texte modifiable, un bouton « Envoyer ».
  04/12/2026 — [Rénovation IA] onglet retiré du menu ; bouton « Rénovation IA » dans Lots & Chiffrage : l'estimation est proposée directement dans le projet ouvert (y compris un projet créé depuis Dossier).
@@ -699,7 +700,7 @@ if (window.parent !== window) {
           <button class="btn btn-outline" hidden onclick="exportToCarnet()" style="border-color:#E8833A;color:#E8833A" title="Ouvre le Carnet de projet au client (phase conception : choix des matières, sans prix) et crée son accès privé"><i class="ti ti-book-2" aria-hidden="true"></i>Ouvrir le Carnet au client</button>
           <button class="btn btn-outline" onclick="voirChoixCarnet()" style="border-color:#E8833A;color:#E8833A" title="Affiche les matières choisies par le client dans son Carnet, pour chiffrer en conséquence"><i class="ti ti-palette" aria-hidden="true"></i>Choix du client (Carnet)</button>
           <button class="btn btn-outline" onclick="exportToChantier()" style="border-color:#4fa8f0;color:#4fa8f0"><i class="ti ti-building-factory-2" aria-hidden="true"></i>Envoyer vers Chantier</button>
-          <button class="btn btn-outline" onclick="exportToAppelsOffres()" style="border-color:#1E5FAA;color:#1E5FAA"><i class="ti ti-send" aria-hidden="true"></i>Envoyer vers Appels d'offres</button>
+          <button class="btn btn-outline" onclick="consulterArtisans()" style="border-color:#d4b26a;color:#d4b26a" title="Phénix Artisans : pour chaque lot, au moins 5 artisans du coin proposés ; le lot sert de DPGF"><i class="ti ti-users-group" aria-hidden="true"></i>Consulter les artisans</button>
           <button class="btn btn-outline" onclick="ouvrirModalRaccorderDossier()" id="btn-raccorder-dossier" style="border-color:#e6b95c;color:#e6b95c;display:none"><i class="ti ti-link" aria-hidden="true"></i>Raccorder à Phénix Dossier</button>
           <button class="btn btn-outline" onclick="ouvrirModalOffresArtisans()" id="btn-offres-artisans" style="border-color:#2E7D4F;color:#2E7D4F;display:none"><i class="ti ti-inbox-down" aria-hidden="true"></i>Offres artisans reçues <span id="offres-artisans-badge"></span></button>
           <button class="btn btn-outline" onclick="openChiffrageArchiveModal()" id="btn-chiffrage-archive" style="border-color:#c896e0;color:#c896e0;display:none"><i class="ti ti-archive" aria-hidden="true"></i>Chiffrages enregistrés</button>
@@ -5073,6 +5074,21 @@ async function pushDpgfToAppelsOffres(projetId, payload){
   await setDoc(doc(db, 'phenix_ao_import', String(projetId)), payload);
 }
 window.pushDpgfToAppelsOffres = pushDpgfToAppelsOffres;
+
+// [Phénix Artisans 08/12/2026] le projet part dans Phénix Artisans : chaque lot devient le DPGF envoyé aux artisans,
+// et le module propose au moins 5 artisans locaux par lot (Annuaire + Google).
+function consulterArtisans(){
+  const c = state.chantiers[state.currentChantier]; if (!c){ showToast('⚠️ Sélectionnez un projet'); return; }
+  if (!(c.lots||[]).some(l => !l.exclu && (l.postes||[]).length)){ showToast('⚠️ Aucun lot chiffré à consulter'); return; }
+  const chantier = { nom: c.nom || '', projetId: String(c.projetId || ''), adresse: c.adresse || '', type: c.type || '',
+    lots: sortLotsInPlace((c.lots||[]).slice()).filter(l => !l.exclu && (l.nom||'').trim() && !estLotInterneParDefaut(l.nom)).map(l => ({ num: l.num || '', nom: l.nom || '', postes: (l.postes||[]).filter(p => (p.n||'').trim()).map(p => ({ n: String(p.n).trim(), u: p.u || 'u', q: parseFloat(p.q) || 0 })) })) };
+  if (window.parent && window.parent !== window){
+    try { window.parent.postMessage({ source:'phenix-chiffrage', action:'open-module', module:'artisans', order:{ source:'phenix-shell', action:'consulter', chantier } }, '*'); return; } catch(e) {}
+  }
+  try { localStorage.setItem('phenix-open-in-artisans', JSON.stringify(Object.assign({ _ts: Date.now() }, chantier))); } catch(e) {}
+  window.open('phenix_consultation.html', '_blank');
+}
+window.consulterArtisans = consulterArtisans;
 
 async function exportToAppelsOffres(){
   const idx=state.currentChantier;
