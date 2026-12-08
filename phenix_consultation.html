@@ -13,6 +13,7 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
 ──────────────────────────────────────────────────────────────────────
+ 08/12/2026 — [IA en flux] la recherche Internet et « ✨ Trouver le mail » lisent la réponse en flux du proxy (elles ne renvoyaient rien).
  08/12/2026 — [Localisation v2.4] Chantier et communes situés d'abord par la Base Adresse Nationale (api-adresse.data.gouv.fr,
    gratuite), puis par Google en secours ; essais adresse complète puis commune seule. En cas d'échec, l'adresse cherchée est affichée.
  08/12/2026 — [Reprise F5] Après un rechargement de la page (Ctrl+F5), on retombe sur la même consultation, la même étape et au même
@@ -531,7 +532,7 @@ async function chercherWeb(l, c, rayon, mots){
       system: 'Tu cherches sur Internet (Pages Jaunes, sites d\'entreprises, annuaires publics, Societe.com) des entreprises artisanales françaises EN ACTIVITÉ d\'un métier donné, situées à moins d\'un rayon donné autour d\'une commune. Tu ne gardes que les entreprises dont la commune du siège est écrite sur une page. Tu n\'inventes JAMAIS un nom, un téléphone ou un mail : champ vide si tu ne l\'as pas lu. Réponds UNIQUEMENT par un JSON {"entreprises":[{"nom":"","ville":"","cp":"","tel":"","email":"","site":"","source":"url"}]} (15 au maximum).',
       messages: [{ role: 'user', content: 'Métier : ' + (l.metier && l.metier !== 'Autre' ? l.metier : l.nom) + ' (' + mots + ')\nCommune du chantier : ' + (c.commune || '') + (c.adresse ? ' (' + c.adresse + ')' : '') + '\nRayon : ' + rayon + ' km' }] }) });
     if (!res.ok) return [];
-    const d = await res.json(); const txt = (d.content || []).filter((x) => x.type === 'text').map((x) => x.text).join('');
+    const txt = await lireReponseIA(res);
     const j = (txt.match(/\{[\s\S]*\}/) || [])[0]; let o = {}; try { o = JSON.parse(j); } catch (e) {}
     return (o.entreprises || []).filter((e) => e && e.nom && e.ville);
   } catch (e) { console.warn(e); return []; }
@@ -640,6 +641,14 @@ function ajoutManuel(lk){
     c.artisans[lk].unshift({ id: 'm-' + Date.now().toString(36), src: 'manuel', manuel: true, nom, tel: normTel($('m-tel').value) || $('m-tel').value.trim(), email: normMail($('m-mail').value), ville: $('m-ville').value.trim(), coche: true });
     fermerModal(); sauver(c); rendreEtape(); };
 }
+/* [IA en flux] le proxy Phénix répond en flux (streaming SSE) : on lit le texte qu'il soit en flux ou en JSON d'un bloc */
+async function lireReponseIA(res){
+  const brut = await res.text();
+  if (/^\s*\{/.test(brut)) { try { const d = JSON.parse(brut); if (d.error) throw new Error(d.error.message || 'erreur IA'); return (d.content || []).filter((x) => x.type === 'text').map((x) => x.text).join(''); } catch (e) { if (/erreur IA|message/.test(e.message)) throw e; } }
+  let t = '';
+  brut.split('\n').forEach((l) => { l = l.trim(); if (!l.startsWith('data:')) return; try { const e = JSON.parse(l.slice(5).trim()); if (e.type === 'content_block_delta' && e.delta && e.delta.type === 'text_delta') t += e.delta.text; if (e.type === 'error') throw new Error((e.error && e.error.message) || 'erreur IA'); } catch (er) { if (/erreur IA/.test(er.message)) throw er; } });
+  return t;
+}
 async function trouverMail(a, b){
   b.disabled = true; b.textContent = '✨ Recherche…';
   try {
@@ -647,8 +656,8 @@ async function trouverMail(a, b){
       tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }],
       system: 'Tu cherches l\'adresse e-mail professionnelle PUBLIÉE d\'une entreprise artisanale française (site de l\'entreprise, Pages Jaunes, annuaire officiel). Tu n\'inventes JAMAIS une adresse : si tu ne la trouves pas écrite telle quelle sur une page, réponds email vide. Réponds UNIQUEMENT par un JSON {"email":"","source":"url de la page"}.',
       messages: [{ role: 'user', content: 'Entreprise : ' + a.nom + '\nCommune : ' + (a.ville || '') + (a.site ? '\nSite : ' + a.site : '') + (a.tel ? '\nTéléphone : ' + a.tel : '') }] }) });
-    const brut = await res.text(); if (!res.ok) throw new Error('HTTP ' + res.status);
-    let txt = ''; try { const d = JSON.parse(brut); txt = (d.content || []).filter((x) => x.type === 'text').map((x) => x.text).join(''); } catch (e) { txt = brut; }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const txt = await lireReponseIA(res);
     const j = (txt.match(/\{[\s\S]*\}/) || [])[0]; let o = {}; try { o = JSON.parse(j); } catch (e) {}
     const m = normMail(o.email || '');
     if (m && !/example|exemple|domaine|xxx/.test(m)) { a.email = m; a.emailSrc = o.source || 'le web'; if (!a.coche) a.coche = true; await sauver(C()); toast('✨ Mail trouvé : ' + m + ' (à vérifier)'); }
