@@ -13,6 +13,9 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
 ──────────────────────────────────────────────────────────────────────
+ 08/12/2026 — [Phénix Artisans v2.3] Recherche d'artisans corrigée : combinée Annuaire + Google + Internet (IA, Pages Jaunes, sites),
+   STRICTEMENT dans le rayon choisi. Les fiches de l'Annuaire sont situées par leurs coordonnées ou leur commune ; hors rayon ou
+   impossibles à situer = jamais proposées. Plus d'élargissement automatique à 50/80 km : ⚠ si moins de 5, le rayon se change à l'étape 1.
  08/12/2026 — [Phénix Artisans v2.2] Lancement depuis Chiffrage (« 🔍 Consulter les artisans ») : ordre du shell « consulter » ou
    localStorage phenix-open-in-artisans. Le lot de Chiffrage EST le DPGF : la consultation du projet est créée (ou reprise) avec les lots
    du moment, les fiches déjà envoyées sans réponse reçoivent les quantités à jour ; puis l'écran Artisans propose au moins 5 artisans
@@ -280,7 +283,9 @@ async function consulterDepuisChiffrage(ch){
   }
   S.cid = c._id; S.vue = 'consult'; S.etape = 'artisans'; rendre(); window.scrollTo(0, 0);
   toast('Projet « ' + (c.titre || '') + ' » : recherche des artisans pour ' + c.lots.length + ' lot' + (c.lots.length > 1 ? 's' : '') + '…', 4000);
-  for (const l of c.lots) if (!((c.artisans || {})[l.key] || []).length) await detecter(l.key);
+  // [Phénix Artisans v2.3] listes faites avant la correction du rayon (hors rayon possibles) : refaites si rien n'est encore parti pour ce lot
+  const dejaEnvoye = (l) => Object.values(c.envois || {}).some((e) => e.lotKey === l.key);
+  for (const l of c.lots) if (!((c.artisans || {})[l.key] || []).length || (l.horsRayon == null && !dejaEnvoye(l))) await detecter(l.key);
 }
 function erreurRegles(){
   $('app').innerHTML = '<div class="carte" style="max-width:640px;margin:40px auto"><h2>Accès refusé par la base</h2><p class="sous">Les règles Firestore de Phénix Artisans ne sont pas encore publiées (collections <b>phenix_consultations</b> et <b>phenix_consult_liens</b>). Collez les lignes fournies par Claude dans la console Firebase (Firestore › Règles › Publier), puis rechargez la page.</p></div>';
@@ -385,7 +390,7 @@ function etapeChantier(z){
         <label class="f">Adresse (jamais montrée aux artisans : sert à mesurer les distances)<input type="text" id="c-adresse" value="${esc(c.adresse)}"></label>
         <div class="ligne3"><label class="f">Démarrage souhaité<input type="text" id="c-periode" value="${esc(c.periode)}" placeholder="Ex. mars 2027"></label>
           <label class="f">Réponse avant le<input type="date" id="c-limite" value="${esc(c.dateLimite || '')}"></label>
-          <label class="f">Rayon de recherche<select id="c-rayon">${[15, 20, 30, 40, 50].map((r) => `<option value="${r}"${+c.rayon === r ? ' selected' : ''}>${r} km</option>`).join('')}</select></label></div>
+          <label class="f">Rayon de recherche<select id="c-rayon">${[15, 20, 30, 40, 50, 80].map((r) => `<option value="${r}"${+c.rayon === r ? ' selected' : ''}>${r} km</option>`).join('')}</select></label></div>
       </div><div class="pile"><div class="photo" id="c-photo" role="button" tabindex="0" style="${c.photo ? `background-image:url('${c.photo}');border-style:solid` : ''}">${c.photo ? '' : '＋ Photo ou rendu du projet'}</div>
         <div class="min">La photo donne envie : elle s'affiche en grand en haut de la fiche de l'artisan.</div><input type="file" id="f-photo" accept="image/*" class="cache"></div></div>
       <label class="f">Le projet en quelques phrases (affiché sur la fiche)<textarea id="c-desc" placeholder="Ex. Transformation d'une grange en maison de 140 m², ossature bois, chantier préparé, maître d'ouvrage disponible pour une visite.">${esc(c.description || '')}</textarea></label>
@@ -468,56 +473,86 @@ function details(pid){
     svc.getDetails({ placeId: pid, fields: ['formatted_phone_number', 'international_phone_number', 'website', 'business_status'] }, (p, s) => ok(s === 'OK' && p ? p : null));
   });
 }
+/* [Phénix Artisans v2.3] Recherche combinée Annuaire + Google + Internet, STRICTEMENT dans le rayon choisi.
+   Une entreprise hors rayon, ou dont on ne sait pas situer la commune, n'est jamais proposée. Pas d'élargissement automatique. */
+async function attendreGoogle(ms){ const t0 = Date.now(); while ((!window._gReady || !window.google) && Date.now() - t0 < ms) await new Promise((ok) => setTimeout(ok, 250)); return !!(window._gReady && window.google); }
+async function situerVille(ville, c){
+  const k = norm(ville); if (!k) return null;
+  c.geoVilles = c.geoVilles || {};
+  if (k in c.geoVilles) return c.geoVilles[k];
+  if (!window._gReady || !window.google) return null;
+  const pos = await new Promise((ok) => new google.maps.Geocoder().geocode({ address: ville + ', France', region: 'fr' }, (r, s) => {
+    if (s === 'OK' && r && r[0]) { const l = r[0].geometry.location; ok({ lat: l.lat(), lng: l.lng() }); } else ok(null); }));
+  c.geoVilles[k] = pos; return pos;
+}
+async function chercherWeb(l, c, rayon, mots){
+  // Recherche Internet (Pages Jaunes, sites, annuaires publics) par l'IA : jamais de coordonnée inventée.
+  try {
+    const res = await fetch(PROXY, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 2500, metadata: { user_id: 'artisans-recherche' },
+      tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 4 }],
+      system: 'Tu cherches sur Internet (Pages Jaunes, sites d\'entreprises, annuaires publics, Societe.com) des entreprises artisanales françaises EN ACTIVITÉ d\'un métier donné, situées à moins d\'un rayon donné autour d\'une commune. Tu ne gardes que les entreprises dont la commune du siège est écrite sur une page. Tu n\'inventes JAMAIS un nom, un téléphone ou un mail : champ vide si tu ne l\'as pas lu. Réponds UNIQUEMENT par un JSON {"entreprises":[{"nom":"","ville":"","cp":"","tel":"","email":"","site":"","source":"url"}]} (15 au maximum).',
+      messages: [{ role: 'user', content: 'Métier : ' + (l.metier && l.metier !== 'Autre' ? l.metier : l.nom) + ' (' + mots + ')\nCommune du chantier : ' + (c.commune || '') + (c.adresse ? ' (' + c.adresse + ')' : '') + '\nRayon : ' + rayon + ' km' }] }) });
+    if (!res.ok) return [];
+    const d = await res.json(); const txt = (d.content || []).filter((x) => x.type === 'text').map((x) => x.text).join('');
+    const j = (txt.match(/\{[\s\S]*\}/) || [])[0]; let o = {}; try { o = JSON.parse(j); } catch (e) {}
+    return (o.entreprises || []).filter((e) => e && e.nom && e.ville);
+  } catch (e) { console.warn(e); return []; }
+}
 async function detecter(lk){
   const c = C(), l = c.lots.find((x) => x.key === lk); if (!l) return;
-  const st = $('st-' + lk); if (st) st.textContent = '⏳ Recherche des entreprises autour de ' + (c.commune || 'chantier') + '…';
+  const st = $('st-' + lk), dire = (t) => { if (st) st.textContent = t; };
+  const rayon = +c.rayon || 30;
+  dire('⏳ Recherche des entreprises à ' + rayon + ' km autour de ' + (c.commune || 'chantier') + '…');
+  await attendreGoogle(8000);
   const okGeo = await geocoder(c);
-  const res = [], mots = l.mots || metierDuLot(l.nom).mots;
-  // 1. Annuaire (favoris et bien notés d'abord)
-  S.arts.filter((a) => a.metier === l.metier || (l.metier !== 'Autre' && norm((a.specialite || '') + ' ' + (a.metier || '')).includes(norm(mots.split(' ')[0])))).forEach((a) => {
+  if (!okGeo) { dire('⚠ Impossible de situer le chantier (adresse ou commune introuvable, ou Google Maps indisponible) : complétez l\'adresse à l\'étape 1 puis relancez.'); toast('⚠ Chantier introuvable sur la carte : aucune entreprise proposée'); return; }
+  const res = [], mots = l.mots || metierDuLot(l.nom).mots, dans = (x) => x.distKm != null && x.distKm <= rayon;
+  const ajouter = (x) => { const d = res.find((r) => memeEntreprise(r, x)); if (d) { ['pid', 'tel', 'email', 'site', 'lat', 'lng', 'noteG', 'avisG', 'ville'].forEach((k) => { if (!d[k] && x[k]) d[k] = x[k]; }); if (d.distKm == null) d.distKm = x.distKm; if (x.src !== d.src && !(d.srcs || []).includes(x.src)) d.srcs = (d.srcs || []).concat(x.src); } else res.push(x); };
+  // 1. Annuaire : seulement ceux qu'on sait situer dans le rayon (coordonnées, sinon commune géocodée)
+  const ann = S.arts.filter((a) => a.metier === l.metier || (l.metier !== 'Autre' && norm((a.specialite || '') + ' ' + (a.metier || '')).includes(norm(mots.split(' ')[0]))));
+  let horsAnn = 0;
+  for (const a of ann) {
     const x = { id: 'a-' + a.id, annId: a.id, src: 'annuaire', nom: a.entreprise || a.nom, contact: a.entreprise && a.nom !== a.entreprise ? a.nom : '', ville: a.ville || '', tel: normTel(a.tel) || a.tel || '', email: normMail(a.email), fav: a.favori == 1, note: +a.note || 0, pid: a._pid || '' };
-    if (okGeo && a.lat && a.lng) x.distKm = Math.round(distKm(c.lat, c.lng, +a.lat, +a.lng));
-    res.push(x);
-  });
-  // 2. Google, autour du chantier
-  let rayonEff = c.rayon || 30;
-  if (okGeo) {
-    const vus = new Set(), g = [];
-    const joignablesAnn = res.filter((x) => x.email || estMobile(x.tel)).length;
-    for (const r of [rayonEff].concat(RAYONS.filter((x) => x > rayonEff))) {
-      rayonEff = r;
-      for (const q of [mots + ' ' + (c.commune || ''), mots + ' ' + (c.commune ? '' : 'Puy-de-Dôme')]) {
-        (await chercherGoogle(q.trim(), c, r)).forEach((p) => { if (vus.has(p.place_id) || p.business_status === 'CLOSED_PERMANENTLY') return; vus.add(p.place_id); g.push(p); });
-      }
-      const dansRayon = g.filter((p) => distKm(c.lat, c.lng, p.geometry.location.lat(), p.geometry.location.lng()) <= r * 1.2).length;
-      if (dansRayon + joignablesAnn >= NB_MIN * 2 || r >= RAYONS[RAYONS.length - 1]) break;   // assez de candidats (une partie n'aura ni mail ni mobile)
-      if (st) st.textContent = '⏳ Pas assez d\'entreprises à ' + r + ' km : recherche élargie…';
-    }
-    g.map((p) => { const la = p.geometry.location.lat(), ln = p.geometry.location.lng(), adr = p.formatted_address || '';
-        return { id: 'g-' + p.place_id, pid: p.place_id, src: 'google', nom: p.name, ville: (adr.match(/\d{5}\s+([^,]+)/) || [])[1] || '', adresse: adr, distKm: Math.round(distKm(c.lat, c.lng, la, ln)), lat: la, lng: ln, noteG: p.rating || 0, avisG: p.user_ratings_total || 0, tel: '', email: '' }; })
-      .filter((x) => x.distKm <= rayonEff * 1.2)
-      .sort((a, b) => a.distKm - b.distKm).slice(0, 25)
-      .forEach((x) => { const d = res.find((r) => memeEntreprise(r, x)); if (d) { d.pid = d.pid || x.pid; if (d.distKm == null) d.distKm = x.distKm; d.noteG = x.noteG; d.avisG = x.avisG; d.lat = x.lat; d.lng = x.lng; } else res.push(x); });
-  } else if (st) st.textContent = '⚠ Google Maps indisponible ou commune introuvable : seules les entreprises de l\'Annuaire sont proposées.';
-  // 3. Coordonnées Google (téléphone, site) pour les plus proches
-  const aCompleter = res.filter((x) => x.pid && !x.tel).sort((a, b) => (a.distKm || 99) - (b.distKm || 99)).slice(0, 15);
+    let pos = a.lat && a.lng ? { lat: +a.lat, lng: +a.lng } : null;
+    if (!pos && a.ville) pos = await situerVille(a.ville, c);
+    if (pos) x.distKm = Math.round(distKm(c.lat, c.lng, pos.lat, pos.lng));
+    if (dans(x)) res.push(x); else horsAnn++;
+  }
+  // 2. Google Maps autour du chantier (le rayon de Google n'est qu'indicatif : on refiltre à la distance réelle)
+  dire('⏳ Recherche Google autour de ' + (c.commune || 'chantier') + '…');
+  const vus = new Set();
+  for (const q of [mots + ' ' + (c.commune || ''), mots]) {
+    (await chercherGoogle(q.trim(), c, rayon)).forEach((p) => { if (vus.has(p.place_id) || p.business_status === 'CLOSED_PERMANENTLY') return; vus.add(p.place_id);
+      const la = p.geometry.location.lat(), ln = p.geometry.location.lng(), adr = p.formatted_address || '';
+      const x = { id: 'g-' + p.place_id, pid: p.place_id, src: 'google', nom: p.name, ville: (adr.match(/\d{5}\s+([^,]+)/) || [])[1] || '', adresse: adr, distKm: Math.round(distKm(c.lat, c.lng, la, ln)), lat: la, lng: ln, noteG: p.rating || 0, avisG: p.user_ratings_total || 0, tel: '', email: '' };
+      if (dans(x)) ajouter(x); });
+  }
+  // 3. Internet (Pages Jaunes, sites…) par l'IA, situé par la commune puis refiltré au rayon
+  dire('⏳ Recherche sur Internet (Pages Jaunes, sites d\'entreprises)…');
+  for (const e of await chercherWeb(l, c, rayon, mots)) {
+    const pos = await situerVille((e.cp ? e.cp + ' ' : '') + e.ville, c); if (!pos) continue;
+    const x = { id: 'w-' + norm(e.nom).slice(0, 40), src: 'web', nom: e.nom, ville: e.ville, tel: normTel(e.tel) || e.tel || '', email: normMail(e.email), emailSrc: normMail(e.email) ? (e.source || 'le web') : '', site: e.site || '', webSrc: e.source || '', distKm: Math.round(distKm(c.lat, c.lng, pos.lat, pos.lng)) };
+    if (dans(x)) ajouter(x);
+  }
+  // 4. Coordonnées Google (téléphone, site) pour les plus proches
+  const aCompleter = res.filter((x) => x.pid && !x.tel).sort((a, b) => a.distKm - b.distKm).slice(0, 15);
   let k = 0;
   for (const x of aCompleter) {
-    if (st) st.textContent = '⏳ Coordonnées des entreprises… ' + (++k) + ' / ' + aCompleter.length;
-    const d = await details(x.pid); if (d) { x.tel = normTel(d.formatted_phone_number || d.international_phone_number || '') || d.formatted_phone_number || ''; x.site = d.website || ''; if (d.business_status === 'CLOSED_PERMANENTLY') x.ferme = true; }
+    dire('⏳ Coordonnées des entreprises… ' + (++k) + ' / ' + aCompleter.length);
+    const d = await details(x.pid); if (d) { x.tel = normTel(d.formatted_phone_number || d.international_phone_number || '') || d.formatted_phone_number || ''; x.site = x.site || d.website || ''; if (d.business_status === 'CLOSED_PERMANENTLY') x.ferme = true; }
   }
   const liste = res.filter((x) => !x.ferme && !bloque(x));
-  liste.sort((a, b) => ((b.fav ? 1 : 0) - (a.fav ? 1 : 0)) || ((a.distKm == null ? 60 : a.distKm) - (b.distKm == null ? 60 : b.distKm)));
+  liste.sort((a, b) => ((b.fav ? 1 : 0) - (a.fav ? 1 : 0)) || (a.distKm - b.distKm));
   // les 10 premiers joignables sont cochés d'office ; on garde les choix déjà faits
   const avant = (c.artisans || {})[lk] || [];
   let n = 0;
-  liste.forEach((x) => { const p = avant.find((a) => a.id === x.id); if (p) { x.coche = p.coche; x.email = x.email || p.email; x.emailSrc = p.emailSrc; } else x.coche = (x.email || estMobile(x.tel)) && n < NB_COCHES; if (x.coche) n++; });
+  liste.forEach((x) => { const p = avant.find((a) => a.id === x.id); if (p) { x.coche = p.coche; x.email = x.email || p.email; x.emailSrc = x.emailSrc || p.emailSrc; } else x.coche = !!(x.email || estMobile(x.tel)) && n < NB_COCHES; if (x.coche) n++; });
   avant.filter((a) => a.manuel && !liste.find((x) => x.id === a.id)).forEach((a) => liste.unshift(a));
   c.artisans = c.artisans || {}; c.artisans[lk] = liste.slice(0, 40);
-  l.rayonEff = rayonEff; l.nbJoignables = liste.filter((x) => x.email || estMobile(x.tel)).length;
+  l.rayonEff = rayon; l.horsRayon = horsAnn; l.nbJoignables = liste.filter((x) => x.email || estMobile(x.tel)).length;
   await sauver(c);
-  if (S.etape === 'artisans') rendreEtape();
-  toast(liste.length + ' entreprise' + (liste.length > 1 ? 's' : '') + ' trouvée' + (liste.length > 1 ? 's' : '') + ' pour ' + l.nom);
+  if (S.etape === 'artisans') rendreEtape(); else dire('');
+  toast(liste.length ? liste.length + ' entreprise' + (liste.length > 1 ? 's' : '') + ' à moins de ' + rayon + ' km pour ' + l.nom : 'Aucune entreprise à moins de ' + rayon + ' km pour ' + l.nom + ' : augmentez le rayon à l\'étape 1', 4500);
 }
 function etapeArtisans(z){
   const c = C();
@@ -527,7 +562,7 @@ function etapeArtisans(z){
       const env = Object.values(c.envois || {}).find((e) => e.lotKey === l.key && e.artisanId === a.id);
       const joignable = a.email || estMobile(a.tel);
       return `<tr><td><input type="checkbox" data-coche="${esc(l.key)}|${i}"${a.coche ? ' checked' : ''}${env ? ' disabled' : ''} aria-label="Solliciter ${esc(a.nom)}"></td>
-        <td><div class="nom">${a.fav ? '★ ' : ''}${esc(a.nom)}</div><div class="min">${esc(a.ville || '')}${a.distKm != null ? ' · ' + a.distKm + ' km' : ''} · ${a.src === 'annuaire' ? 'Annuaire' : a.src === 'google' ? 'Google' + (a.noteG ? ' ' + String(a.noteG).replace('.', ',') + '/5 (' + a.avisG + ' avis)' : '') : 'ajouté à la main'}</div>
+        <td><div class="nom">${a.fav ? '★ ' : ''}${esc(a.nom)}</div><div class="min">${esc(a.ville || '')}${a.distKm != null ? ' · ' + a.distKm + ' km' : ''} · ${a.src === 'annuaire' ? 'Annuaire' : a.src === 'google' ? 'Google' + (a.noteG ? ' ' + String(a.noteG).replace('.', ',') + '/5 (' + a.avisG + ' avis)' : '') : a.src === 'web' ? 'Internet' : 'ajouté à la main'}${(a.srcs || []).length ? ' + ' + a.srcs.map((x) => x === 'google' ? 'Google' : x === 'web' ? 'Internet' : 'Annuaire').join(' + ') : ''}</div>
           ${env ? `<div class="min" style="color:var(--or2)">✉ Déjà sollicité le ${esc(dateFr(env.envoyeLe))}</div>` : ''}</td>
         <td><input type="tel" data-tel="${esc(l.key)}|${i}" value="${esc(a.tel || '')}" placeholder="Téléphone" style="min-width:130px"><div class="min">${a.tel ? (estMobile(a.tel) ? '📱 mobile : SMS possible' : '☎ fixe : pas de SMS') : ''}</div></td>
         <td><input type="email" data-mail="${esc(l.key)}|${i}" value="${esc(a.email || '')}" placeholder="Mail" style="min-width:180px">
@@ -539,12 +574,12 @@ function etapeArtisans(z){
     return `<div class="lot"><div class="lot-tete"><h3 style="flex:1;min-width:180px">${esc(l.nom)}</h3><span class="pastille${coches ? ' or' : ''}">${coches ? '✓ ' + coches + ' coché' + (coches > 1 ? 's' : '') : '○ aucun coché'}</span>
         ${liste.length && coches < NB_MIN ? `<span class="pastille alerte">⚠ moins de ${NB_MIN} : ajoutez-en ou trouvez leur mail</span>` : ''}
         <button class="btn sm${liste.length ? '' : ' or'}" data-detect="${esc(l.key)}">${liste.length ? '↻ Relancer la recherche' : '🔍 Trouver les artisans'}</button><button class="btn sm" data-ajout="${esc(l.key)}">＋ À la main</button></div>
-      <div class="min" id="st-${esc(l.key)}" role="status">Métier recherché : ${esc(l.metier)} · rayon ${esc(l.rayonEff || c.rayon || 30)} km autour de ${esc(c.commune || 'la commune')}${l.rayonEff && l.rayonEff > (c.rayon || 30) ? ' (élargi pour trouver au moins ' + NB_MIN + ' artisans)' : ''}</div>
+      <div class="min" id="st-${esc(l.key)}" role="status">Métier recherché : ${esc(l.metier)} · rayon ${esc(c.rayon || 30)} km autour de ${esc(c.commune || 'la commune')} (Annuaire + Google + Internet)${l.rayonEff && l.rayonEff !== +(c.rayon || 30) ? ' · ⚠ rayon changé : relancez la recherche' : ''}${liste.length && liste.length < NB_MIN ? ' · ⚠ seulement ' + liste.length + ' dans ce rayon' : ''}</div>
       ${liste.length ? `<table class="table"><thead><tr><th></th><th>Entreprise</th><th>Téléphone</th><th>Mail</th><th></th></tr></thead><tbody>${lignes}</tbody></table>` : ''}</div>`;
   }).join('');
   const total = (c.lots || []).reduce((s, l) => s + ((c.artisans || {})[l.key] || []).filter((a) => a.coche).length, 0);
   z.innerHTML = `<div class="pile"><div class="carte"><div class="rang"><div class="esp"><h2>Les artisans autour du chantier</h2>
-      <div class="sous">Annuaire (favoris ★ d'abord) + Google autour de ${esc(c.commune || 'la commune')}. Les ${NB_COCHES} plus proches joignables par mail ou SMS sont cochés d'office.</div></div>
+      <div class="sous">Annuaire (favoris ★ d'abord) + Google + Internet, uniquement dans le rayon de ${esc(c.rayon || 30)} km autour de ${esc(c.commune || 'la commune')}. Les ${NB_COCHES} plus proches joignables par mail ou SMS sont cochés d'office.</div></div>
       <button class="btn" id="b-tout">🔍 Chercher pour tous les lots</button></div></div>
     ${blocs || '<div class="carte vide">Ajoutez d\'abord des lots à l\'étape 1.</div>'}
     <div class="rang"><span class="esp"></span><span class="min">${total} sollicitation${total > 1 ? 's' : ''} prête${total > 1 ? 's' : ''}</span><button class="btn or" id="b-suite"${total ? '' : ' disabled'}>Préparer l'envoi ›</button></div></div>`;
