@@ -5,6 +5,7 @@
    Prérequis de la page hôte : <script type="importmap"> pour « three » (0.160) et « three/addons/ »,
    puis <script type="module" src="phenix_maquette3d.js">. API : init, update, setLook, setStage, setMode,
    focus, goView, views, overview, zoomIn, setActive. La page fournit PXModel.loader (→ ArrayBuffer .glb) et PXModel.cfg.
+   08/12/2026 [Téléphone] PXModel.leger = 2 (carnet client sur téléphone) : sans ombres portées ni lissage, budget de pixels réduit.
    27/11/2026 [Pointage] camionnettes : nom de l'entreprise peint sur les flancs (v.nom) ; v.absent = attendue mais pas pointée → silhouette en pointillés or.
    22/11/2026 [Fluidité] maquette importée : morceaux fusionnés par catégorie et statut (une dizaine de dessins au lieu de centaines).
    22/11/2026 [Existant/Projet] statut de rénovation par élément (userData.reno ou réglage de l'Atelier) ; M.hasReno(), M.setReno('existant'|'projet').
@@ -43,7 +44,7 @@
   var Q = 1, fts = [];
   function prFor(w, h){
     var dpr = window.devicePixelRatio || 1, coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
-    var budget = (coarse ? 1.6e6 : 2.4e6) * Q * (M.leger ? .55 : 1);   /* [Allègement 30/11/2026] Chantier : moins de pixels à calculer */
+    var budget = (coarse ? 1.6e6 : 2.4e6) * Q * (M.leger === 2 ? .4 : M.leger ? .55 : 1);   /* [Téléphone 08/12/2026] leger = 2 : téléphone */   /* [Allègement 30/11/2026] Chantier : moins de pixels à calculer */
     return Math.max(.75, Math.min(dpr, 2, Math.sqrt(budget / Math.max(1, w*h))));
   }
   function mesure(dt){
@@ -377,10 +378,11 @@
 
   M.init = function(el, zs, pick){
     if(M.ready) return; host = el; zones = zs; onPick = pick;
-    try{ renderer = new THREE.WebGLRenderer({ antialias:true, alpha:false, powerPreference:'high-performance' }); }
+    try{ renderer = new THREE.WebGLRenderer({ antialias:M.leger !== 2, alpha:false, powerPreference:'high-performance' }); }
     catch(e){ try{ renderer = new THREE.WebGLRenderer({ antialias:false, alpha:false }); } catch(e2){ if(!M.quiet) window.dispatchEvent(new Event('px3d-fail')); if(M.onfail) M.onfail(e2); return; } }
     renderer.setPixelRatio(prFor(host.clientWidth || 600, host.clientHeight || 420));
-    renderer.localClippingEnabled = true; renderer.shadowMap.enabled = true; renderer.shadowMap.type = M.leger ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    renderer.localClippingEnabled = true; renderer.shadowMap.enabled = M.leger !== 2;   /* [Téléphone] sans ombres portées ni lissage : la maquette suit le doigt */
+    renderer.shadowMap.type = M.leger ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;   /* [Fluidité] ombres recalculées seulement quand la maquette change, pas à chaque image */
     renderer.setClearColor(0x0a1628, 1);
     var cv = renderer.domElement; cv.className = 'h3-cv'; cv.setAttribute('aria-label','Maquette 3D de votre projet'); cv.setAttribute('role','img'); host.appendChild(cv);

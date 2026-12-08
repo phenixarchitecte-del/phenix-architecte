@@ -16,6 +16,7 @@
    25/11/2026 — Création (remplace la partie client de phenix_carnet.html, qui garde l'Atelier).
    02/12/2026 — Choix des matières EN PAUSE (Maxime) : CHOIX_PAUSE = true → le client voit seulement sa maquette 3D
                 (vrais matériaux si cochés dans l'Atelier), sans points dorés, questions, synthèse ni compteur. Remettre false pour réactiver.
+   08/12/2026 — TÉLÉPHONE : maquette allégée sur téléphone (sans ombres portées ni lissage, moins de pixels) : elle ramait. Repérer : [Téléphone].
    08/12/2026 — TITRE DISCRET (Maxime) : le bloc « PHÉNIX, maîtrise d'œuvre et conception » est retiré du coin haut gauche ;
                 le nom de la maison et « Votre maison en 3D » passent en petit, en bas à gauche (ils couvraient les boutons d'étage et de coupe). Repérer : [Titre discret].
    08/12/2026 — VERSIONS : quand Phénix a déposé plusieurs versions de la maquette (Atelier, « Ajouter comme nouvelle version »),
@@ -234,7 +235,7 @@
   }
   function demarrer3d() {
     var model = maquetteOn();
-    var src = model ? 'phenix_maquette3d.js?v=20261202' : 'phenix_maison3d.js?v=20261125';
+    var src = model ? 'phenix_maquette3d.js?v=20261208' : 'phenix_maison3d.js?v=20261125';
     var ready = model ? function () { return window.PXModel; } : function () { return window.PXHouse && !window.PXHouse.isModel; };
     (ready() ? Promise.resolve() : charger(src, model ? 'px3dm-ready' : 'px3d-ready')).then(function () {
       if (!root) return;
@@ -249,6 +250,8 @@
             return Promise.all(jobs).then(function (a) { var b = atob(a.join('')), u = new Uint8Array(b.length); for (var k = 0; k < b.length; k++) u[k] = b.charCodeAt(k); return u.buffer; });
           };
           E.cfg = m;
+          /* [Téléphone 08/12/2026] la maquette ramait sur téléphone : version allégée (pas d'ombres portées ni de lissage, moins de pixels) */
+          try { var tactile = window.matchMedia && matchMedia('(pointer: coarse)').matches; if (!E.ready && tactile && Math.min(window.innerWidth, window.innerHeight) < 520) E.leger = 2; } catch (x) {}
         }
         var host = $('pcv-3d'); var ch = $('pcv-ch'); if (ch) ch.parentNode.removeChild(ch);
         if (E.ready && CADRE3D && CADRE3D.e === E) { host.parentNode.replaceChild(CADRE3D.el, host); host = CADRE3D.el; }   // réouverture : on remet la maquette déjà créée
