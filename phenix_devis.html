@@ -11,6 +11,9 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_devis.html (fiche chantier envoyée aux artisans)
 ══════════════════════════════════════════════════════════════════
+ 08/12/2026 — [Phénix Artisans v2.1] Plus d'export Excel : la fiche montre un résumé du DPGF (3 premières lignes) et « Dérouler le DPGF »
+   ouvre le DPGF complet au format de Phénix Artisans (Désignation · Quantité · Prix unit. HT · Montant HT, total du lot, commentaire),
+   chiffrable en ligne. Lien « Ne plus recevoir de demandes » retiré. Boutons recadrés (rien ne dépasse de son cadre, même à 360 px).
  08/12/2026 — [Phénix Artisans v2] Tout en verre dépoli, grand phénix en fond. Épurée au maximum (les artisans vont à l'essentiel) :
    photo + lot + 2 repères, le DPGF du lot, les plans, et c'est tout. Le DPGF se chiffre EN LIGNE (prix unitaire par ligne, total
    calculé) ou se télécharge pour Excel ; le devis PDF/photo reste possible en plus. Réponse → Chiffrage automatiquement
@@ -86,6 +89,33 @@ input::placeholder,textarea::placeholder{color:var(--t5)}
 details summary{cursor:pointer;color:var(--t4);font-size:14px;list-style:none;padding:4px 0}
 details summary::-webkit-details-marker{display:none}
 .cache{display:none!important}
+.dpgf{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px}
+.dpgf th{font-size:10.5px;letter-spacing:.8px;text-transform:uppercase;color:var(--t5);font-weight:500;text-align:left;padding:6px 4px;border-bottom:1px solid rgba(207,220,239,.3)}
+.dpgf td{padding:9px 4px;border-bottom:.75px solid rgba(207,220,239,.16);vertical-align:middle;color:var(--t2);overflow-wrap:anywhere}
+.dpgf th:nth-child(2),.dpgf td:nth-child(2){width:62px}
+.dpgf th:nth-child(3),.dpgf td:nth-child(3){width:86px}
+.dpgf th:nth-child(4),.dpgf td:nth-child(4){width:84px}
+.dpgf .n{text-align:right}
+.dpgf .q{color:var(--or2);white-space:nowrap;font-size:13px}
+.dpgf input{width:100%;min-height:40px;padding:6px 8px;text-align:right;font-size:15px;border-radius:10px}
+.dpgf .m{font-size:13px;color:var(--t1)}
+.dpgf tfoot td{border-bottom:0;padding-top:12px;color:var(--t1)}
+.dpgf tfoot .t{font:400 19px 'Italiana',serif;color:var(--or2);white-space:nowrap}
+/* téléphone : chaque ligne du DPGF devient une petite carte (désignation, puis quantité · prix · montant) */
+@media (max-width:520px){
+  .dpgf,.dpgf tbody,.dpgf tfoot{display:block;width:100%}
+  .dpgf thead{display:none}
+  .dpgf tbody tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:11px 0;border-bottom:.75px solid rgba(207,220,239,.16)}
+  .dpgf tbody td{display:block;width:auto!important;padding:0;border:0}
+  .dpgf tbody td.d{grid-column:1/-1;font-size:14.5px;color:var(--t1)}
+  .dpgf tbody td.q{text-align:left}
+  .dpgf tbody td:nth-child(3) input{max-width:130px;margin-left:auto;display:block}
+  .dpgf tbody td.m{min-width:84px;text-align:right}
+  .dpgf tfoot tr{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+  .dpgf tfoot td{display:block;padding:12px 0 0;width:auto!important}
+}
+.btn,.plan,.fichier,.etat,input,textarea{max-width:100%;min-width:0}
+.duo>*{min-width:0}
 .barre{position:fixed;left:0;right:0;bottom:0;z-index:5;padding:10px 16px max(10px,env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(11,31,74,0),rgba(11,31,74,.94) 34%)}
 .barre .in{max-width:528px;margin:0 auto;display:grid;grid-template-columns:auto 1fr;gap:10px}
 .barre .btn{min-height:52px}
@@ -159,39 +189,28 @@ function fiche() {
     <div class="reperes"><span class="rep">Démarrage <b>${esc(C.periode || 'à convenir')}</b></span><span class="rep">Réponse avant <b>${esc(D.dateLimite ? dateFr(D.dateLimite) : 'dès que possible')}</b></span></div></div></div>`;
   h += etat(R, ferme);
   if (L.description || C.description) h += `<div class="verre bloc">${L.description ? `<div class="txtl">${esc(L.description)}</div>` : ''}${C.description ? `<details${L.description ? '' : ' open'}><summary>Le projet ›</summary><div class="txtl" style="margin-top:6px">${esc(C.description)}</div></details>` : ''}</div>`;
-  if (postes().length) h += `<div class="verre bloc"><div class="entete"><span class="eyebrow">DPGF du lot</span><button class="lien" type="button" id="b-xls" style="padding:0">⬇ Excel</button></div>
-    <div class="postes">${postes().map((p) => `<div class="poste"><span>${esc(p.n)}</span><span class="q">${p.q ? esc(nb(+p.q)) + ' ' + esc(p.u || '') : ''}</span></div>`).join('')}</div>
-    <div class="aide">Quantités indicatives, à vérifier sur plans ou en visite.</div></div>`;
+  const P = postes();
+  if (P.length) h += `<div class="verre bloc"><div class="entete"><span class="eyebrow">DPGF du lot</span><span class="aide">${P.length} poste${P.length > 1 ? 's' : ''}</span></div>
+    <div class="postes">${P.slice(0, 3).map((p) => `<div class="poste"><span>${esc(p.n)}</span><span class="q">${p.q ? esc(nb(+p.q)) + ' ' + esc(p.u || '') : ''}</span></div>`).join('')}
+    ${P.length > 3 ? `<div class="poste"><span class="aide">… et ${P.length - 3} autre${P.length - 3 > 1 ? 's' : ''}</span><span></span></div>` : ''}</div>
+    <button class="btn vr sm" type="button" id="b-dpgf">Dérouler le DPGF ›</button></div>`;
   const plans = L.plans || [];
   if (plans.length) h += `<div class="verre bloc"><span class="eyebrow">Plans</span>${plans.map((p) => `<a class="plan" href="${esc(p.url)}" target="_blank" rel="noopener"><span>📐</span><span>${esc(p.nom || 'Plan')}</span><span class="fl">›</span></a>`).join('')}</div>`;
   if (!ferme) h += `<div class="duo">${D.visite && D.visite.demandeLe ? `<div class="etat" style="grid-column:1/-1"><span class="s">✓</span><span>Visite demandée. Je vous rappelle.</span></div>` : `<button class="btn vr sm" type="button" id="b-visite">🏠 Visiter</button>`}
     ${R.statut ? '' : '<button class="btn vr sm" type="button" id="b-non">Pas disponible</button>'}</div>`;
-  h += `<div class="c aide" style="padding:6px 0">Chantier préparé · plans fournis · règlements 30 / 40 / 30 suivant le planning<br>Maxime Suchet · Phénix-Architecture · <a href="${TEL_LIEN}">${TEL}</a><br>
-    ${D.stop ? '✓ Vous ne recevrez plus nos demandes.' : '<button class="lien" type="button" id="b-stop">Ne plus recevoir de demandes</button>'}</div>`;
+  h += `<div class="c aide" style="padding:6px 0">Chantier préparé · plans fournis · règlements 30 / 40 / 30 suivant le planning<br>Maxime Suchet · Phénix-Architecture · <a href="${TEL_LIEN}">${TEL}</a></div>`;
   main.innerHTML = h;
   $('barre').classList.toggle('cache', ferme);
   $('b-repondre').textContent = R.statut === 'devis' ? 'Modifier ma réponse' : 'Répondre';
-  if ($('b-xls')) $('b-xls').onclick = excel;
+  if ($('b-dpgf')) $('b-dpgf').onclick = vueReponse;
   if ($('b-visite')) $('b-visite').onclick = vueVisite;
   if ($('b-non')) $('b-non').onclick = pasDispo;
-  if ($('b-stop')) $('b-stop').onclick = nePlus;
 }
 function etat(R, ferme) {
   if (ferme) return `<div class="etat"><span class="s">◼</span><span>Consultation terminée. Merci, nous penserons à vous pour un prochain chantier.</span></div>`;
   if (R.statut === 'devis') return `<div class="etat"><span class="s">✓</span><span>Réponse reçue le ${esc(dateFr(R.le))}${R.montantHT ? ' · ' + esc(eur(R.montantHT)) + ' HT' : ''}. Merci, je reviens vers vous.</span></div>`;
   if (R.statut === 'pasdispo') return `<div class="etat"><span class="s">○</span><span>Pas disponible cette fois. Vous pouvez changer d'avis : touchez « Répondre ».</span></div>`;
   return '';
-}
-
-/* ── DPGF pour Excel (point-virgule, formules de total) ── */
-function excel() {
-  const L = D.lot || {}, q = (s) => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
-  const rows = [['N°', 'Désignation', 'Unité', 'Quantité', 'Prix unitaire HT', 'Total HT']];
-  postes().forEach((p, i) => rows.push([i + 1, p.n, p.u || '', String(+p.q || 0).replace('.', ','), '', '=D' + (i + 2) + '*E' + (i + 2)]));
-  rows.push(['', 'TOTAL HT', '', '', '', '=SOMME(F2:F' + (postes().length + 1) + ')']);
-  const csv = '﻿' + rows.map((r) => r.map(q).join(';')).join('\n');
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = ('DPGF ' + (L.nom || 'lot')).replace(/[^\w\- ]+/g, '') + '.csv'; document.body.appendChild(a); a.click(); a.remove();
 }
 
 /* ── Répondre : DPGF chiffré en ligne et/ou devis joint ── */
@@ -201,16 +220,18 @@ function vueReponse() {
   const R = D.reponse || {}, deja = {}; (R.lignes || []).forEach((x) => { deja[x.i] = x.pu; });
   const P = postes();
   main.innerHTML = `<div class="verre bloc"><button class="lien" type="button" id="b-retour" style="align-self:flex-start;padding:0">‹ Retour</button>
-      <div class="h2">Votre prix · ${esc((D.lot || {}).nom || '')}</div>
-      ${P.length ? `<div class="aide">Vos prix unitaires HT : le total se calcule seul. Ou joignez simplement votre devis.</div>
-      <div class="postes">${P.map((p, i) => `<div class="poste"><span>${esc(p.n)}</span><span class="q">${p.q ? esc(nb(+p.q)) + ' ' + esc(p.u || '') : ''}</span>
-        <div class="pu"><input inputmode="decimal" data-i="${i}" placeholder="PU HT €" value="${deja[i] != null ? esc(String(deja[i]).replace('.', ',')) : ''}" aria-label="Prix unitaire HT : ${esc(p.n)}"><span class="st" id="st-${i}"></span></div></div>`).join('')}</div>
-      <div class="total"><span>Total HT</span><b id="tot">—</b></div>` : ''}
+      <div class="h2">DPGF · ${esc((D.lot || {}).nom || '')}</div>
+      ${P.length ? `<div class="aide">Indiquez vos prix unitaires HT : les montants et le total se calculent seuls. Quantités indicatives, à vérifier sur plans ou en visite.</div>
+      <table class="dpgf"><thead><tr><th>Désignation</th><th class="n">Quantité</th><th class="n">Prix unit. HT</th><th class="n">Montant HT</th></tr></thead>
+      <tbody>${P.map((p, i) => `<tr><td class="d">${esc(p.n)}</td><td class="n q">${esc(nb(+p.q || 0))} ${esc(p.u || '')}</td>
+        <td class="n"><input inputmode="decimal" data-i="${i}" placeholder="0,00" value="${deja[i] != null ? esc(String(deja[i]).replace('.', ',')) : ''}" aria-label="Prix unitaire HT : ${esc(p.n)}"></td>
+        <td class="n m" id="st-${i}">—</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="2">Total HT du lot</td><td colspan="2" class="n t" id="tot">—</td></tr></tfoot></table>` : ''}
       <label class="fichier"><span style="font-size:22px">📎</span><span id="f-nom">${R.devis ? '✓ ' + esc(R.devis.nom) + ' (le remplacer)' : (P.length ? 'Joindre mon devis (facultatif)' : 'Joindre mon devis (PDF ou photo)')}</span>
         <input type="file" id="f-devis" accept="application/pdf,.pdf,image/*"></label>
       ${P.length ? '' : `<label>Montant total HT (€)<input inputmode="decimal" id="r-montant" value="${esc(R.montantHT ? String(R.montantHT).replace('.', ',') : '')}" placeholder="Ex. 12 500"></label>`}
       <label>Disponible à partir de<input type="text" id="r-dispo" maxlength="200" value="${esc(R.dispo || '')}" placeholder="Ex. mars"></label>
-      <details${R.message ? ' open' : ''}><summary>＋ Un mot pour Maxime</summary><textarea id="r-msg" maxlength="2000" style="margin-top:8px" placeholder="Variante, question…">${esc(R.message || '')}</textarea></details>
+      <label>Commentaire (facultatif)<textarea id="r-msg" maxlength="2000" placeholder="Ligne manquante, précision sur une quantité, variante proposée…">${esc(R.message || '')}</textarea></label>
       <div class="aide" id="r-etat" role="status"></div>
       <button class="btn or" type="button" id="b-envoyer">Envoyer ma réponse</button>
       <div class="aide c">Seul Maxime voit votre prix.</div></div>`;
@@ -227,7 +248,7 @@ function vueReponse() {
 function lirePrix() { const out = []; main.querySelectorAll('input[data-i]').forEach((x) => { const v = num(x.value); if (v != null && v >= 0) out.push({ i: +x.dataset.i, pu: Math.round(v * 100) / 100 }); }); return out; }
 function totaliser() {
   const P = postes(), prix = lirePrix(); let t = 0;
-  P.forEach((p, i) => { const el = $('st-' + i), x = prix.find((y) => y.i === i); if (x) t += (+p.q || 0) * x.pu; if (el) el.textContent = x ? eur((+p.q || 0) * x.pu) : ''; });
+  P.forEach((p, i) => { const el = $('st-' + i), x = prix.find((y) => y.i === i); if (x) t += (+p.q || 0) * x.pu; if (el) el.textContent = x ? eur((+p.q || 0) * x.pu) : '—'; });
   if ($('tot')) $('tot').textContent = prix.length ? eur(t) : '—';
   return { total: Math.round(t * 100) / 100, n: prix.length };
 }
@@ -292,10 +313,6 @@ async function pasDispo() {
   if (!confirm('Pas disponible pour ce chantier ? Je ne vous relancerai pas pour celui-ci.')) return;
   try { const rep = { statut: 'pasdispo', le: Date.now() }; await FB.maj(tok, { reponse: rep }); D.reponse = rep; merci('Merci de votre réponse', 'Je penserai à vous pour un prochain chantier.'); }
   catch (e) { alert('La réponse n\'a pas pu être enregistrée. Réessayez.'); }
-}
-async function nePlus() {
-  if (!confirm('Ne plus recevoir de demandes de devis de Phénix-Architecture ?')) return;
-  try { await FB.maj(tok, { stop: true }); D.stop = true; fiche(); } catch (e) { alert('Écrivez-nous à ' + MAIL + '.'); }
 }
 $('b-repondre').onclick = vueReponse;
 charger();
