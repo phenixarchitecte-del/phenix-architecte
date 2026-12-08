@@ -13,6 +13,8 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
 ──────────────────────────────────────────────────────────────────────
+ 08/12/2026 — [Reprise F5] Après un rechargement de la page (Ctrl+F5), on retombe sur la même consultation, la même étape et au même
+   endroit de la page (mémoire de l'onglet, sessionStorage ; un lancement depuis Chiffrage reste prioritaire).
  08/12/2026 — [Phénix Artisans v2.3] Recherche d'artisans corrigée : combinée Annuaire + Google + Internet (IA, Pages Jaunes, sites),
    STRICTEMENT dans le rayon choisi. Les fiches de l'Annuaire sont situées par leurs coordonnées ou leur commune ; hors rayon ou
    impossibles à situer = jamais proposées. Plus d'élargissement automatique à 50/80 km : ⚠ si moins de 5, le rayon se change à l'étape 1.
@@ -253,6 +255,7 @@ async function demarrer(){
   F.ecouter('phenix_artisans', (l) => { S.arts = l; }, (e) => console.warn('annuaire', e));
   try { const d = await F.lire('phenix_chiffrage', F.uid()); S.chiffrage = (d && d.chantiers) || []; } catch (e) { console.warn('chiffrage', e); }
   try { S.stop = (await F.lire('phenix_meta', 'consult_stop')) || { cles: [] }; } catch (e) {}
+  reprendrePlace();   // [Reprise F5]
   ouvrirDepuisUrl();
   rendre();
   try { window.parent.postMessage({ source: 'phenix-artisans', ready: true }, '*'); } catch (e) {}
@@ -260,6 +263,19 @@ async function demarrer(){
   if (_ordreEnAttente) { const o = _ordreEnAttente; _ordreEnAttente = null; consulterDepuisChiffrage(o); }
 }
 let _ordreEnAttente = null;
+/* [Reprise F5] on retient où l'on est (consultation, étape, défilement) pour y revenir après un rechargement de la page */
+const PLACE = 'phenix_artisans_place';
+function memoriserPlace(){ try { sessionStorage.setItem(PLACE, JSON.stringify({ vue: S.vue, cid: S.cid, etape: S.etape, y: window.scrollY || 0 })); } catch (e) {} }
+function reprendrePlace(){
+  let p = null; try { p = JSON.parse(sessionStorage.getItem(PLACE) || 'null'); } catch (e) {}
+  if (!p) return;
+  if (p.vue === 'consult' && p.cid) { S.cid = p.cid; S.vue = 'consult'; if (p.etape) S.etape = p.etape; }
+  if (p.y > 0) { const t0 = Date.now(), go = () => { if (document.documentElement.scrollHeight >= p.y + innerHeight * 0.5 || Date.now() - t0 > 8000) { window.scrollTo(0, p.y); return; } setTimeout(go, 200); }; setTimeout(go, 300); }
+}
+let _memoT = 0;
+window.addEventListener('scroll', () => { clearTimeout(_memoT); _memoT = setTimeout(memoriserPlace, 300); }, { passive: true });
+window.addEventListener('pagehide', memoriserPlace);
+window.addEventListener('beforeunload', memoriserPlace);
 window.addEventListener('message', (ev) => { const d = ev.data; if (d && d.source === 'phenix-shell' && d.action === 'consulter' && d.chantier) { if (_demarre) consulterDepuisChiffrage(d.chantier); else _ordreEnAttente = d.chantier; } });
 /* [v2.2] Depuis Chiffrage : le lot de Chiffrage est le DPGF ; au moins 5 artisans proposés par lot */
 async function consulterDepuisChiffrage(ch){
@@ -302,6 +318,7 @@ async function sauver(c, champs){
 /* ══════════════════════════ AFFICHAGE ══════════════════════════ */
 function rendre(){
   if (!_demarre) return;
+  setTimeout(memoriserPlace, 0);   // [Reprise F5]
   if (S.vue === 'consult' && C()) { rendreConsult(); return; }
   if (S.vue === 'consult' && S.cid && !S.consults.length) { $('app').innerHTML = '<div class="vide">Chargement de la consultation…</div>'; return; }
   S.vue = 'liste'; if (S.ecoutLiens) { S.ecoutLiens(); S.ecoutLiens = null; S.liens = []; }
@@ -354,7 +371,7 @@ function rendreConsult(){
     <div class="etapes" role="tablist">${et.map((e, i) => `<button class="etape${S.etape === e[0] ? ' on' : ''}" data-et="${e[0]}" role="tab" aria-selected="${S.etape === e[0]}"><span class="n">${i + 1}</span>${esc(e[1])}</button>`).join('')}</div>
     <div id="etape"></div>`;
   $('b-retour').onclick = () => { S.vue = 'liste'; S.cid = null; rendre(); };
-  document.querySelectorAll('.etape').forEach((b) => b.onclick = () => { S.etape = b.dataset.et; rendreConsult(); });
+  document.querySelectorAll('.etape').forEach((b) => b.onclick = () => { S.etape = b.dataset.et; rendreConsult(); memoriserPlace(); });
   rendreEtape();
 }
 function rendreEtape(){ const z = $('etape'); if (!z) return; ({ chantier: etapeChantier, artisans: etapeArtisans, envoi: etapeEnvoi, reponses: etapeReponses })[S.etape](z); }
