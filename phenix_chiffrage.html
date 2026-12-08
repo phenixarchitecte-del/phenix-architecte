@@ -7,6 +7,7 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 08/12/2026 — [Chiffrage client] bande « Chiffrage client » à droite du tableau des lots (dessin de Maxime) : pour chaque lot, le montant annoncé au client (dernier devis client édité, ou un chiffrage enregistré, ou « 📌 Figer le chiffrage actuel ») et l'écart avec le prix d'achat artisan : ✓ vert si égal ou en dessous, ▲ orange jusqu'à +10 %, ▲▲ rouge au-delà, toujours écrit en %.
  08/12/2026 — [Colonne Statut] colonne « Statut » retirée du tableau des lots (et la pastille sur les cartes téléphone) à la demande de Maxime ; « ⊘ Exclu du total » passe sous le TTC. Le statut reste réglable dans la fiche du lot.
  08/12/2026 — [Phénix Artisans] bouton « Consulter les artisans » (remplace « Envoyer vers Appels d'offres ») : le projet s'ouvre dans Phénix Artisans, chaque lot sert de DPGF, au moins 5 artisans proposés par lot.
  08/12/2026 — [Phénix Artisans] les devis déposés par les artisans sur leur fiche (DPGF chiffré en ligne ou devis joint) arrivent tout seuls dans « Offres reçues » (phenix_consult_sync.js, source 'consultation', mention « 🔗 Phénix Artisans »).
@@ -550,6 +551,13 @@ textarea.import-txt:focus{outline:none;border-color:var(--accent)}
 .ent-line{font-size:11px;color:var(--text2);margin-top:3px}
 .lot-ent-row{display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap}
 .lot-ent-row input{padding:5px 9px;border:1px solid var(--border2);border-radius:6px;font-size:12px;font-family:inherit;background:var(--surface2);color:var(--text);min-width:220px}
+/* [Chiffrage client 08/12/2026] bande à droite du tableau des lots */
+th.prev-col,td.prev-col{background:rgba(212,178,106,.08);border-left:2px solid rgba(212,178,106,.55)}
+th.prev-col{color:#d4b26a!important}
+.prev-ht{font-weight:600;color:var(--text)}
+.prev-vide{font-size:11px;color:var(--text3)}
+.prev-ecart{font-size:11px;font-weight:700;margin-top:2px;white-space:nowrap}
+.prev-ok{color:#4fbf8a}.prev-att{color:#e6a23c}.prev-ko{color:#ff7a66}
 </style>
 <style id="px-iframe-hide"></style>
 <script>
@@ -803,6 +811,7 @@ if (window.parent !== window) {
         <div class="table-toolbar">
           <input type="text" placeholder="Rechercher un lot…" id="lot-search" oninput="renderLotsTableOrCards()">
           <button class="btn btn-sm btn-outline" onclick="exportCSV()"><i class="ti ti-download" aria-hidden="true"></i>CSV</button>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text3);margin-left:auto">Chiffrage client :<select id="prev-source" onchange="prevChoisirSource(this.value)" style="max-width:240px;font-size:12px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:4px 8px;min-height:32px"></select></label>
         </div>
         <table>
           <thead>
@@ -813,6 +822,7 @@ if (window.parent !== window) {
               <th style="width:120px" title="Dates d'intervention (bouton « 📅 Dates d'intervention »)">Dates</th>
               <th style="width:110px">HT</th>
               <th style="width:110px">TTC</th>
+              <th class="prev-col" style="width:132px" title="Ce qui a été annoncé au client, lot par lot (devis client ou chiffrage enregistré). Achat artisan comparé : ✓ en dessous ou égal · ▲ jusqu'à +10 % · ▲▲ au-delà">Chiffrage client</th>
               <th style="width:100px;text-align:right">Actions</th>
             </tr>
           </thead>
@@ -4602,7 +4612,7 @@ function renderChiffrage(){
   const archBtn=document.getElementById('btn-chiffrage-archive');
   if(idx===null||!state.chantiers[idx]){
     document.getElementById('chiffrage-sub').textContent='Sélectionnez un projet';
-    document.getElementById('lots-tbody').innerHTML='<tr><td colspan="7" style="padding:24px;text-align:center;color:var(--text3)">Aucun projet sélectionné</td></tr>';
+    document.getElementById('lots-tbody').innerHTML='<tr><td colspan="8" style="padding:24px;text-align:center;color:var(--text3)">Aucun projet sélectionné</td></tr>';
     updateStats([]);
     banner.style.display='none'; archBtn.style.display='none';
     return;
@@ -4674,6 +4684,67 @@ function _lotEntrepriseHtml0(l){
   return '<div style="margin-top:3px"><span class="no-ent" title="Aucun devis artisan importé pour ce lot"><i class="ti ti-alert-triangle" aria-hidden="true"></i> Aucune entreprise sur ce lot</span></div>';
 }
 
+/* ── [Chiffrage client 08/12/2026] bande à droite : ce qui a été annoncé au client, lot par lot, comparé au prix d'achat artisan ──
+   Référence : le dernier devis client édité (c.prevision), un chiffrage enregistré (archive), ou le chiffrage figé à la main.
+   Daltonien : jamais la couleur seule → ✓ / ▲ / ▲▲ et l'écart en % écrits en toutes lettres. */
+function _prevHtClient(l){ return (l.postes||[]).reduce((t,p)=>t+(parseFloat(p.q)||0)*(parseFloat(p.puClient)||parseFloat(p.pu)||0),0); }
+function _prevNorm(s){ return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/^\s*lot\s*\d+\s*[—–:\-.]\s*/,'').replace(/[^a-z0-9]+/g,' ').trim(); }
+function prevReference(c){
+  if (!c) return null;
+  const src = c.prevSource || (c.prevision ? 'devis' : '');
+  if (src.indexOf('arch:') === 0){
+    const a = (c.chiffrageArchive||[]).find(x => String(x.id) === src.slice(5));
+    if (a) return { libelle: a.nom, lots: (a.lots||[]).filter(l=>!l.exclu).map(l=>({ num:l.num||'', nom:l.nom||'', ht:_prevHtClient(l) })) };
+  }
+  if (c.prevision) return { libelle: (src==='fige'?'Figé le ':'Devis client du ') + new Date(c.prevision.date).toLocaleDateString('fr-FR'), lots: c.prevision.lots||[] };
+  return null;
+}
+function prevPourLot(ref, lot){
+  if (!ref) return null;
+  const n = _prevNorm(String(lot.nom||'').split(' — ')[0]);
+  return ref.lots.find(x => { const m = _prevNorm(String(x.nom||'').split(' — ')[0]); return m && n && (m === n || n.indexOf(m) === 0 || m.indexOf(n) === 0); }) || null;
+}
+function prevEcart(prev, achat){
+  if (!prev || !(prev.ht > 0) || !(achat > 0)) return null;
+  const pct = Math.round((achat - prev.ht) / prev.ht * 100);
+  if (achat <= prev.ht) return { sym:'✓', cls:'ok', txt: pct < 0 ? pct + ' %' : 'au prix' };
+  if (pct <= 10) return { sym:'▲', cls:'att', txt:'+' + pct + ' %' };
+  return { sym:'▲▲', cls:'ko', txt:'+' + pct + ' %' };
+}
+function prevCelluleHtml(c, lot, achat){
+  const ref = prevReference(c); if (!ref) return '<span class="prev-vide">—</span>';
+  const p = prevPourLot(ref, lot); if (!p) return '<span class="prev-vide" title="Ce lot n\'apparaît pas dans le chiffrage client">hors chiffrage</span>';
+  const e = prevEcart(p, achat);
+  return '<div class="prev-ht">' + fmt(p.ht) + ' €</div>' + (e ? '<div class="prev-ecart prev-' + e.cls + '" title="Achat artisan ' + fmt(achat) + ' € HT">' + e.sym + ' ' + e.txt + '</div>' : '');
+}
+function prevLigneMobile(c, lot, achat){
+  const ref = prevReference(c); if (!ref) return '';
+  const p = prevPourLot(ref, lot); if (!p) return '';
+  const e = prevEcart(p, achat);
+  return '<div style="margin-top:4px;font-size:12px;color:var(--text3)">Chiffrage client : <b style="color:var(--text)">' + fmt(p.ht) + ' €</b>' + (e ? ' · <span class="prev-ecart prev-' + e.cls + '">' + e.sym + ' ' + e.txt + '</span>' : '') + '</div>';
+}
+function prevRemplirSource(c){
+  const sel = document.getElementById('prev-source'); if (!sel || !c) return;
+  const opts = [];
+  if (c.prevision) opts.push(['devis', (c.prevSource==='fige'?'Figé le ':'Devis client du ') + new Date(c.prevision.date).toLocaleDateString('fr-FR')]);
+  (c.chiffrageArchive||[]).forEach(a => opts.push(['arch:' + a.id, 'Chiffrage enregistré : ' + a.nom]));
+  if (!opts.length) opts.push(['', '— éditez le devis client —']);
+  opts.push(['__figer', '📌 Figer le chiffrage actuel']);
+  const cur = (c.prevSource || '').indexOf('arch:') === 0 ? c.prevSource : (c.prevision ? 'devis' : '');
+  sel.innerHTML = opts.map(o => '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + o[1].replace(/</g,'&lt;') + '</option>').join('');
+}
+function prevChoisirSource(v){
+  const c = state.chantiers[state.currentChantier]; if (!c) return;
+  if (v === '__figer'){
+    if (!confirm('Figer le chiffrage actuel (prix client de chaque lot) comme chiffrage annoncé au client ?')) { renderLotsTableOrCards(); return; }
+    c.prevision = { ref:'', date: new Date().toISOString().slice(0,10), lots: (c.lots||[]).filter(l=>!l.exclu).map(l=>({ num:l.num||'', nom:l.nom||'', ht: Math.round(_prevHtClient(l)*100)/100 })) };
+    c.prevSource = 'fige';
+  } else if (v === 'devis') { if (c.prevSource !== 'fige') c.prevSource = 'devis'; }
+  else c.prevSource = v;
+  saveState(); renderLotsTableOrCards();
+}
+window.prevChoisirSource = prevChoisirSource;
+
 function renderLotsTable(){
   const idx=state.currentChantier;
   if(idx===null)return;
@@ -4681,8 +4752,9 @@ function renderLotsTable(){
   const q=(document.getElementById('lot-search').value||'').toLowerCase();
   const filtered=q?lots.filter(l=>l.nom.toLowerCase().includes(q)||l.num.toLowerCase().includes(q)):lots;
   const tb=document.getElementById('lots-tbody');
-  if(!filtered.length){tb.innerHTML='<tr><td colspan="7" style="padding:24px;text-align:center;color:var(--text3)">Aucun lot — cliquez sur « Nouveau lot »</td></tr>';updateStats(lots);return;}
+  if(!filtered.length){tb.innerHTML='<tr><td colspan="8" style="padding:24px;text-align:center;color:var(--text3)">Aucun lot — cliquez sur « Nouveau lot »</td></tr>';updateStats(lots);return;}
   tb.innerHTML='';
+  prevRemplirSource(state.chantiers[idx]);
   filtered.forEach((lot,ri)=>{
     const li=lots.indexOf(lot);
     let travArtisan=0,travClient=0;
@@ -4708,6 +4780,7 @@ function renderLotsTable(){
       <td style="${styleBarre}">${lotDatesHtml(lot)}</td>
       <td class="ht-val" style="${styleBarre}">${fmt(ht)} €<br>${margeBadgeHtml(margePct)}</td>
       <td class="ttc-val"><span style="${styleBarre}">${fmt(ttc)} €</span>${exclu?'<div style="font-size:10px;color:var(--danger);margin-top:3px;font-weight:600">⊘ Exclu du total</div>':''}</td>
+      <td class="prev-col">${prevCelluleHtml(state.chantiers[idx], lot, travArtisan)}</td>
       <td class="row-actions">
         <span class="poste-move">
           <button class="btn btn-sm btn-icon" onclick="moveLot(${li},-1)" ${ri===0?'disabled style="opacity:.3"':''} title="Monter" aria-label="Monter le lot"><i class="ti ti-chevron-up" aria-hidden="true" style="font-size:11px"></i></button>
@@ -6375,6 +6448,9 @@ async function exportPDF(detaille){
   showToast('📄 Devis client enregistré en PDF');
   // [Devis accepté → Contrat] le devis édité est mémorisé ; rien ne part au contrat sans la validation « accepté par le client »
   c.dernierDevis = { ref, date: new Date().toISOString().slice(0,10), ht: totalHT, ttc: totalHT + totalTVA };
+  // [Chiffrage client 08/12/2026] le devis remis au client devient la référence lot par lot (bande « Chiffrage client »)
+  c.prevision = { ref, date: c.dernierDevis.date, lots: (c.lots||[]).filter(l=>!l.exclu).map(l=>({ num:l.num||'', nom:l.nom||'', ht: Math.round(_prevHtClient(l)*100)/100 })) };
+  c.prevSource = 'devis';
   try { saveState && saveState(); } catch(e) {}
   setTimeout(() => devisAccepteDemander(ci), 400);
 }
@@ -6579,6 +6655,7 @@ function renderLotsMobileCards(){
             <div style="font-size:16px;font-weight:600;color:var(--text);margin-top:2px;${styleBarreMobile}">${lot.nom}</div>
             ${exclu?'<div style="font-size:11px;color:var(--danger);font-weight:600;margin-top:2px">Exclu du total</div>':''}
             ${lotEntrepriseHtml(lot)}
+            ${prevLigneMobile(state.chantiers[state.currentChantier], lot, travArtisan)}
             <div style="margin-top:3px">${lotDatesHtml(lot)}</div>
           </div>
         </label>
