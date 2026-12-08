@@ -13,6 +13,8 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
 ──────────────────────────────────────────────────────────────────────
+ 08/12/2026 — [Localisation v2.4] Chantier et communes situés d'abord par la Base Adresse Nationale (api-adresse.data.gouv.fr,
+   gratuite), puis par Google en secours ; essais adresse complète puis commune seule. En cas d'échec, l'adresse cherchée est affichée.
  08/12/2026 — [Reprise F5] Après un rechargement de la page (Ctrl+F5), on retombe sur la même consultation, la même étape et au même
    endroit de la page (mémoire de l'onglet, sessionStorage ; un lancement depuis Chiffrage reste prioritaire).
  08/12/2026 — [Phénix Artisans v2.3] Recherche d'artisans corrigée : combinée Annuaire + Google + Internet (IA, Pages Jaunes, sites),
@@ -468,14 +470,34 @@ function memeEntreprise(a, b){
   const na = norm(a.nom), nb = norm(b.nom); if (na.length >= 4 && nb.length >= 4 && (na === nb || na.includes(nb) || nb.includes(na))) return true;
   return false;
 }
+/* [Localisation v2.4] Le chantier et les communes sont situés d'abord par la Base Adresse Nationale (service public gratuit,
+   api-adresse.data.gouv.fr), puis par Google en secours. Plusieurs essais : adresse complète, puis commune seule. */
+async function localiserBAN(q, commune){
+  try {
+    const r = await fetch('https://api-adresse.data.gouv.fr/search/?limit=1&q=' + encodeURIComponent(q) + (commune ? '&type=municipality' : ''));
+    if (!r.ok) return null;
+    const f = ((await r.json()).features || [])[0]; if (!f || (f.properties && f.properties.score < 0.4)) return null;
+    return { lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], commune: (f.properties && (f.properties.city || f.properties.name)) || '' };
+  } catch (e) { console.warn('BAN', e); return null; }
+}
+function localiserGoogle(q){
+  if (!window._gReady || !window.google) return Promise.resolve(null);
+  return new Promise((ok) => { try { new google.maps.Geocoder().geocode({ address: q, region: 'fr' }, (r, s) => {
+    if (s === 'OK' && r && r[0]) { const l = r[0].geometry.location, loc = (r[0].address_components || []).find((x) => x.types.includes('locality')); ok({ lat: l.lat(), lng: l.lng(), commune: loc ? loc.long_name : '' }); }
+    else { if (s !== 'ZERO_RESULTS') console.warn('Geocoder Google :', s); ok(null); } }); } catch (e) { ok(null); } });
+}
+async function localiser(q, communeSeule){
+  q = String(q || '').trim(); if (!q) return null;
+  return (await localiserBAN(q, communeSeule)) || (await localiserGoogle(q + ', France')) || (await localiserGoogle(q));
+}
 async function geocoder(c){
   if (c.lat && c.lng) return true;
-  if (!window._gReady || !window.google) return false;
-  const q = (c.adresse || c.commune || '') + ', France';
-  return new Promise((ok) => new google.maps.Geocoder().geocode({ address: q, region: 'fr' }, (r, s) => {
-    if (s === 'OK' && r && r[0]) { const l = r[0].geometry.location; c.lat = l.lat(); c.lng = l.lng();
-      if (!c.commune) { const loc = (r[0].address_components || []).find((x) => x.types.includes('locality')); if (loc) c.commune = loc.long_name; }
-      ok(true); } else ok(false); }));
+  let pos = c.adresse ? await localiser(c.adresse) : null;
+  if (!pos && c.commune) pos = await localiser(c.commune, true);
+  if (!pos && c.adresse) { const cm = communeDe(c.adresse); if (cm && cm !== c.adresse) pos = await localiser(cm, true); }
+  if (!pos) return false;
+  c.lat = pos.lat; c.lng = pos.lng; if (!c.commune && pos.commune) c.commune = pos.commune;
+  return true;
 }
 function chercherGoogle(q, c, rayon){
   return new Promise((ok) => {
@@ -496,11 +518,10 @@ async function attendreGoogle(ms){ const t0 = Date.now(); while ((!window._gRead
 async function situerVille(ville, c){
   const k = norm(ville); if (!k) return null;
   c.geoVilles = c.geoVilles || {};
-  if (k in c.geoVilles) return c.geoVilles[k];
-  if (!window._gReady || !window.google) return null;
-  const pos = await new Promise((ok) => new google.maps.Geocoder().geocode({ address: ville + ', France', region: 'fr' }, (r, s) => {
-    if (s === 'OK' && r && r[0]) { const l = r[0].geometry.location; ok({ lat: l.lat(), lng: l.lng() }); } else ok(null); }));
-  c.geoVilles[k] = pos; return pos;
+  if (c.geoVilles[k]) return c.geoVilles[k];
+  const p = await localiser(ville, true), pos = p ? { lat: p.lat, lng: p.lng } : null;
+  if (pos) c.geoVilles[k] = pos;   // un échec n'est pas retenu : on réessaiera à la prochaine recherche
+  return pos;
 }
 async function chercherWeb(l, c, rayon, mots){
   // Recherche Internet (Pages Jaunes, sites, annuaires publics) par l'IA : jamais de coordonnée inventée.
@@ -522,7 +543,7 @@ async function detecter(lk){
   dire('⏳ Recherche des entreprises à ' + rayon + ' km autour de ' + (c.commune || 'chantier') + '…');
   await attendreGoogle(8000);
   const okGeo = await geocoder(c);
-  if (!okGeo) { dire('⚠ Impossible de situer le chantier (adresse ou commune introuvable, ou Google Maps indisponible) : complétez l\'adresse à l\'étape 1 puis relancez.'); toast('⚠ Chantier introuvable sur la carte : aucune entreprise proposée'); return; }
+  if (!okGeo) { dire('⚠ Chantier introuvable sur la carte avec « ' + ([c.adresse, c.commune].filter(Boolean).join(' / ') || 'aucune adresse') + ' » : corrigez l\'adresse ou la commune à l\'étape 1 (ex. « 15 rue … 63000 Ville »), puis relancez.'); toast('⚠ Chantier introuvable sur la carte : aucune entreprise proposée'); return; }
   const res = [], mots = l.mots || metierDuLot(l.nom).mots, dans = (x) => x.distKm != null && x.distKm <= rayon;
   const ajouter = (x) => { const d = res.find((r) => memeEntreprise(r, x)); if (d) { ['pid', 'tel', 'email', 'site', 'lat', 'lng', 'noteG', 'avisG', 'ville'].forEach((k) => { if (!d[k] && x[k]) d[k] = x[k]; }); if (d.distKm == null) d.distKm = x.distKm; if (x.src !== d.src && !(d.srcs || []).includes(x.src)) d.srcs = (d.srcs || []).concat(x.src); } else res.push(x); };
   // 1. Annuaire : seulement ceux qu'on sait situer dans le rayon (coordonnées, sinon commune géocodée)
