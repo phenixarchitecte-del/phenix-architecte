@@ -16,6 +16,8 @@
    25/11/2026 — Création (remplace la partie client de phenix_carnet.html, qui garde l'Atelier).
    02/12/2026 — Choix des matières EN PAUSE (Maxime) : CHOIX_PAUSE = true → le client voit seulement sa maquette 3D
                 (vrais matériaux si cochés dans l'Atelier), sans points dorés, questions, synthèse ni compteur. Remettre false pour réactiver.
+   08/12/2026 — TITRE DISCRET (Maxime) : le bloc « PHÉNIX, maîtrise d'œuvre et conception » est retiré du coin haut gauche ;
+                le nom de la maison et « Votre maison en 3D » passent en petit, en bas à gauche (ils couvraient les boutons d'étage et de coupe). Repérer : [Titre discret].
    08/12/2026 — VERSIONS : quand Phénix a déposé plusieurs versions de la maquette (Atelier, « Ajouter comme nouvelle version »),
                 des boutons V1, V2, V3… au-dessus des vues laissent le client passer de l'une à l'autre. Repérer : [Versions].
    ===================================================================== */
@@ -64,12 +66,13 @@
       '#pcv .chargement{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;color:#a9c1e3;pointer-events:none}',
       /* blocs flottants */
       '#pcv .tete{position:absolute;left:calc(var(--rail,0px) + 22px);top:16px;pointer-events:none;max-width:46%}',
+      '#pcv.pause .tete{top:auto;bottom:calc(var(--bas,0px) + 14px);left:calc(var(--rail,0px) + 18px);max-width:30%;background:none!important;box-shadow:none!important;padding:0!important;margin:0!important}',   /* [Titre discret] en bas à gauche : rien au-dessus des boutons d’étage et de coupe (vue sans le toit) */
       '#pcv .pcv-marque{display:flex;align-items:center;gap:10px}',
       '#pcv .pcv-marque img{width:24px;height:35px;object-fit:contain}',
       '#pcv .pcv-marque b{display:block;font-size:13px;font-weight:400;letter-spacing:6px;color:#d4b26a}',
       '#pcv .pcv-marque small{display:block;font-size:10px;color:#8aa5cc;margin-top:1px}',
-      '#pcv .tete h1{margin:12px 0 0;font-family:Italiana,serif;font-weight:400;font-size:30px;line-height:1}',
-      '#pcv .tete .l1{margin-top:5px;font-size:12px;color:#a9c1e3}#pcv .tete .l2{margin-top:4px;font-size:11px;color:#8aa5cc}',
+      '#pcv .tete h1{margin:0;font-family:Italiana,serif;font-weight:400;font-size:17px;line-height:1.1}',   /* [Titre discret 08/12/2026] sans le bloc PHÉNIX, titre réduit */
+      '#pcv .tete .l1{margin-top:3px;font-size:10.5px;color:#a9c1e3}#pcv .tete .l2{margin-top:2px;font-size:10px;color:#8aa5cc}',
       '#pcv .menu{position:absolute;right:16px;top:8px;display:flex;gap:14px;font-size:13px;z-index:3}',
       '#pcv .menu button{background:none;border:none;color:#dfe9f6;min-height:44px;padding:0 4px;font-size:13px;font-weight:300}',
       '#pcv .menu button[aria-current="page"]{text-decoration:underline;text-decoration-color:#d4b26a;text-underline-offset:6px}',
@@ -139,7 +142,7 @@
       '#pcv .tourner{position:absolute;inset:0;z-index:50;background:#0b1f4a;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:30px}',
       '@media (orientation:portrait) and (max-width:700px){#pcv:not(.portrait-ok) .tourner{display:flex}}',
       '#pcv .tourner svg{animation:pcvt 2.2s ease-in-out infinite}@keyframes pcvt{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}',
-      '@media (max-height:460px){#pcv .tete h1{font-size:24px}#pcv .tete .l2{display:none}#pcv{--pan:300px}#pcv .pan{padding:8px 14px 0 14px}#pcv .pan .haut{display:none}#pcv .pan .pos{margin-top:0;font-size:9.5px}#pcv .pan h2{font-size:18px;margin-top:4px}#pcv .pan .qq{font-size:10.5px;line-height:1.35;max-height:2.8em;overflow:hidden}#pcv .opts{margin-top:6px;gap:5px}#pcv .opt{min-height:38px;padding:4px 10px;border-radius:12px;gap:8px}#pcv .opt b{font-size:12px}#pcv .opt small{display:none}#pcv .opt .tag{font-size:10px}#pcv .opt .rond{width:15px;height:15px}#pcv .pan select{min-height:34px;font-size:12px}#pcv .pan .bas{padding:6px 0 8px}#pcv .pan .bas .pcv-btn-or,#pcv .pan .bas .pcv-btn-ligne{min-height:38px;font-size:12px;padding:0 12px}#pcv .astuce{display:none}#pcv .cmp{left:calc(var(--rail,0px) + 8px);right:calc(var(--pan,300px) + 8px);bottom:8px;max-width:none;padding:6px 10px 3px}#pcv .cmp .t{font-size:11px}#pcv .cmp .dd{font-size:10px;line-height:1.35;padding:1px 0 3px;max-height:5.6em;overflow-y:auto}#pcv .cmp .r{grid-template-columns:96px 1fr;padding:3px 0;font-size:9.5px}#pcv .cmp .r b{font-size:11px}#pcv .cmp .pf{gap:8px;padding:3px 0 2px;font-size:9.5px}#pcv .cmp .pf div div{font-size:10px;line-height:1.3}#pcv .syn .g1{top:118px}#pcv .syn .gros{font-size:40px}#pcv .syn .tete .l1{display:none}}',
+      '@media (max-height:460px){#pcv .tete h1{font-size:15px}#pcv .tete .l2{display:none}#pcv{--pan:300px}#pcv .pan{padding:8px 14px 0 14px}#pcv .pan .haut{display:none}#pcv .pan .pos{margin-top:0;font-size:9.5px}#pcv .pan h2{font-size:18px;margin-top:4px}#pcv .pan .qq{font-size:10.5px;line-height:1.35;max-height:2.8em;overflow:hidden}#pcv .opts{margin-top:6px;gap:5px}#pcv .opt{min-height:38px;padding:4px 10px;border-radius:12px;gap:8px}#pcv .opt b{font-size:12px}#pcv .opt small{display:none}#pcv .opt .tag{font-size:10px}#pcv .opt .rond{width:15px;height:15px}#pcv .pan select{min-height:34px;font-size:12px}#pcv .pan .bas{padding:6px 0 8px}#pcv .pan .bas .pcv-btn-or,#pcv .pan .bas .pcv-btn-ligne{min-height:38px;font-size:12px;padding:0 12px}#pcv .astuce{display:none}#pcv .cmp{left:calc(var(--rail,0px) + 8px);right:calc(var(--pan,300px) + 8px);bottom:8px;max-width:none;padding:6px 10px 3px}#pcv .cmp .t{font-size:11px}#pcv .cmp .dd{font-size:10px;line-height:1.35;padding:1px 0 3px;max-height:5.6em;overflow-y:auto}#pcv .cmp .r{grid-template-columns:96px 1fr;padding:3px 0;font-size:9.5px}#pcv .cmp .r b{font-size:11px}#pcv .cmp .pf{gap:8px;padding:3px 0 2px;font-size:9.5px}#pcv .cmp .pf div div{font-size:10px;line-height:1.3}#pcv .syn .g1{top:118px}#pcv .syn .gros{font-size:40px}#pcv .syn .tete .l1{display:none}}',
       '@media (max-width:900px){#pcv{--pan:340px}#pcv .syn .liste{left:300px}#pcv .syn .g1{left:26px;width:240px}}',
       '@media (prefers-reduced-motion:reduce){#pcv *{animation:none!important;transition:none!important}}'
     ].join('\n');
@@ -298,7 +301,7 @@
     var valide = S.st.statut === 'valide';
     if (CHOIX_PAUSE) {   /* [Choix en pause] accueil réduit à la maquette */
       root.classList.remove('q', 's'); S.vue = 'acc';
-      ui('<div class="tete">' + marque() + '<h1>' + esc(S.o.nom || 'Ma maison') + '</h1><div class="l1">Votre maison en 3D</div><div class="l2">Faites glisser la maison pour la tourner, pincez pour zoomer</div></div>' +
+      ui('<div class="tete"><h1>' + esc(S.o.nom || 'Ma maison') + '</h1><div class="l1">Votre maison en 3D</div><div class="l2">Faites glisser la maison pour la tourner, pincez pour zoomer</div></div>' +
         (eng ? '<div class="vues" role="group" aria-label="Vue"><button data-mode="out" aria-pressed="' + (S.mode === 'out') + '">Extérieur</button><button data-mode="in" aria-pressed="' + (S.mode === 'in') + '">Sans le toit</button><button data-mode="all">Vue d’ensemble</button></div>' : '') +
         versionsHtml() + (S.msg ? '<div class="msg" role="status">' + esc(S.msg) + '</div>' : '') + navHtml());
       brancher(); return;
@@ -306,7 +309,7 @@
     if (S.vue === 'q') { dessinerQuestion(); return; }
     if (S.vue === 's') { dessinerSynthese(); return; }
     var k = compte();
-    ui('<div class="tete">' + marque() + '<h1>' + esc(S.o.nom || 'Ma maison') + '</h1>' +
+    ui('<div class="tete"><h1>' + esc(S.o.nom || 'Ma maison') + '</h1>' +
       '<div class="l1">' + (valide ? 'Vos choix sont envoyés à Phénix' : esc(S.o.sousTitre || 'Plan définitif validé, à vous de choisir vos matières')) + '</div>' +
       '<div class="l2">Faites glisser la maison pour la tourner, touchez un point doré pour choisir</div></div>' +
       menuHtml() + progHtml() +
