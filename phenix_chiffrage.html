@@ -7,7 +7,7 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
- 08/12/2026 — [Chiffrage client] bande « Chiffrage client » à droite du tableau des lots (dessin de Maxime) : pour chaque lot, le montant annoncé au client (dernier devis client édité, ou un chiffrage enregistré, ou « 📌 Figer le chiffrage actuel ») et l'écart avec le prix d'achat artisan : ✓ vert si égal ou en dessous, ▲ orange jusqu'à +10 %, ▲▲ rouge au-delà, toujours écrit en %.
+ 08/12/2026 — [Chiffrage préalable] colonne « Chiffrage préalable » à droite du tableau des lots (dessin de Maxime) : chaque devis d'artisan (offre reçue, devis mail, import IA de devis) REMPLACE le lot chiffré par l'IA du même corps d'état (même place, même numéro ; le lot IA est gardé dans lotsIARemplaces) et son montant IA reste affiché à droite : ✓ vert si l'artisan est au même prix ou moins cher, ▲ rouge s'il est plus cher, écart en %. Un lot IA n'est plus jamais mélangé avec les lignes d'un devis.
  08/12/2026 — [Colonne Statut] colonne « Statut » retirée du tableau des lots (et la pastille sur les cartes téléphone) à la demande de Maxime ; « ⊘ Exclu du total » passe sous le TTC. Le statut reste réglable dans la fiche du lot.
  08/12/2026 — [Phénix Artisans] bouton « Consulter les artisans » (remplace « Envoyer vers Appels d'offres ») : le projet s'ouvre dans Phénix Artisans, chaque lot sert de DPGF, au moins 5 artisans proposés par lot.
  08/12/2026 — [Phénix Artisans] les devis déposés par les artisans sur leur fiche (DPGF chiffré en ligne ou devis joint) arrivent tout seuls dans « Offres reçues » (phenix_consult_sync.js, source 'consultation', mention « 🔗 Phénix Artisans »).
@@ -551,13 +551,13 @@ textarea.import-txt:focus{outline:none;border-color:var(--accent)}
 .ent-line{font-size:11px;color:var(--text2);margin-top:3px}
 .lot-ent-row{display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap}
 .lot-ent-row input{padding:5px 9px;border:1px solid var(--border2);border-radius:6px;font-size:12px;font-family:inherit;background:var(--surface2);color:var(--text);min-width:220px}
-/* [Chiffrage client 08/12/2026] bande à droite du tableau des lots */
+/* [Chiffrage préalable 08/12/2026] colonne à droite du tableau des lots */
 th.prev-col,td.prev-col{background:rgba(212,178,106,.08);border-left:2px solid rgba(212,178,106,.55)}
 th.prev-col{color:#d4b26a!important}
 .prev-ht{font-weight:600;color:var(--text)}
 .prev-vide{font-size:11px;color:var(--text3)}
 .prev-ecart{font-size:11px;font-weight:700;margin-top:2px;white-space:nowrap}
-.prev-ok{color:#4fbf8a}.prev-att{color:#e6a23c}.prev-ko{color:#ff7a66}
+.prev-ok{color:#4fbf8a}.prev-ko{color:#ff7a66}.prev-attente{opacity:.6;font-weight:500}
 </style>
 <style id="px-iframe-hide"></style>
 <script>
@@ -811,7 +811,6 @@ if (window.parent !== window) {
         <div class="table-toolbar">
           <input type="text" placeholder="Rechercher un lot…" id="lot-search" oninput="renderLotsTableOrCards()">
           <button class="btn btn-sm btn-outline" onclick="exportCSV()"><i class="ti ti-download" aria-hidden="true"></i>CSV</button>
-          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text3);margin-left:auto">Chiffrage client :<select id="prev-source" onchange="prevChoisirSource(this.value)" style="max-width:240px;font-size:12px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:4px 8px;min-height:32px"></select></label>
         </div>
         <table>
           <thead>
@@ -822,7 +821,7 @@ if (window.parent !== window) {
               <th style="width:120px" title="Dates d'intervention (bouton « 📅 Dates d'intervention »)">Dates</th>
               <th style="width:110px">HT</th>
               <th style="width:110px">TTC</th>
-              <th class="prev-col" style="width:132px" title="Ce qui a été annoncé au client, lot par lot (devis client ou chiffrage enregistré). Achat artisan comparé : ✓ en dessous ou égal · ▲ jusqu'à +10 % · ▲▲ au-delà">Chiffrage client</th>
+              <th class="prev-col" style="width:132px" title="Montant du chiffrage IA du lot, gardé quand le devis de l'artisan le remplace. ✓ vert : artisan au même prix ou moins cher · ▲ rouge : artisan plus cher">Chiffrage préalable</th>
               <th style="width:100px;text-align:right">Actions</th>
             </tr>
           </thead>
@@ -2985,7 +2984,7 @@ async function _rangerDevisMail(){
         }
         const r = _lotDepuisOffre(o, state.chantiers[ci]);
         if (!r) continue;
-        state.chantiers[ci].lots.push(r.lot);
+        state.chantiers[ci].lots.push(r.lot); remplacerLotsIA(state.chantiers[ci]);   // [Chiffrage préalable] l'artisan remplace le lot IA
         await deleteDoc(doc(db, 'phenix_chiffrage_import', o._id));
         const k = offresArtisansEnAttente.indexOf(o); if (k >= 0) offresArtisansEnAttente.splice(k, 1);
         ranges.push({ ci, libelle: r.libelle, nom: state.chantiers[ci].nom || '' });
@@ -3175,6 +3174,7 @@ async function creerLotDepuisOffreArtisan(cle){
   if (!r && o.pdf && o.pdf.url) { await _offreLireLePdf(o, ci); return; }
   if (!r){ showToast('⚠️ Aucune ligne chiffrée dans cette offre'); return; }
   chantier.lots.push(r.lot);
+  const _remplaceIA = remplacerLotsIA(chantier);   // [Chiffrage préalable] l'artisan remplace le lot IA du même corps d'état
 
   try {
     const { db, doc, deleteDoc } = await _phenixFbRefs();
@@ -3186,7 +3186,7 @@ async function creerLotDepuisOffreArtisan(cle){
   renderOffresArtisansList();
   _majBadgeOffres();
   if (state.currentChantier === ci) renderChiffrage();
-  showToast('✓ Nouveau lot « ' + r.libelle + ' » créé dans ' + (chantier.nom||'') + (r.nbFrais ? ' (' + r.nbFrais + ' ligne(s) de frais MOE/sécurité non reprise(s))' : ''));
+  showToast('✓ ' + (_remplaceIA ? 'Le lot IA est remplacé par « ' : 'Nouveau lot « ') + r.libelle + ' »' + (_remplaceIA ? '' : ' créé') + ' dans ' + (chantier.nom||'') + (r.nbFrais ? ' (' + r.nbFrais + ' ligne(s) de frais MOE/sécurité non reprise(s))' : ''));
 }
 let _offreImportId = null;
 async function _offreLireLePdf(o, ci){
@@ -4684,66 +4684,55 @@ function _lotEntrepriseHtml0(l){
   return '<div style="margin-top:3px"><span class="no-ent" title="Aucun devis artisan importé pour ce lot"><i class="ti ti-alert-triangle" aria-hidden="true"></i> Aucune entreprise sur ce lot</span></div>';
 }
 
-/* ── [Chiffrage client 08/12/2026] bande à droite : ce qui a été annoncé au client, lot par lot, comparé au prix d'achat artisan ──
-   Référence : le dernier devis client édité (c.prevision), un chiffrage enregistré (archive), ou le chiffrage figé à la main.
-   Daltonien : jamais la couleur seule → ✓ / ▲ / ▲▲ et l'écart en % écrits en toutes lettres. */
-function _prevHtClient(l){ return (l.postes||[]).reduce((t,p)=>t+(parseFloat(p.q)||0)*(parseFloat(p.puClient)||parseFloat(p.pu)||0),0); }
-function _prevNorm(s){ return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/^\s*lot\s*\d+\s*[—–:\-.]\s*/,'').replace(/[^a-z0-9]+/g,' ').trim(); }
-function prevReference(c){
-  if (!c) return null;
-  const src = c.prevSource || (c.prevision ? 'devis' : '');
-  if (src.indexOf('arch:') === 0){
-    const a = (c.chiffrageArchive||[]).find(x => String(x.id) === src.slice(5));
-    if (a) return { libelle: a.nom, lots: (a.lots||[]).filter(l=>!l.exclu).map(l=>({ num:l.num||'', nom:l.nom||'', ht:_prevHtClient(l) })) };
-  }
-  if (c.prevision) return { libelle: (src==='fige'?'Figé le ':'Devis client du ') + new Date(c.prevision.date).toLocaleDateString('fr-FR'), lots: c.prevision.lots||[] };
+/* ── [Chiffrage préalable 08/12/2026] colonne à droite du tableau des lots (dessin de Maxime) ──
+   On part d'un tableau de lots chiffrés par l'IA. Chaque devis d'artisan qui arrive REMPLACE le lot IA du même corps d'état
+   (même place, même numéro) ; le montant IA est gardé sur le lot de l'artisan (lot.ia) et s'affiche dans la colonne
+   « Chiffrage préalable ». Comparaison prix d'achat artisan / chiffrage IA : ✓ vert si égal ou moins cher, ▲ rouge si plus cher
+   (écart en % toujours écrit : jamais la couleur seule). Les lots IA remplacés sont gardés dans chantier.lotsIARemplaces. */
+function _iaAchat(l){ return (l.postes||[]).reduce((t,p)=>t+(parseFloat(p.q)||0)*(parseFloat(p.puArtisan)||parseFloat(p.pu)||0),0); }
+function _iaNorm(s){ return String(s||'').split(' — ')[0].toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/^\s*lot\s*\d+\s*[—–:\-.]\s*/,'').replace(/[^a-z0-9]+/g,' ').trim(); }
+function estLotIA(l){ return !!l && (l.source === 'ia' || /^Généré par analyse IA/.test(l.notes||'')) && !lotEntrepriseNom(l) && !l.devisArtisan; }
+function _iaMemeCorps(a, b){ const x = _iaNorm(a.nom), y = _iaNorm(b.nom); return !!x && !!y && (x === y || x.indexOf(y) === 0 || y.indexOf(x) === 0); }
+function remplacerLotsIA(chantier){
+  if (!chantier || !(chantier.lots||[]).length) return 0;
+  let n = 0;
+  chantier.lotsIARemplaces = chantier.lotsIARemplaces || [];
+  chantier.lots.slice().forEach(art => {
+    if (estLotIA(art) || art.ia || !(lotEntrepriseNom(art) || art.devisArtisan)) return;
+    const i = chantier.lots.findIndex(l => l !== art && estLotIA(l) && _iaMemeCorps(l, art));
+    const ia = i >= 0 ? chantier.lots[i] : chantier.lotsIARemplaces.find(l => _iaMemeCorps(l, art));
+    if (!ia) return;
+    art.ia = { ht: Math.round(_iaAchat(ia)*100)/100, nom: ia.nom || '', num: ia.num || '', le: new Date().toISOString().slice(0,10) };
+    if (i >= 0){
+      chantier.lotsIARemplaces.push(ia);
+      const j = chantier.lots.indexOf(art); chantier.lots.splice(j, 1);
+      const k = chantier.lots.indexOf(ia); art.num = ia.num || art.num; chantier.lots.splice(k, 1, art);
+    }
+    n++;
+  });
+  return n;
+}
+function iaRefPourLot(lot){
+  if (lot.ia && lot.ia.ht > 0) return { ht: lot.ia.ht };
+  if (estLotIA(lot)) return { ht: _iaAchat(lot), attente: true };
   return null;
 }
-function prevPourLot(ref, lot){
-  if (!ref) return null;
-  const n = _prevNorm(String(lot.nom||'').split(' — ')[0]);
-  return ref.lots.find(x => { const m = _prevNorm(String(x.nom||'').split(' — ')[0]); return m && n && (m === n || n.indexOf(m) === 0 || m.indexOf(n) === 0); }) || null;
-}
-function prevEcart(prev, achat){
-  if (!prev || !(prev.ht > 0) || !(achat > 0)) return null;
-  const pct = Math.round((achat - prev.ht) / prev.ht * 100);
-  if (achat <= prev.ht) return { sym:'✓', cls:'ok', txt: pct < 0 ? pct + ' %' : 'au prix' };
-  if (pct <= 10) return { sym:'▲', cls:'att', txt:'+' + pct + ' %' };
-  return { sym:'▲▲', cls:'ko', txt:'+' + pct + ' %' };
+function iaEcart(ref, achat){
+  if (!ref || ref.attente || !(ref.ht > 0) || !(achat > 0)) return null;
+  const pct = Math.round((achat - ref.ht) / ref.ht * 100);
+  return achat <= ref.ht ? { sym:'✓', cls:'ok', txt: pct < 0 ? pct + ' %' : 'au prix' } : { sym:'▲', cls:'ko', txt: '+' + pct + ' %' };
 }
 function prevCelluleHtml(c, lot, achat){
-  const ref = prevReference(c); if (!ref) return '<span class="prev-vide">—</span>';
-  const p = prevPourLot(ref, lot); if (!p) return '<span class="prev-vide" title="Ce lot n\'apparaît pas dans le chiffrage client">hors chiffrage</span>';
-  const e = prevEcart(p, achat);
-  return '<div class="prev-ht">' + fmt(p.ht) + ' €</div>' + (e ? '<div class="prev-ecart prev-' + e.cls + '" title="Achat artisan ' + fmt(achat) + ' € HT">' + e.sym + ' ' + e.txt + '</div>' : '');
+  const r = iaRefPourLot(lot); if (!r) return '<span class="prev-vide">—</span>';
+  if (r.attente) return '<div class="prev-ht prev-attente">' + fmt(r.ht) + ' €</div><div class="prev-vide">IA · en attente d’artisan</div>';
+  const e = iaEcart(r, achat);
+  return '<div class="prev-ht">' + fmt(r.ht) + ' €</div>' + (e ? '<div class="prev-ecart prev-' + e.cls + '" title="Achat artisan ' + fmt(achat) + ' € HT">' + e.sym + ' ' + e.txt + '</div>' : '');
 }
 function prevLigneMobile(c, lot, achat){
-  const ref = prevReference(c); if (!ref) return '';
-  const p = prevPourLot(ref, lot); if (!p) return '';
-  const e = prevEcart(p, achat);
-  return '<div style="margin-top:4px;font-size:12px;color:var(--text3)">Chiffrage client : <b style="color:var(--text)">' + fmt(p.ht) + ' €</b>' + (e ? ' · <span class="prev-ecart prev-' + e.cls + '">' + e.sym + ' ' + e.txt + '</span>' : '') + '</div>';
+  const r = iaRefPourLot(lot); if (!r || r.attente) return '';
+  const e = iaEcart(r, achat);
+  return '<div style="margin-top:4px;font-size:12px;color:var(--text3)">Chiffrage préalable : <b style="color:var(--text)">' + fmt(r.ht) + ' €</b>' + (e ? ' · <span class="prev-ecart prev-' + e.cls + '">' + e.sym + ' ' + e.txt + '</span>' : '') + '</div>';
 }
-function prevRemplirSource(c){
-  const sel = document.getElementById('prev-source'); if (!sel || !c) return;
-  const opts = [];
-  if (c.prevision) opts.push(['devis', (c.prevSource==='fige'?'Figé le ':'Devis client du ') + new Date(c.prevision.date).toLocaleDateString('fr-FR')]);
-  (c.chiffrageArchive||[]).forEach(a => opts.push(['arch:' + a.id, 'Chiffrage enregistré : ' + a.nom]));
-  if (!opts.length) opts.push(['', '— éditez le devis client —']);
-  opts.push(['__figer', '📌 Figer le chiffrage actuel']);
-  const cur = (c.prevSource || '').indexOf('arch:') === 0 ? c.prevSource : (c.prevision ? 'devis' : '');
-  sel.innerHTML = opts.map(o => '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + o[1].replace(/</g,'&lt;') + '</option>').join('');
-}
-function prevChoisirSource(v){
-  const c = state.chantiers[state.currentChantier]; if (!c) return;
-  if (v === '__figer'){
-    if (!confirm('Figer le chiffrage actuel (prix client de chaque lot) comme chiffrage annoncé au client ?')) { renderLotsTableOrCards(); return; }
-    c.prevision = { ref:'', date: new Date().toISOString().slice(0,10), lots: (c.lots||[]).filter(l=>!l.exclu).map(l=>({ num:l.num||'', nom:l.nom||'', ht: Math.round(_prevHtClient(l)*100)/100 })) };
-    c.prevSource = 'fige';
-  } else if (v === 'devis') { if (c.prevSource !== 'fige') c.prevSource = 'devis'; }
-  else c.prevSource = v;
-  saveState(); renderLotsTableOrCards();
-}
-window.prevChoisirSource = prevChoisirSource;
 
 function renderLotsTable(){
   const idx=state.currentChantier;
@@ -4754,7 +4743,6 @@ function renderLotsTable(){
   const tb=document.getElementById('lots-tbody');
   if(!filtered.length){tb.innerHTML='<tr><td colspan="8" style="padding:24px;text-align:center;color:var(--text3)">Aucun lot — cliquez sur « Nouveau lot »</td></tr>';updateStats(lots);return;}
   tb.innerHTML='';
-  prevRemplirSource(state.chantiers[idx]);
   filtered.forEach((lot,ri)=>{
     const li=lots.indexOf(lot);
     let travArtisan=0,travClient=0;
@@ -6294,12 +6282,14 @@ function confirmImportArtisan(){
       // Nouvelle entreprise : si le lot existant appartient déjà à une AUTRE entreprise,
       // on ne mélange pas les devis — on crée un lot distinct pour cette entreprise.
       const _lotEx = chantier.lots[lotIdx], _entEx = lotEntrepriseNom(_lotEx);
-      if(entImport && _entEx && _entEx.toLowerCase()!==entImport.toLowerCase()){
-        const nom = (_lotEx.nom||'Lot importé').replace(/\s+—\s+.*$/,'') + ' — ' + entImport;
+      // [Chiffrage préalable 08/12/2026] un lot chiffré par l'IA n'est jamais mélangé avec un devis : l'artisan aura son lot, qui remplacera le lot IA
+      const _surLotIA = estLotIA(_lotEx);
+      if(_surLotIA || (entImport && _entEx && _entEx.toLowerCase()!==entImport.toLowerCase())){
+        const nom = (_lotEx.nom||'Lot importé').replace(/\s+—\s+.*$/,'') + ' — ' + (entImport || 'Artisan');
         if(newLotCache[nom]!==undefined){ lotIdx = newLotCache[nom]; }
         else {
           const num='LOT '+(chantier.lots.length+1).toString().padStart(2,'0');
-          chantier.lots.push({num,nom,postes:[],tva:20,statut:'Chiffrage',prestation:'std',notes:'Créé automatiquement : nouvelle entreprise ('+entImport+') sur un lot déjà attribué à '+_entEx,marge:marge});
+          chantier.lots.push({num,nom,postes:[],tva:20,statut:'Chiffrage',prestation:'std',notes:_surLotIA?'Devis artisan ('+(entImport||'entreprise à préciser')+') : remplace le lot chiffré par l’IA':'Créé automatiquement : nouvelle entreprise ('+entImport+') sur un lot déjà attribué à '+_entEx,marge:marge,entreprise:entImport||'',devisArtisan:true});
           lotIdx = chantier.lots.length-1; newLotCache[nom]=lotIdx; nbCreated++;
         }
       }
@@ -6332,6 +6322,7 @@ function confirmImportArtisan(){
     marquerDevis(chantier.lots[lotIdx]);
     nbUpdated++;
   });
+  remplacerLotsIA(chantier);   // [Chiffrage préalable] les lots des artisans prennent la place des lots IA
 
   saveState();
   if(typeof renderLotsTableOrCards === "function") renderLotsTableOrCards(); else renderLotsTable();
@@ -6448,9 +6439,6 @@ async function exportPDF(detaille){
   showToast('📄 Devis client enregistré en PDF');
   // [Devis accepté → Contrat] le devis édité est mémorisé ; rien ne part au contrat sans la validation « accepté par le client »
   c.dernierDevis = { ref, date: new Date().toISOString().slice(0,10), ht: totalHT, ttc: totalHT + totalTVA };
-  // [Chiffrage client 08/12/2026] le devis remis au client devient la référence lot par lot (bande « Chiffrage client »)
-  c.prevision = { ref, date: c.dernierDevis.date, lots: (c.lots||[]).filter(l=>!l.exclu).map(l=>({ num:l.num||'', nom:l.nom||'', ht: Math.round(_prevHtClient(l)*100)/100 })) };
-  c.prevSource = 'devis';
   try { saveState && saveState(); } catch(e) {}
   setTimeout(() => devisAccepteDemander(ci), 400);
 }
@@ -7618,7 +7606,7 @@ function confirmerImportIA() {
       num: 'LOT '+(nbExistants+1).toString().padStart(2,'0'),
       nom: lot.nom, postes,
       tva:20, statut:'Chiffrage', prestation:'std',
-      notes: 'Généré par analyse IA — ' + (iaResultData?.projet?.description||''),
+      notes: 'Généré par analyse IA — ' + (iaResultData?.projet?.description||''), source: 'ia',
       marge:0
     });
     nbLots++; nbPostes += postes.length; _cctpIdx.push(li);
