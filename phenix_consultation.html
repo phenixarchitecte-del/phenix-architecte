@@ -13,6 +13,9 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
 ──────────────────────────────────────────────────────────────────────
+ 08/12/2026 — [Recherche v3] Téléphone et mail cherchés sur Internet (IA, sources publiques) pour CHAQUE entreprise qui en manque, avec le dirigeant
+   et les autres noms ; doublons regroupés (même téléphone, mail, site, gérant ou nom commercial : ex. « Ruby Rénov » = « Cyril Rouberry »).
+   Coordonnées Google pour toutes les fiches Google. La fiche affiche « Dirigeant » et « aussi : » les autres noms.
  08/12/2026 — [IA en flux] la recherche Internet et « ✨ Trouver le mail » lisent la réponse en flux du proxy (elles ne renvoyaient rien).
  08/12/2026 — [Localisation v2.4] Chantier et communes situés d'abord par la Base Adresse Nationale (api-adresse.data.gouv.fr,
    gratuite), puis par Google en secours ; essais adresse complète puis commune seule. En cas d'échec, l'adresse cherchée est affichée.
@@ -464,12 +467,61 @@ function bloque(a){
   const cles = new Set((S.stop && S.stop.cles) || []), t = String(a.tel || '').replace(/\D/g, '').slice(-9), m = normMail(a.email);
   return (t && cles.has('t:' + t)) || (m && cles.has('m:' + m)) || cles.has('n:' + norm(a.nom)) || (a.annId && (S.arts.find((x) => x.id === a.annId) || {}).nePlusSolliciter);
 }
+/* [Recherche v3] Chaque entreprise retenue doit avoir son téléphone et son mail, et une même entreprise n'apparaît qu'une fois
+   (ex. « Ruby Rénov » et « Cyril Rouberry » = la même : nom commercial et nom du dirigeant). */
+const tel9 = (x) => String(x || '').replace(/\D/g, '').slice(-9);
+const domaine = (u) => { try { return new URL(/^https?:/.test(u) ? u : 'https://' + u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
+const DOM_COMMUNS = /pagesjaunes|facebook|google|linkedin|societe\.com|pappers|houzz|instagram|mappy|annuaire|kompass|infogreffe|travaux\.com|habitatpresto/;
+function nomsDe(a){ return [a.nom, a.contact, a.dirigeant].concat(a.autresNoms || []).map(norm).filter((n) => n.length >= 4); }
 function memeEntreprise(a, b){
-  const t = (x) => String(x || '').replace(/\D/g, '').slice(-9);
   if (a.pid && b.pid && a.pid === b.pid) return true;
-  if (t(a.tel) && t(a.tel) === t(b.tel)) return true;
-  const na = norm(a.nom), nb = norm(b.nom); if (na.length >= 4 && nb.length >= 4 && (na === nb || na.includes(nb) || nb.includes(na))) return true;
-  return false;
+  const ta = [a.tel, a.telFixe].map(tel9).filter(Boolean), tb = [b.tel, b.telFixe].map(tel9).filter(Boolean);
+  if (ta.some((t) => tb.includes(t))) return true;
+  if (a.email && b.email && normMail(a.email) === normMail(b.email)) return true;
+  const da = domaine(a.site || ''), db = domaine(b.site || ''); if (da && da === db && !DOM_COMMUNS.test(da)) return true;
+  const na = nomsDe(a), nb = nomsDe(b);
+  return na.some((x) => nb.some((y) => x === y || (Math.min(x.length, y.length) >= 6 && (x.includes(y) || y.includes(x)))));
+}
+function fusionner(a, b){   // a garde la priorité (Annuaire d'abord)
+  ['pid', 'tel', 'telFixe', 'email', 'emailSrc', 'site', 'lat', 'lng', 'noteG', 'avisG', 'ville', 'dirigeant', 'adresse'].forEach((k) => { if (!a[k] && b[k]) a[k] = b[k]; });
+  if (a.distKm == null || (b.distKm != null && b.distKm < a.distKm)) a.distKm = b.distKm;
+  a.srcs = [...new Set((a.srcs || []).concat(b.src, b.srcs || []).filter((s) => s && s !== a.src))];
+  a.autresNoms = [...new Set((a.autresNoms || []).concat(b.nom, b.autresNoms || []).filter((n) => n && norm(n) !== norm(a.nom)))];
+  if (b.fav) a.fav = true;
+  return a;
+}
+function dedoublonner(liste){
+  const out = [];
+  liste.slice().sort((a, b) => (a.src === 'annuaire' ? 0 : 1) - (b.src === 'annuaire' ? 0 : 1)).forEach((x) => {
+    const d = out.find((o) => memeEntreprise(o, x)); if (d) fusionner(d, x); else out.push(x);
+  });
+  return out;
+}
+async function enrichirIA(cands, c, l, dire){
+  const lots = []; for (let i = 0; i < cands.length; i += 6) lots.push(cands.slice(i, i + 6));
+  let fait = 0;
+  const unLot = async (g) => {
+    try {
+      const res = await fetch(PROXY, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 3000, metadata: { user_id: 'artisans-coordonnees' },
+        tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 8 }],
+        system: 'Tu retrouves sur Internet les coordonnées PUBLIÉES d\'entreprises artisanales françaises (site de l\'entreprise, Pages Jaunes, Facebook, Societe.com, Pappers, annuaires). Pour chacune : téléphone (et mobile s\'il est publié), e-mail, site, nom du dirigeant, autres noms sous lesquels elle apparaît (nom commercial, raison sociale, nom du gérant). Si deux entrées de la liste sont la même entreprise (même gérant, même téléphone, même SIRET), indique-le dans "meme". Tu n\'inventes JAMAIS : champ vide si tu ne l\'as pas lu sur une page. Réponds UNIQUEMENT par un JSON {"e":[{"i":0,"tel":"","mobile":"","email":"","site":"","dirigeant":"","autresNoms":[],"meme":null,"source":""}]}.',
+        messages: [{ role: 'user', content: 'Métier : ' + (l.metier || l.nom) + '\n' + g.map((x, j) => j + ' : ' + x.nom + ' — ' + (x.ville || '') + (x.tel ? ' — tél. connu ' + x.tel : '') + (x.site ? ' — site ' + x.site : '')).join('\n') }] }) });
+      if (!res.ok) return;
+      const txt = await lireReponseIA(res); let o = {}; try { o = JSON.parse((txt.replace(/```json|```/g, '').match(/\{[\s\S]*\}/) || ['{}'])[0]); } catch (e) {}
+      (o.e || []).forEach((r) => { const x = g[+r.i]; if (!x) return;
+        const t = normTel(r.tel) || '', m = normTel(r.mobile) || '';
+        if (m && estMobile(m) && !estMobile(x.tel)) { if (x.tel) x.telFixe = x.tel; x.tel = m; }
+        if (!x.tel && t) x.tel = t; else if (t && tel9(t) !== tel9(x.tel) && !x.telFixe) x.telFixe = t;
+        const e = normMail(r.email || ''); if (e && !x.email && !/example|exemple|domaine|xxx/.test(e)) { x.email = e; x.emailSrc = r.source || 'le web'; }
+        if (!x.site && r.site) x.site = r.site;
+        if (r.dirigeant) x.dirigeant = r.dirigeant;
+        if (Array.isArray(r.autresNoms)) x.autresNoms = [...new Set((x.autresNoms || []).concat(r.autresNoms.filter(Boolean)))];
+        if (r.meme != null && g[+r.meme] && g[+r.meme] !== x) { x.autresNoms = (x.autresNoms || []).concat(g[+r.meme].nom); }
+      });
+    } catch (e) { console.warn('coordonnées IA', e); }
+    finally { fait += g.length; dire('⏳ Téléphones et mails sur Internet… ' + Math.min(fait, cands.length) + ' / ' + cands.length); }
+  };
+  for (let i = 0; i < lots.length; i += 3) await Promise.all(lots.slice(i, i + 3).map(unLot));   // 3 recherches à la fois
 }
 /* [Localisation v2.4] Le chantier et les communes sont situés d'abord par la Base Adresse Nationale (service public gratuit,
    api-adresse.data.gouv.fr), puis par Google en secours. Plusieurs essais : adresse complète, puis commune seule. */
@@ -573,14 +625,17 @@ async function detecter(lk){
     const x = { id: 'w-' + norm(e.nom).slice(0, 40), src: 'web', nom: e.nom, ville: e.ville, tel: normTel(e.tel) || e.tel || '', email: normMail(e.email), emailSrc: normMail(e.email) ? (e.source || 'le web') : '', site: e.site || '', webSrc: e.source || '', distKm: Math.round(distKm(c.lat, c.lng, pos.lat, pos.lng)) };
     if (dans(x)) ajouter(x);
   }
-  // 4. Coordonnées Google (téléphone, site) pour les plus proches
-  const aCompleter = res.filter((x) => x.pid && !x.tel).sort((a, b) => a.distKm - b.distKm).slice(0, 15);
-  let k = 0;
-  for (const x of aCompleter) {
-    dire('⏳ Coordonnées des entreprises… ' + (++k) + ' / ' + aCompleter.length);
-    const d = await details(x.pid); if (d) { x.tel = normTel(d.formatted_phone_number || d.international_phone_number || '') || d.formatted_phone_number || ''; x.site = x.site || d.website || ''; if (d.business_status === 'CLOSED_PERMANENTLY') x.ferme = true; }
+  // 4. Coordonnées Google (téléphone, site) pour toutes les fiches Google
+  const aCompleter = res.filter((x) => x.pid && !x.tel).sort((a, b) => a.distKm - b.distKm).slice(0, 30);
+  for (let i = 0; i < aCompleter.length; i += 5) {
+    dire('⏳ Coordonnées Google… ' + Math.min(i + 5, aCompleter.length) + ' / ' + aCompleter.length);
+    await Promise.all(aCompleter.slice(i, i + 5).map(async (x) => { const d = await details(x.pid); if (d) { x.tel = normTel(d.formatted_phone_number || d.international_phone_number || '') || d.formatted_phone_number || ''; x.site = x.site || d.website || ''; if (d.business_status === 'CLOSED_PERMANENTLY') x.ferme = true; } }));
   }
-  const liste = res.filter((x) => !x.ferme && !bloque(x));
+  // 5. Doublons regroupés, puis téléphone ET mail cherchés sur Internet pour chaque entreprise qui en manque, puis nouveau regroupement
+  let liste = dedoublonner(res.filter((x) => !x.ferme && !bloque(x))).sort((a, b) => ((b.fav ? 1 : 0) - (a.fav ? 1 : 0)) || (a.distKm - b.distKm)).slice(0, 24);
+  const manque = liste.filter((x) => !x.email || !estMobile(x.tel));
+  if (manque.length) await enrichirIA(manque, c, l, dire);
+  liste = dedoublonner(liste).filter((x) => !bloque(x));
   liste.sort((a, b) => ((b.fav ? 1 : 0) - (a.fav ? 1 : 0)) || (a.distKm - b.distKm));
   // les 10 premiers joignables sont cochés d'office ; on garde les choix déjà faits
   const avant = (c.artisans || {})[lk] || [];
@@ -601,7 +656,7 @@ function etapeArtisans(z){
       const env = Object.values(c.envois || {}).find((e) => e.lotKey === l.key && e.artisanId === a.id);
       const joignable = a.email || estMobile(a.tel);
       return `<tr><td><input type="checkbox" data-coche="${esc(l.key)}|${i}"${a.coche ? ' checked' : ''}${env ? ' disabled' : ''} aria-label="Solliciter ${esc(a.nom)}"></td>
-        <td><div class="nom">${a.fav ? '★ ' : ''}${esc(a.nom)}</div><div class="min">${esc(a.ville || '')}${a.distKm != null ? ' · ' + a.distKm + ' km' : ''} · ${a.src === 'annuaire' ? 'Annuaire' : a.src === 'google' ? 'Google' + (a.noteG ? ' ' + String(a.noteG).replace('.', ',') + '/5 (' + a.avisG + ' avis)' : '') : a.src === 'web' ? 'Internet' : 'ajouté à la main'}${(a.srcs || []).length ? ' + ' + a.srcs.map((x) => x === 'google' ? 'Google' : x === 'web' ? 'Internet' : 'Annuaire').join(' + ') : ''}</div>
+        <td><div class="nom">${a.fav ? '★ ' : ''}${esc(a.nom)}</div>${(a.autresNoms || []).length || a.dirigeant ? `<div class="min">${a.dirigeant ? 'Dirigeant : ' + esc(a.dirigeant) : ''}${a.dirigeant && (a.autresNoms || []).length ? ' · ' : ''}${(a.autresNoms || []).length ? 'aussi : ' + esc(a.autresNoms.slice(0, 3).join(', ')) : ''}</div>` : ''}<div class="min">${esc(a.ville || '')}${a.distKm != null ? ' · ' + a.distKm + ' km' : ''} · ${a.src === 'annuaire' ? 'Annuaire' : a.src === 'google' ? 'Google' + (a.noteG ? ' ' + String(a.noteG).replace('.', ',') + '/5 (' + a.avisG + ' avis)' : '') : a.src === 'web' ? 'Internet' : 'ajouté à la main'}${(a.srcs || []).length ? ' + ' + a.srcs.map((x) => x === 'google' ? 'Google' : x === 'web' ? 'Internet' : 'Annuaire').join(' + ') : ''}</div>
           ${env ? `<div class="min" style="color:var(--or2)">✉ Déjà sollicité le ${esc(dateFr(env.envoyeLe))}</div>` : ''}</td>
         <td><input type="tel" data-tel="${esc(l.key)}|${i}" value="${esc(a.tel || '')}" placeholder="Téléphone" style="min-width:130px"><div class="min">${a.tel ? (estMobile(a.tel) ? '📱 mobile : SMS possible' : '☎ fixe : pas de SMS') : ''}</div></td>
         <td><input type="email" data-mail="${esc(l.key)}|${i}" value="${esc(a.email || '')}" placeholder="Mail" style="min-width:180px">
