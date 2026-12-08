@@ -4,6 +4,9 @@
 <title>Phénix-Architecture · Carnet de projet</title>
 <!--
  HISTORIQUE DES MODIFICATIONS — phenix_carnet.html (version 3D)
+ 08/12/2026 — VERSIONS DE LA MAQUETTE : Atelier › Fichier, case « Ajouter comme nouvelle version » : le fichier déposé s'ajoute (V2, V3…) au lieu de
+   remplacer ; la maquette déjà en ligne devient V1. fiche.maquette.variantes = [{nom,k,n,size,name,cfg}] ; la maquette affichée reste la dernière.
+   Le carnet client (phenix_carnet_vue.js) montre les boutons V1, V2… Case décochée : le fichier remplace la maquette et ses versions. Repérer : [Versions].
  25/11/2026 — CARNET CLIENT : un compte client qui ouvre cette page est envoyé vers son espace (phenix_client.html), où le carnet s'ouvre
    désormais (même connexion par lien magique). Cette page reste celle de Phénix : fiche du carnet, réglages, Atelier maquette. Repérer : [Carnet client].
  25/11/2026 — MAISON PARTAGÉE : la maison type 3D (PXHouse) est sortie vers phenix_maison3d.js, lue aussi par l'espace client (Mon carnet).
@@ -3023,7 +3026,7 @@ window.dispatchEvent(new Event('fb-ready'));
   var PROXY = 'https://phenix-proxy.phenixarchitecte.workers.dev', AI_MODEL = 'claude-sonnet-4-6';
   var CATS = window.PXCATS || [], CD = {}; CATS.forEach(function(c){ CD[c[0]] = c; });
   var PICKABLE = CATS.filter(function(c){ return !c[4]; });
-  var A = { on:false, tab:'fichier', groups:[], byKey:{}, cfg:null, src:null, glb:null, xf:null, legacy:false, undo:[], redo:[], sel:null, pick:null, stage:null, chat:[], busy:false, msg:'', keepMob:false, up:'auto', name:'' };
+  var A = { on:false, tab:'fichier', groups:[], byKey:{}, cfg:null, src:null, glb:null, xf:null, legacy:false, undo:[], redo:[], sel:null, pick:null, stage:null, chat:[], busy:false, msg:'', keepMob:false, up:'auto', name:'', addVar:false };   /* [Versions] addVar : ajouter le fichier déposé comme nouvelle version */
   var V = { ok:false };
   var S = null, PXC = {}; function syncS(){ PXC = window.PXC || {}; S = PXC.S || null; } syncS();
 
@@ -3581,6 +3584,10 @@ window.dispatchEvent(new Event('fb-ready'));
   function download(buf, name){ var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type:'model/gltf-binary' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 800); }
 
   function matReelles(){ return A.cfg && A.cfg.keepMaterials != null ? !!A.cfg.keepMaterials : !!((S.fiche.maquette || {}).keepMaterials); }   /* [Vrais matériaux] */
+  /* [Versions 08/12/2026] fiche.maquette.variantes = [{ nom:'V1', k, n, size, name, cfg }] : chaque version garde son fichier (maquette/c{k}_{i})
+     et ses réglages ; la maquette affichée (fiche.maquette) est la dernière. Le carnet client propose les boutons V1, V2… dès qu'il y en a deux. */
+  function verSnap(o, nom){ var c = clone(o); delete c.variantes; delete c.url; return { nom:nom, k:o.k || null, n:o.n || 0, size:o.size || 0, name:o.name || '', cfg:c }; }
+  function verLib(){ var vs = (S.fiche.maquette || {}).variantes || []; return 'V' + (vs.length ? vs.length + 1 : 2); }
   async function save(opts){
     opts = (opts && opts.lot) ? opts : {};   /* [Dépôt en lot] opts.lot : pas de rechargement, opts.on : affichage client */
     if(A.busy) return false;
@@ -3606,6 +3613,13 @@ window.dispatchEvent(new Event('fb-ready'));
         var CH = 450000, n = Math.ceil(buf.byteLength/CH), key = 'm' + Date.now().toString(36);
         for(var i = 0; i < n; i++){ setMsg('Envoi de la maquette… ' + Math.round(i/n*100) + ' %'); renderMsg(); await window._fb.saveModelChunk(S.cid, key + '_' + i, PXC.mqB64(buf.slice(i*CH, (i+1)*CH))); }
         out.n = n; out.k = key; delete out.url; A.glbOnly = null;
+        if(A.addVar && !opts.lot && (m.k || m.n)){   /* [Versions] la maquette en ligne devient V1 si elle n'est pas déjà une version */
+          var vs = (m.variantes || []).slice(); if(!vs.length) vs.push(verSnap(m, 'V1'));
+          vs.push(verSnap(out, 'V' + (vs.length + 1))); out.variantes = vs;
+        } else delete out.variantes;
+        A.addVar = false;
+      } else if((out.variantes || []).length){   /* [Versions] réglages seuls : on met à jour la version affichée */
+        out.variantes = out.variantes.map(function(v){ return v.k && v.k === out.k ? verSnap(out, v.nom) : v; });
       }
       S.fiche.maquette = out; S.dirty = true; A.dirty = false;
       if(!S.db){ A.busy = false; setMsg('Aperçu hors ligne : réglages gardés dans cette page.'); render(); return; }
@@ -3656,6 +3670,7 @@ window.dispatchEvent(new Event('fb-ready'));
   function paneFile(){
     var h = '<section><h3>1. Déposer l’export ArchiCAD</h3><p class="cap">Le fichier <b>.obj</b> et son <b>.mtl</b> (les deux ensemble), ou un <b>.glb</b>. La conversion se fait ici, dans le navigateur : mètres, recentrage, axe vertical, triangulation, allègement.</p>' +
       '<label class="atl-drop" for="atl-file"><input id="atl-file" type="file" multiple accept=".obj,.mtl,.glb,.json" data-atl-file="1"><b>Choisir ou glisser les fichiers</b><span>.obj + .mtl, ou .glb, ou un carnet préparé (.glb + .json)</span></label>' +
+      ((S.fiche.maquette || {}).n || (S.fiche.maquette || {}).url ? '<label class="chk"><input type="checkbox" data-atl-opt="var"' + (A.addVar ? ' checked' : '') + '><span>Ajouter comme nouvelle version (' + verLib() + ') : le client passe de l’une à l’autre avec les boutons V1, V2… Décoché, le fichier remplace la maquette et ses versions.</span></label>' : '') +   /* [Versions] */
       '<label class="chk"><input type="checkbox" data-atl-opt="mob"' + (A.keepMob ? ' checked' : '') + '><span>Garder le mobilier et les sanitaires dans le fichier (plus lourd)</span></label>' +
       '<label class="chk"><input type="checkbox" data-atl-opt="mat"' + (matReelles() ? ' checked' : '') + '><span>Vrais matériaux : couleurs des matières ArchiCAD (bois, enduit, zinc, verre…) au lieu de la maquette blanche</span></label>' +
       '<label>Axe vertical <select data-atl-opt="up"><option value="auto"' + (A.up === 'auto' ? ' selected' : '') + '>Automatique</option><option value="z"' + (A.up === 'z' ? ' selected' : '') + '>Z (ArchiCAD)</option><option value="y"' + (A.up === 'y' ? ' selected' : '') + '>Y</option></select></label></section>';
@@ -3795,6 +3810,7 @@ window.dispatchEvent(new Event('fb-ready'));
     var hm = t.getAttribute('data-atl-home'); if(hm){ push(); (A.cfg.views||[]).forEach(function(v){ v.home = v.id === hm; }); after('Vue d’accueil choisie.'); return; }
     if(t.getAttribute('data-atl-cuts')){ var v = t.value.trim(); push(); if(!v) A.cfg.cuts = null; else { var a = v.split(/[;\s]+/).map(function(x){ return parseFloat(x.replace(',','.')); }).filter(function(x){ return x > 0 && x < 40; }); A.cfg.cuts = a.length ? a : null; } after('Niveaux mis à jour.'); return; }
     var op = t.getAttribute('data-atl-opt');
+    if(op === 'var'){ A.addVar = t.checked; setMsg(t.checked ? 'Le fichier déposé sera ajouté comme ' + verLib() + ' ; les versions déjà en ligne sont gardées.' : 'Le fichier déposé remplacera la maquette en ligne.'); return; }   /* [Versions] */
     if(op === 'mob'){ push(); A.keepMob = t.checked; after(t.checked ? 'Le mobilier sera gardé dans le fichier.' : 'Le mobilier sera retiré du fichier.'); return; }
     if(op === 'mat'){ A.cfg.keepMaterials = t.checked; A.dirty = true; setMsg(t.checked ? 'Vrais matériaux : visibles partout (carnet, Synthèse, Chantier) après « Enregistrer et mettre en ligne ».' : 'Maquette blanche : après « Enregistrer et mettre en ligne ».'); return; }   /* [Vrais matériaux 02/12/2026] */
     if(op === 'up'){ A.up = t.value; setMsg('Redéposez l’OBJ pour appliquer ce réglage.'); return; }

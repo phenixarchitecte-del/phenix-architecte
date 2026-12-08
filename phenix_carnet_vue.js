@@ -16,6 +16,8 @@
    25/11/2026 — Création (remplace la partie client de phenix_carnet.html, qui garde l'Atelier).
    02/12/2026 — Choix des matières EN PAUSE (Maxime) : CHOIX_PAUSE = true → le client voit seulement sa maquette 3D
                 (vrais matériaux si cochés dans l'Atelier), sans points dorés, questions, synthèse ni compteur. Remettre false pour réactiver.
+   08/12/2026 — VERSIONS : quand Phénix a déposé plusieurs versions de la maquette (Atelier, « Ajouter comme nouvelle version »),
+                des boutons V1, V2, V3… au-dessus des vues laissent le client passer de l'une à l'autre. Repérer : [Versions].
    ===================================================================== */
 (function (global) {
   'use strict';
@@ -80,6 +82,10 @@
       '#pcv .vues{position:absolute;right:18px;bottom:calc(var(--bas,0px) + 10px);display:flex;gap:6px;z-index:3}',
       '#pcv .vues button{min-height:40px;padding:0 12px;border-radius:20px;border:.5px solid #3b5f96;background:rgba(11,31,74,.8);color:#cfdcef;font-size:12px;font-weight:400}',
       '#pcv .vues button[aria-pressed="true"]{border:1px solid #d4b26a;color:#f3dca6}',
+      '#pcv .vers{position:absolute;right:18px;bottom:calc(var(--bas,0px) + 60px);display:flex;align-items:center;gap:6px;z-index:3}',   /* [Versions] */
+      '#pcv .vers span{font-size:11px;color:#8aa5cc;margin-right:4px;letter-spacing:.5px}',
+      '#pcv .vers button{min-width:44px;min-height:40px;padding:0 12px;border-radius:20px;border:.5px solid #3b5f96;background:rgba(11,31,74,.8);color:#cfdcef;font-size:13px;font-weight:400}',
+      '#pcv .vers button[aria-pressed="true"]{background:#d4b26a;border-color:#d4b26a;color:#0b1f4a;font-weight:500}',
       /* navigation de l'espace : rail à gauche (téléphone en paysage), barre en bas (tablette, ordinateur) */
       '#pcv .pcv-nav{position:absolute;z-index:4;display:flex;gap:8px}',
       '#pcv .pcv-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:.75px solid #2f4f86;background:rgba(11,31,74,.9);color:#cfdcef;font-size:11px;font-weight:400}',
@@ -203,6 +209,26 @@
     });
   }
   function maquetteOn() { var m = S.fiche && S.fiche.maquette; return !!(m && m.on && (m.n || m.url)); }
+  /* [Versions] liste des versions (au moins deux) et réglages de la version choisie */
+  function versions() { var m = (S.fiche && S.fiche.maquette) || {}, v = (m.variantes || []).filter(function (x) { return x && x.k && x.n; }); return v.length > 1 ? v : []; }
+  function versionActive() {
+    var m = S.fiche.maquette || {}, v = versions(); if (!v.length) return m;
+    if (S.ver == null || !v[S.ver]) { S.ver = v.length - 1; v.forEach(function (x, i) { if (x.k === m.k) S.ver = i; }); }
+    var x = v[S.ver]; return Object.assign({}, x.cfg || {}, { k: x.k, n: x.n, on: true, url: null });
+  }
+  function versionsHtml() {
+    var v = versions(); if (!v.length || !eng) return '';
+    return '<div class="vers" role="group" aria-label="Version du projet"><span>Version</span>' + v.map(function (x, i) { return '<button data-ver="' + i + '" aria-pressed="' + (S.ver === i) + '">' + esc(x.nom || ('V' + (i + 1))) + '</button>'; }).join('') + '</div>';
+  }
+  function changerVersion(i) {
+    if (!S || S.ver === i || !versions()[i]) return;
+    S.ver = i; S.mode = 'out';
+    try { if (eng && eng.dispose) eng.dispose(); } catch (e) {}
+    var mk = window.PXModel && window.PXModel.create; if (mk) { var E2 = mk(); E2.create = mk; window.PXModel = E2; }   // moteur neuf pour la nouvelle version
+    eng = null; CADRE3D = null;
+    var h = $('pcv-3d'); if (h) h.innerHTML = '<div class="chargement" id="pcv-ch">Chargement de la version ' + esc(versions()[i].nom || '') + '…</div>';
+    dessiner(); demarrer3d();
+  }
   function demarrer3d() {
     var model = maquetteOn();
     var src = model ? 'phenix_maquette3d.js?v=20261202' : 'phenix_maison3d.js?v=20261125';
@@ -213,7 +239,7 @@
       if (!E) { echec3d(); return; }
       try {
         if (model) {
-          var m = S.fiche.maquette || {};
+          var m = versionActive();   /* [Versions] */
           E.loader = function () {
             if (m.url) return fetch(m.url).then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.arrayBuffer(); });
             var jobs = []; for (var i = 0; i < m.n; i++) jobs.push(S.o.morceau(m.k ? m.k + '_' + i : i));
@@ -274,7 +300,7 @@
       root.classList.remove('q', 's'); S.vue = 'acc';
       ui('<div class="tete">' + marque() + '<h1>' + esc(S.o.nom || 'Ma maison') + '</h1><div class="l1">Votre maison en 3D</div><div class="l2">Faites glisser la maison pour la tourner, pincez pour zoomer</div></div>' +
         (eng ? '<div class="vues" role="group" aria-label="Vue"><button data-mode="out" aria-pressed="' + (S.mode === 'out') + '">Extérieur</button><button data-mode="in" aria-pressed="' + (S.mode === 'in') + '">Sans le toit</button><button data-mode="all">Vue d’ensemble</button></div>' : '') +
-        (S.msg ? '<div class="msg" role="status">' + esc(S.msg) + '</div>' : '') + navHtml());
+        versionsHtml() + (S.msg ? '<div class="msg" role="status">' + esc(S.msg) + '</div>' : '') + navHtml());
       brancher(); return;
     }
     if (S.vue === 'q') { dessinerQuestion(); return; }
@@ -285,7 +311,7 @@
       '<div class="l2">Faites glisser la maison pour la tourner, touchez un point doré pour choisir</div></div>' +
       menuHtml() + progHtml() +
       (eng ? '<div class="vues" role="group" aria-label="Vue"><button data-mode="out" aria-pressed="' + (S.mode === 'out') + '">Extérieur</button><button data-mode="in" aria-pressed="' + (S.mode === 'in') + '">Sans le toit</button><button data-mode="all">Vue d’ensemble</button></div>' : '') +
-      (S.msg ? '<div class="msg" role="status">' + esc(S.msg) + '</div>' : '') + navHtml());
+      versionsHtml() + (S.msg ? '<div class="msg" role="status">' + esc(S.msg) + '</div>' : '') + navHtml());
     brancher();
   }
   function tagOption(c, o) {
@@ -356,6 +382,7 @@
   function brancher() {
     brancherNav();
     root.querySelectorAll('[data-v]').forEach(function (b) { b.onclick = function () { var v = b.getAttribute('data-v'); S.msg = ''; if (v === 'choix') { var q = P.aRepondre(S.fiche, S.st), n = q.filter(function (c) { return !S.st.conf[c.id]; })[0] || q[0]; if (S.vue === 'acc' && n) { ouvrirQuestion(n.id); return; } S.vue = 'acc'; } else S.vue = v; S.cat = null; S.essai = null; dessiner(); majMaquette(); if (eng && S.vue === 'acc') setTimeout(function () { try { eng.overview(); } catch (e) {} }, 380); }; });
+    root.querySelectorAll('[data-ver]').forEach(function (b) { b.onclick = function () { changerVersion(+b.getAttribute('data-ver')); }; });   /* [Versions] */
     root.querySelectorAll('[data-mode]').forEach(function (b) { b.onclick = function () { var m = b.getAttribute('data-mode'); if (!eng) return; if (m === 'all') { eng.overview(); return; } S.mode = m; eng.setMode(m); dessiner(); }; });
     root.querySelectorAll('[data-o]').forEach(function (b) { b.onclick = function () { var c = P.cat(S.cat), id = b.getAttribute('data-o'); if (c.multi) { var cur = String(S.essai || P.sel(S.st, c)).split('+'), k = cur.indexOf(id); if (k >= 0) { if (cur.length > 1) cur.splice(k, 1); } else cur.push(id); S.essai = cur.join('+'); } else S.essai = id; dessiner(); majMaquette(); }; });
     var ep = $('pcv-ep'); if (ep) ep.onchange = function () { S.st.thick.isol = Number(ep.value); enregistrer(); dessiner(); };
