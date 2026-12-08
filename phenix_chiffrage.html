@@ -7,6 +7,9 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 08/12/2026 — [Lot par lot] bouton « Ranger par corps d’état » : l’IA range chaque poste dans le lot de l’artisan qui le réalise (Démolition, Maçonnerie,
+   Charpente, Couverture, Menuiseries ext./int., Électricité, Plomberie, Chauffage, Plâtrerie, Revêtements de sols, Peinture…) ; aperçu, puis « Appliquer » ;
+   quantités et prix inchangés ; un lot déjà homogène garde son entreprise et son devis ; Ctrl+Z annule.
  08/12/2026 — [Chiffrage préalable] colonne « Chiffrage préalable » à droite du tableau des lots (dessin de Maxime) : chaque devis d'artisan (offre reçue, devis mail, import IA de devis) REMPLACE le lot chiffré par l'IA du même corps d'état (même place, même numéro ; le lot IA est gardé dans lotsIARemplaces) et son montant IA reste affiché à droite : ✓ vert si l'artisan est au même prix ou moins cher, ▲ rouge s'il est plus cher, écart en %. Un lot IA n'est plus jamais mélangé avec les lignes d'un devis.
  08/12/2026 — [Colonne Statut] colonne « Statut » retirée du tableau des lots (et la pastille sur les cartes téléphone) à la demande de Maxime ; « ⊘ Exclu du total » passe sous le TTC. Le statut reste réglable dans la fiche du lot.
  08/12/2026 — [Phénix Artisans] bouton « Consulter les artisans » (remplace « Envoyer vers Appels d'offres ») : le projet s'ouvre dans Phénix Artisans, chaque lot sert de DPGF, au moins 5 artisans proposés par lot.
@@ -699,6 +702,7 @@ if (window.parent !== window) {
           <option value="">— Sélectionner un projet —</option>
         </select>
         <button class="btn btn-primary" onclick="openNewLotModal()"><i class="ti ti-plus" aria-hidden="true"></i>Nouveau lot</button>
+        <button class="btn btn-outline" onclick="reorganiserParCorps()" title="L’IA range chaque poste dans son corps d’état (Démolition, Maçonnerie, Charpente, Menuiseries, Électricité, Plomberie…) ; vous validez avant"><i class="ti ti-layout-list" aria-hidden="true"></i>Ranger par corps d’état</button>
         <button class="btn btn-primary" onclick="chiffrageRenoIA()" style="background:linear-gradient(135deg,#6C3483,#2A5298);border-color:#c896e0" title="Estimation IA à partir du dossier PDF (existant, démoli, projet), rangée dans ce projet"><i class="ti ti-robot" aria-hidden="true"></i>Rénovation IA</button>
           <button class="btn btn-outline" onclick="exportPDF(true)" style="border-color:#4A9CC7;color:#4A9CC7"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>Devis client PDF</button>
           <button class="btn btn-outline" onclick="exportPDF(false)" style="border-color:#4A9CC7;color:#4A9CC7"><i class="ti ti-list-details" aria-hidden="true"></i>Devis client PDF (synthèse)</button>
@@ -1503,6 +1507,19 @@ if (window.parent !== window) {
   </div>
 
   <!-- MODAL EXPORT VERS APPELS D'OFFRES -->
+  <!-- [Lot par lot] aperçu du rangement par corps d'état -->
+  <div class="modal-overlay" id="modal-reorg">
+    <div class="modal" style="max-width:640px">
+      <div class="modal-title"><i class="ti ti-layout-list" style="margin-right:8px" aria-hidden="true"></i>Ranger le chiffrage par corps d’état</div>
+      <div style="font-size:12px;color:var(--text2);margin-bottom:12px">Chaque poste rejoint le lot de l’artisan qui le réalise. Quantités et prix ne changent pas. Rien n’est modifié avant « Appliquer » (Ctrl+Z pour revenir en arrière).</div>
+      <div id="reorg-corps" style="max-height:420px;overflow-y:auto"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
+        <button class="btn btn-outline" onclick="closeModal('modal-reorg')">Annuler</button>
+        <button class="btn btn-primary" id="reorg-ok" onclick="appliquerReorganisation()">✓ Appliquer</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-overlay" id="modal-export-ao">
     <div class="modal" style="max-width:560px">
       <div class="modal-title"><i class="ti ti-send" style="color:#1E5FAA;margin-right:8px" aria-hidden="true"></i>Envoyer vers Appels d'offres</div>
@@ -7499,6 +7516,67 @@ function chiffrageRenoIA(){
   if (d) d.innerHTML = '<button class="btn btn-sm btn-outline" onclick="window._iaDestCi=null;showPage(\'chiffrage\')">← Retour à Lots & Chiffrage</button> <span style="margin-left:8px">Le chiffrage sera proposé dans le projet <b>« ' + esc_dpgf(state.chantiers[ci].nom || '') + ' »</b>.</span>';
 }
 window.chiffrageRenoIA = chiffrageRenoIA;
+
+/* [Lot par lot 08/12/2026] Maxime : « il faut tout relocaliser lot par lot » (ex. « Réfection dalle béton et salle de bain » = tout et rien).
+   « 🧩 Ranger par corps d'état » : l'IA range chaque poste dans un vrai lot (Démolition, Maçonnerie, Charpente, Menuiseries…).
+   Rien ne change avant « Appliquer » ; les postes gardent quantités et prix ; Ctrl+Z annule. */
+const LOTS_CORPS = LOTS_ATTENDUS_DEFAUT.concat(['Divers / À classer']);
+let _reorgPlan = null;
+async function reorganiserParCorps(){
+  const ci = state.currentChantier, ch = ci !== null && ci !== undefined ? state.chantiers[ci] : null;
+  if (!ch || !(ch.lots || []).length){ showToast('⚠️ Ouvrez d’abord un projet qui a des lots'); return; }
+  const items = [];
+  ch.lots.forEach((l, li) => {
+    if ((l.postes || []).length) l.postes.forEach((p, pi) => items.push({ li, pi, txt: (l.nom || '') + ' › ' + (p.n || p.designation || '') + (p.q ? ' (' + p.q + ' ' + (p.u || '') + ')' : '') }));
+    else items.push({ li, pi: -1, txt: (l.nom || '') + ' (lot sans détail)' });
+  });
+  const box = document.getElementById('reorg-corps');
+  box.innerHTML = '<div style="padding:24px;text-align:center;color:var(--text2)">⏳ L’IA range les ' + items.length + ' postes par corps d’état…</div>';
+  document.getElementById('reorg-ok').disabled = true;
+  document.getElementById('modal-reorg').classList.add('open');
+  let rep = {};
+  try {
+    const res = await fetch(PROXY_URL, { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ model:'claude-sonnet-4-6', max_tokens:8000, metadata:{ user_id:'chiffrage-lot-par-lot' },
+      system: 'Tu es économiste de la construction en France. Tu ranges chaque poste d’un chiffrage dans UN corps d’état (lot), celui de l’artisan qui le réalise. Exemples : dépose de carrelage = Démolition ; chape ou dalle béton = Maçonnerie ; faïence et carrelage = Revêtements de sols ; WC, douche, lavabo = Plomberie ; radiateur sèche-serviettes électrique = Électricité ; cloison placo = Plâtrerie ; porte intérieure = Menuiseries intérieures ; fenêtre = Menuiseries extérieures. Lots possibles (numéro : nom) :\n' + LOTS_CORPS.map((n, i) => i + ' : ' + n).join('\n') + '\nRéponds UNIQUEMENT par un JSON {"r":{"<numéro du poste>":<numéro du lot>}} couvrant TOUS les postes.',
+      messages:[{ role:'user', content: items.map((x, i) => i + ' : ' + x.txt).join('\n') }] }) });
+    const d = await res.json(), txt = (d.content || []).filter(x => x.type === 'text').map(x => x.text).join('');
+    rep = (JSON.parse((txt.match(/\{[\s\S]*\}/) || ['{}'])[0]).r) || {};
+  } catch (e) { console.warn(e); box.innerHTML = '<div style="padding:20px;color:var(--red)">⚠ L’IA n’a pas répondu. Réessayez dans un instant.</div>'; return; }
+  const groupes = LOTS_CORPS.map(() => []);
+  items.forEach((x, i) => { let k = parseInt(rep[i], 10); if (!(k >= 0 && k < LOTS_CORPS.length)) k = LOTS_CORPS.length - 1; groupes[k].push(x); });
+  _reorgPlan = { ci, groupes, items };
+  box.innerHTML = groupes.map((g, k) => g.length ? '<div style="margin-bottom:12px"><div style="font-weight:600;margin-bottom:4px">' + esc_dpgf(LOTS_CORPS[k]) + ' <span style="color:var(--text2);font-weight:400">· ' + g.length + ' poste' + (g.length > 1 ? 's' : '') + '</span></div>' +
+    g.map(x => '<div style="font-size:12px;color:var(--text2);padding:2px 0 2px 12px">• ' + esc_dpgf(x.txt) + '</div>').join('') + '</div>' : '').join('');
+  document.getElementById('reorg-ok').disabled = false;
+}
+function appliquerReorganisation(){
+  const P = _reorgPlan; if (!P) return;
+  const ch = state.chantiers[P.ci]; if (!ch) return;
+  const anciens = ch.lots, nouveaux = [];
+  P.groupes.forEach((g, k) => {
+    if (!g.length) return;
+    const sources = [...new Set(g.map(x => x.li))], base = anciens[sources[0]] || {};
+    const unique = sources.length === 1 && g.every(x => x.pi >= 0) && g.length === (anciens[sources[0]].postes || []).length;
+    let lot;
+    if (unique) lot = Object.assign({}, base, { postes: base.postes.slice() });                 // lot déjà homogène : gardé tel quel (entreprise, devis…)
+    else if (g.length === 1 && g[0].pi < 0) lot = Object.assign({}, base);                     // lot sans détail
+    else {
+      const ents = [...new Set(sources.map(i => anciens[i].entreprise || '').filter(Boolean))];
+      lot = { postes: [], tva: base.tva != null ? base.tva : 20, statut: 'Chiffrage', prestation: base.prestation || 'std', marge: base.marge != null ? base.marge : 20,
+        notes: 'Regroupé par corps d’état depuis : ' + sources.map(i => anciens[i].nom || '').join(' ; ') };
+      if (ents.length === 1 && sources.every(i => anciens[i].entreprise === ents[0])) { lot.entreprise = ents[0]; if (sources.some(i => anciens[i].devisArtisan)) lot.devisArtisan = true; }
+      g.forEach(x => { if (x.pi >= 0) lot.postes.push(anciens[x.li].postes[x.pi]); else (anciens[x.li].postes || []).forEach(p => lot.postes.push(p)); });
+    }
+    lot.nom = LOTS_CORPS[k]; delete lot.ia; delete lot.ordre;
+    nouveaux.push(lot);
+  });
+  nouveaux.forEach((l, i) => { l.num = 'LOT ' + String(i + 1).padStart(2, '0'); });
+  ch.lots = nouveaux;
+  _reorgPlan = null; closeModal('modal-reorg');
+  saveState(); renderChiffrage();
+  showToast('✅ ' + nouveaux.length + ' lots par corps d’état — Ctrl+Z pour revenir en arrière');
+}
+window.reorganiserParCorps = reorganiserParCorps; window.appliquerReorganisation = appliquerReorganisation;
 function onIAChantierChange() {
   const val = document.getElementById('ia-dest-chantier').value;
   // Masquer le formulaire si un chantier existant est sélectionné
