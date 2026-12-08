@@ -7,6 +7,7 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 08/12/2026 — [Phénix Artisans] les devis déposés par les artisans sur leur fiche (DPGF chiffré en ligne ou devis joint) arrivent tout seuls dans « Offres reçues » (phenix_consult_sync.js, source 'consultation', mention « 🔗 Phénix Artisans »).
  04/12/2026 — [Mail envoyé par Phénix] « ② Relire et envoyer les mails » : une seule fenêtre avec tous les mails (un par destinataire, rendu réel avec lien bleu), cases à cocher, texte modifiable, un bouton « Envoyer ».
  04/12/2026 — [Rénovation IA] onglet retiré du menu ; bouton « Rénovation IA » dans Lots & Chiffrage : l'estimation est proposée directement dans le projet ouvert (y compris un projet créé depuis Dossier).
  04/12/2026 — [Mail envoyé par Phénix] dossier marché et liens de dates : chaque mail se relit dans Phénix puis part depuis contact@ (collection « mail », fonction envoyerMail) avec un lien cliquable et la signature Outlook ; « Ouvrir dans Outlook » reste possible.
@@ -563,6 +564,7 @@ if (window.parent !== window) {
 <script src="phenix_decennale.js"></script>
 <script src="phenix_pdf.js?v=20261204a"></script>
 <script src="phenix_contrat_ent.js?v=20261203"></script>
+<script src="phenix_consult_sync.js?v=20261208a"></script><!-- [Phénix Artisans 08/12/2026] devis déposés par les artisans → Offres reçues -->
 </head>
 <body>
 
@@ -2917,6 +2919,8 @@ async function chargerOffresArtisansEnAttente(){
   try {
     const { db, auth, collection, getDocs } = await _phenixFbRefs();
     if (!auth.currentUser) return;
+    // [Phénix Artisans 08/12/2026] d'abord, les devis déposés sur les fiches artisans rejoignent les offres (l'écoute ci-dessous les affiche)
+    try { if (window.PhenixConsultSync) window.PhenixConsultSync.synchroniser(); } catch(e){ console.warn('Phénix Artisans', e); }
     const snap = await getDocs(collection(db, 'phenix_chiffrage_import'));
     _appliquerOffresArtisans(snap, false);
   } catch(e){ console.warn('chargerOffresArtisansEnAttente error', e); }
@@ -3064,6 +3068,7 @@ function renderOffresArtisansList(){
         <div>
           <strong style="color:var(--nav)">${esc_dpgf(o.lot||'')} — ${esc_dpgf(o.artisan?.nom||'Artisan')}</strong>
           <span style="color:var(--text3);font-size:12px"> · ${o.chantierTitre ? 'pour "'+esc_dpgf(o.chantierTitre)+'"' : 'dossier à choisir'}</span>
+          ${o.source==='consultation' ? `<div style="font-size:12px;color:var(--text2);margin-top:2px">🔗 Phénix Artisans · reçu le ${new Date(o.recuLe||Date.now()).toLocaleDateString('fr-FR')}${o.totalHtDevis?' · '+fmt(o.totalHtDevis)+' € HT annoncés':''}${o.disponibilite?' · dispo : '+esc_dpgf(o.disponibilite):''}${o.pdf&&o.pdf.url?` · <a href="${esc_dpgf(o.pdf.url)}" target="_blank" rel="noopener" style="color:var(--accent)">Voir le devis</a>`:''}</div>` : ''}
           ${o.source==='mail' ? `<div style="font-size:12px;color:var(--text2);margin-top:2px">📧 Reçu par mail le ${new Date(o.recuLe||Date.now()).toLocaleDateString('fr-FR')}${o.numero?' · devis n° '+esc_dpgf(o.numero):''}${o.pdf&&o.pdf.url?` · <a href="${esc_dpgf(o.pdf.url)}" target="_blank" rel="noopener" style="color:var(--accent)">Voir le PDF</a>`:''}</div>` : ''}
           ${o.source==='mail' && o.raison ? `<div style="font-size:12px;color:#f0c674;margin-top:2px">⚠ ${esc_dpgf(o.raison)}</div>` : ''}
           ${o.source==='mail' && o.projetId && !state.chantiers.some(c=>String(c.projetId||'')===String(o.projetId)) ? `<div style="font-size:12px;color:var(--text3);margin-top:2px">Dossier proposé : « ${esc_dpgf(o.chantierTitre||'')} », pas encore de projet dans Chiffrage (rangez-le depuis la notification : le projet sera créé).</div>` : ''}
