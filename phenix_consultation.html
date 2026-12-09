@@ -13,6 +13,8 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
 ──────────────────────────────────────────────────────────────────────
+ 09/12/2026 — [Places (New)] Google : nouvelle clé Maps sur le projet Firebase Phénix (facturation active) ; recherche et fiches via Places API (New)
+   (l'ancienne Places API ne peut plus être activée et l'ancienne clé était sur un projet sans facturation : « REQUEST_DENIED »).
  09/12/2026 — [Avis Google] les entreprises venues de l'Annuaire ou d'Internet sont cherchées sur Google par leur nom et leur commune
    (et leurs autres noms) pour récupérer note, avis et téléphone ; fait aussi en arrière-plan sur les listes déjà faites.
  09/12/2026 — [Avis Google] la note et la synthèse des avis passent sur leur propre ligne, sous « commune · distance · source » ;
@@ -188,7 +190,7 @@ if (!window._fbc) {   // les tests injectent leur propre _fbc
 window._gReady = false;
 function initGoogleMaps(){ window._gReady = true; }
 </script>
-<script async defer src="https://maps.googleapis.com/maps/api/js?key=AIzaSyCAcWLVUGBBKyh2sq8bJwDFNQndsXF1bq4&libraries=places,geometry&language=fr&callback=initGoogleMaps"></script>
+<script async defer src="https://maps.googleapis.com/maps/api/js?key=AIzaSyA6etWtYPsdgYOH_Udz9xtwIgi8SY4ozzY&libraries=places,geometry&language=fr&loading=async&callback=initGoogleMaps"></script>
 <script>
 /* ═════════════════════════════ [Phénix Artisans] logique ═════════════════════════════ */
 'use strict';
@@ -607,18 +609,30 @@ async function geocoder(c){
   c.lat = pos.lat; c.lng = pos.lng; if (!c.commune && pos.commune) c.commune = pos.commune;
   return true;
 }
-function chercherGoogle(q, c, rayon){
-  return new Promise((ok) => {
-    if (!window._gReady || !window.google) return ok([]);
-    const svc = new google.maps.places.PlacesService(document.createElement('div'));
-    svc.textSearch({ query: q, location: new google.maps.LatLng(c.lat, c.lng), radius: (rayon || c.rayon || 30) * 1000, region: 'fr' }, (res, st) => ok(st === 'OK' && res ? res : []));
-  });
+/* [Places (New)] 09/12/2026 : l'ancienne « Places API » ne peut plus être activée (Google, oct. 2026) et l'ancienne clé était sur un projet
+   sans facturation. Recherche et fiches passent par Places API (New) (Place.searchByText / fetchFields), clé du projet Firebase Phénix.
+   Les résultats sont rendus au même format qu'avant (place_id, name, geometry.location, rating…) pour ne rien changer au reste. */
+let _Place = null;
+async function placeLib(){ if (_Place) return _Place; if (!window.google || !google.maps || !google.maps.importLibrary) return null; try { _Place = (await google.maps.importLibrary('places')).Place; } catch (e) { console.warn('Places', e); } return _Place; }
+async function chercherGoogle(q, c, rayon){
+  if (!window._gReady || !window.google) return [];
+  const Place = await placeLib(); if (!Place) return [];
+  try {
+    const { places } = await Place.searchByText({ textQuery: q, fields: ['id', 'displayName', 'formattedAddress', 'location', 'rating', 'userRatingCount', 'businessStatus'],
+      locationBias: { center: { lat: c.lat, lng: c.lng }, radius: Math.min(50000, (rayon || c.rayon || 30) * 1000) }, language: 'fr', region: 'fr', maxResultCount: 20 });
+    return (places || []).map((p) => ({ place_id: p.id, name: p.displayName || '', formatted_address: p.formattedAddress || '', geometry: { location: p.location },
+      rating: p.rating || 0, user_ratings_total: p.userRatingCount || 0, business_status: p.businessStatus || '' }));
+  } catch (e) { console.warn('Google (recherche)', e); return []; }
 }
-function details(pid){
-  return new Promise((ok) => {
-    const svc = new google.maps.places.PlacesService(document.createElement('div'));
-    svc.getDetails({ placeId: pid, fields: ['formatted_phone_number', 'international_phone_number', 'website', 'business_status', 'rating', 'user_ratings_total', 'reviews'] }, (p, s) => ok(s === 'OK' && p ? p : null));
-  });
+async function details(pid){
+  const Place = await placeLib(); if (!Place) return null;
+  try {
+    const p = new Place({ id: pid, requestedLanguage: 'fr' });
+    await p.fetchFields({ fields: ['nationalPhoneNumber', 'internationalPhoneNumber', 'websiteURI', 'businessStatus', 'rating', 'userRatingCount', 'reviews'] });
+    return { formatted_phone_number: p.nationalPhoneNumber || '', international_phone_number: p.internationalPhoneNumber || '', website: p.websiteURI || '',
+      business_status: p.businessStatus || '', rating: p.rating || 0, user_ratings_total: p.userRatingCount || 0,
+      reviews: (p.reviews || []).map((r) => ({ rating: r.rating, text: r.text || '' })) };
+  } catch (e) { console.warn('Google (fiche)', e); return null; }
 }
 /* [Phénix Artisans v2.3] Recherche combinée Annuaire + Google + Internet, STRICTEMENT dans le rayon choisi.
    Une entreprise hors rayon, ou dont on ne sait pas situer la commune, n'est jamais proposée. Pas d'élargissement automatique. */
