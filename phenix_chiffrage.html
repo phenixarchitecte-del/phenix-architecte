@@ -7,6 +7,9 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 09/12/2026 — [Pièces] dans le détail d'un lot : « Ajouter une pièce » ; les postes se regroupent par pièce (en-tête avec nom modifiable,
+   sous-total, « Poste dans cette pièce », retrait de la pièce sans perdre les postes) ; dans les PDF, contrats, DPGF et consultations,
+   la désignation devient « Pièce — poste ».
  09/12/2026 — [Lot par lot] la raison d’un échec de l’IA est affichée (ex. crédit API Anthropic épuisé).
  08/12/2026 — [Lot par lot] correctif : réponse de l’IA lue en flux (le proxy répond en streaming), d’où « L’IA n’a pas répondu ».
  08/12/2026 — [Lot par lot] bouton « Ranger par corps d’état » : l’IA range chaque poste dans le lot de l’artisan qui le réalise (Démolition, Maçonnerie,
@@ -892,6 +895,7 @@ if (window.parent !== window) {
                   <tr class="add-poste-row">
                     <td colspan="6">
                       <button class="btn btn-sm btn-outline" onclick="addPoste()"><i class="ti ti-plus" aria-hidden="true"></i>Ajouter un poste</button>
+                      <button class="btn btn-sm btn-outline" onclick="ajouterPiece()" title="Regrouper des postes par pièce (salle de bain, buanderie…)"><i class="ti ti-door" aria-hidden="true"></i>Ajouter une pièce</button>
                     </td>
                   </tr>
                 </tfoot>
@@ -3408,7 +3412,7 @@ function cctpInfoTexte(info){
 }
 function cctpLotTexte(l, i, avecPostes){
   let t = 'LOT ' + (i+1) + ' — ' + (l.num ? l.num + ' — ' : '') + (l.nom || '');
-  if (avecPostes) t += '\nPostes chiffrés (quantités de référence) :\n' + ((l.postes||[]).map(p => '- ' + (p.n||'') + ' (' + (p.q||0) + ' ' + (p.u||'') + ')').join('\n') || '- (aucun poste)');
+  if (avecPostes) t += '\nPostes chiffrés (quantités de référence) :\n' + ((l.postes||[]).map(p => '- ' + nomPoste(p) + ' (' + (p.q||0) + ' ' + (p.u||'') + ')').join('\n') || '- (aucun poste)');
   return t;
 }
 async function cctpAppel(userText){
@@ -3556,7 +3560,7 @@ function cctpModeleLot(c, l){
     '- Les avis techniques et les notices de pose des fabricants des produits mis en œuvre.',
     '## 3. Consistance des travaux',
     postes.length ? 'Le lot comprend la fourniture et la mise en œuvre des ouvrages suivants :' : 'Le détail des ouvrages figure dans la décomposition du prix (DPGF) du lot.',
-    ...postes.map(p => '- ' + String(p.n).replace(/\s+/g, ' ').trim() + qte(p)),
+    ...postes.map(p => '- ' + nomPoste(p).replace(/\s+/g, ' ').trim() + qte(p)),
     'Les quantités sont données à titre indicatif : l’entreprise les vérifie sur place et sur plans. Toutes les sujétions nécessaires au parfait achèvement des ouvrages sont réputées comprises dans son prix.',
     '## 4. Matériaux et fournitures',
     'Les matériaux et produits mis en œuvre, y compris les produits de traitement, sont neufs, conformes aux normes françaises et européennes en vigueur, porteurs du marquage CE lorsqu’il est obligatoire, titulaires des agréments ou certifications requis et autorisés à la vente et à l’usage en France. Leur choix, leur commande et leur conformité relèvent de la seule responsabilité de l’entreprise.',
@@ -3857,7 +3861,7 @@ function iaCCTPStart(data){
   job.promise = cctpGenerer({
     info:{ nom:(document.getElementById('ia-chantier-nom')||{}).value || p.description || '', type:p.type === 'neuf' ? 'Construction neuve' : (p.type === 'renovation' ? 'Rénovation' : ''),
            surface:p.surface_plancher || p.surface_concernee || '', notes:p.description || '' },
-    contexte:job.contexte, lots:lots.map(l => ({ num:l.num, nom:l.nom, postes:(l.postes||[]).map(x => ({ n:x.n, q:x.q, u:x.u })) })),
+    contexte:job.contexte, lots:lots.map(l => ({ num:l.num, nom:l.nom, postes:(l.postes||[]).map(x => ({ n:nomPoste(x), q:x.q, u:x.u })) })),
     general:true, idxs:lots.map((l,i) => i)
   }).then(r => { job.general = r.general; job.lots = r.lots; job.status = 'done'; })
     .catch(e => { job.status = 'error'; job.erreur = String(e.message||e).slice(0,80); })
@@ -4069,7 +4073,7 @@ function _ctSection(c, lot){
   const titreLot = (lot.num ? lot.num + ' — ' : '') + (lot.nom || '');
   const postes = (lot.postes || []).map(x => {
     const q = parseFloat(x.q) || 0, pu = parseFloat(x.puArtisan) || parseFloat(x.pu) || 0;
-    return '<tr><td>' + esc_dpgf(x.n) + '</td><td class="r">' + q + ' ' + esc_dpgf(x.u || '') + '</td><td class="r">' + fmt(pu) + ' €</td><td class="r">' + fmt(q * pu) + ' €</td></tr>';
+    return '<tr><td>' + esc_dpgf(nomPoste(x)) + '</td><td class="r">' + q + ' ' + esc_dpgf(x.u || '') + '</td><td class="r">' + fmt(pu) + ' €</td><td class="r">' + fmt(q * pu) + ' €</td></tr>';
   }).join('');
   const dureeTxt = p.dur + ' semaine' + (p.dur > 1 ? 's' : '');
   return `<section class="bloc"><div class="titre">Contrat d'engagement</div><div class="sous">${esc_dpgf(titreLot)}</div>
@@ -4142,7 +4146,7 @@ function _ctPdf(px, c, lot, premier){
   px.html(corps);
   px.signatures([{ titre: 'Pour l’entreprise', qualite: (ct.entreprise || '') + ' — « Lu et approuvé, bon pour engagement »' }, { titre: 'Pour Phénix-Architecture', qualite: 'Maxime Suchet' }]);
   if (ct.annexePostes) {
-    const postes = (lot.postes || []).map(x => { const q = parseFloat(x.q) || 0, pu = parseFloat(x.puArtisan) || parseFloat(x.pu) || 0; return { designation: x.n || '', qte: (String(q).replace('.', ',') + ' ' + (x.u || '')).trim(), pu: eur(pu), total: eur(q * pu), _t: q * pu }; });
+    const postes = (lot.postes || []).map(x => { const q = parseFloat(x.q) || 0, pu = parseFloat(x.puArtisan) || parseFloat(x.pu) || 0; return { designation: nomPoste(x), qte: (String(q).replace('.', ',') + ' ' + (x.u || '')).trim(), pu: eur(pu), total: eur(q * pu), _t: q * pu }; });
     px.saut(); px.section('Annexe 1 — Liste des postes', 30);
     px.tableauLots({ lots: [{ titre: (lot.num ? lot.num + ' — ' : '') + (lot.nom || ''), montant: eur(postes.reduce((a, p) => a + p._t, 0)), postes }], prix: true });
   }
@@ -5219,7 +5223,7 @@ async function confirmerExportAppelsOffres(){
 
   const dpgf = lots.map(lot => ({
     lot: (lot.num ? lot.num + ' — ' : '') + (lot.nom || ''),
-    postes: (lot.postes||[]).map(p => ({ designation: p.n||'', unite: p.u||'u', quantite: parseFloat(p.q)||0 }))
+    postes: (lot.postes||[]).map(p => ({ designation: nomPoste(p), unite: p.u||'u', quantite: parseFloat(p.q)||0 }))
   })).filter(d => d.postes.length);
 
   const payload = {
@@ -5524,7 +5528,24 @@ function renderPostes(){
   const tb=document.getElementById('postes-tbody');
   tb.innerHTML='';
   const nbPostes=(lot.postes||[]).length;
+  const avecPieces=(lot.postes||[]).some(p=>p.piece);   // [Pièces]
   (lot.postes||[]).forEach((p,pi)=>{
+    if(avecPieces && (pi===0 || (lot.postes[pi-1].piece||'')!==(p.piece||''))){
+      const groupe=[]; for(let k=pi;k<lot.postes.length && (lot.postes[k].piece||'')===(p.piece||'');k++) groupe.push(lot.postes[k]);
+      const st=groupe.reduce((t,x)=>t+(parseFloat(x.q)||0)*(parseFloat(x.puClient)||parseFloat(x.puArtisan)||parseFloat(x.pu)||0),0);
+      const th=document.createElement('tr'); th.className='piece-row';
+      th.innerHTML = p.piece
+        ? `<td colspan="8" style="padding:10px 6px 4px;border-top:2px solid var(--border)"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <i class="ti ti-door" aria-hidden="true" style="color:var(--accent)"></i>
+            <input type="text" value="${esc_dpgf(p.piece)}" onchange="renommerPiece(${pi},this.value)" title="Nom de la pièce" style="font-weight:700;min-width:180px">
+            <span style="color:var(--text3);font-size:12px">${groupe.length} poste${groupe.length>1?'s':''} · sous-total ${fmt(st)} € HT</span>
+            <span style="flex:1"></span>
+            <button class="btn btn-sm btn-outline" onclick="ajouterPosteDansPiece(${pi})"><i class="ti ti-plus" aria-hidden="true"></i>Poste dans cette pièce</button>
+            <button class="btn btn-sm btn-icon" onclick="retirerPiece(${pi})" title="Retirer la pièce (les postes restent)" aria-label="Retirer la pièce, les postes restent"><i class="ti ti-x" aria-hidden="true"></i></button>
+          </div></td>`
+        : `<td colspan="8" style="padding:10px 6px 4px;border-top:2px solid var(--border);font-weight:700;color:var(--text3)">Autres postes (sans pièce) · ${fmt(st)} € HT</td>`;
+      tb.appendChild(th);
+    }
     const artisan=parseFloat(p.puArtisan)||parseFloat(p.pu)||0;
     const client=parseFloat(p.puClient)||artisan;
     const q=parseFloat(p.q)||0;
@@ -5565,6 +5586,11 @@ function movePoste(pi, dir){
   const postes=lot.postes||[];
   const target=pi+dir;
   if(target<0||target>=postes.length) return;
+  // [Pièces] à la limite de deux pièces, le poste passe dans la pièce voisine au lieu de sauter par-dessus
+  if((postes[pi].piece||'')!==(postes[target].piece||'')){
+    if(postes[target].piece) postes[pi].piece=postes[target].piece; else delete postes[pi].piece;
+    renderPostes();computeLotTotal();saveLot(); return;
+  }
   [postes[pi], postes[target]] = [postes[target], postes[pi]];
   renderPostes();saveLot();
 }
@@ -5645,9 +5671,40 @@ function addPoste(){
   const lot=state.chantiers[state.currentChantier].lots[state.currentLot];
   if(!lot.postes)lot.postes=[];
   const marge=numOr(lot.marge,20)/100;
-  lot.postes.push({n:'Nouveau poste',q:1,u:'u',puArtisan:0,puClient:0,pu:0});
+  const der=lot.postes[lot.postes.length-1];   // [Pièces] le nouveau poste rejoint la dernière pièce
+  lot.postes.push(Object.assign({n:'Nouveau poste',q:1,u:'u',puArtisan:0,puClient:0,pu:0}, der&&der.piece?{piece:der.piece}:{}));
   renderPostes();computeLotTotal();saveLot();
 }
+
+/* [Pièces] 09/12/2026 — Maxime : dans un lot (ex. Plomberie de Tisset), regrouper les postes par pièce
+   (Salle de bain : douche, lavabo… ; Buanderie : lavabo + meuble…). Chaque poste porte le champ « piece » ;
+   les postes d'une même pièce se suivent, sous un en-tête avec le nom (modifiable) et le sous-total. */
+function _groupePiece(lot, pi){ const nom=(lot.postes[pi]||{}).piece||''; let a=pi,b=pi; while(a>0&&(lot.postes[a-1].piece||'')===nom)a--; while(b<lot.postes.length-1&&(lot.postes[b+1].piece||'')===nom)b++; return {a,b,nom}; }
+function ajouterPiece(){
+  const lot=state.chantiers[state.currentChantier].lots[state.currentLot];
+  const nom=(prompt('Nom de la pièce (ex. Salle de bain, Buanderie, Cuisine) :','')||'').trim(); if(!nom) return;
+  if(!lot.postes)lot.postes=[];
+  // un lot sans pièce : ses postes existants restent en « Autres postes » ; la nouvelle pièce s'ajoute à la fin
+  lot.postes.push({piece:nom,n:'Nouveau poste',q:1,u:'u',puArtisan:0,puClient:0,pu:0});
+  renderPostes();computeLotTotal();saveLot();
+  showToast('✓ Pièce « '+nom+' » ajoutée : complétez son premier poste');
+}
+function ajouterPosteDansPiece(pi){
+  const lot=state.chantiers[state.currentChantier].lots[state.currentLot]; const g=_groupePiece(lot,pi);
+  lot.postes.splice(g.b+1,0,{piece:g.nom,n:'Nouveau poste',q:1,u:'u',puArtisan:0,puClient:0,pu:0});
+  renderPostes();computeLotTotal();saveLot();
+}
+function renommerPiece(pi,val){
+  const lot=state.chantiers[state.currentChantier].lots[state.currentLot]; const g=_groupePiece(lot,pi); const nom=String(val||'').trim();
+  for(let k=g.a;k<=g.b;k++){ if(nom) lot.postes[k].piece=nom; else delete lot.postes[k].piece; }
+  renderPostes();saveLot();
+}
+function retirerPiece(pi){
+  const lot=state.chantiers[state.currentChantier].lots[state.currentLot]; const g=_groupePiece(lot,pi);
+  for(let k=g.a;k<=g.b;k++) delete lot.postes[k].piece;
+  renderPostes();saveLot();
+}
+window.ajouterPiece=ajouterPiece; window.ajouterPosteDansPiece=ajouterPosteDansPiece; window.renommerPiece=renommerPiece; window.retirerPiece=retirerPiece;
 
 function computeLotTotal(){
   const li=state.currentLot;
@@ -6432,7 +6489,7 @@ async function exportPDF(detaille){
   const qteTxt = (q,u) => (String(q).replace('.',',') + ' ' + (u||'u')).trim();
   let totalHT=0,totalTVA=0; const taux=new Set();
   const lots=(c.lots||[]).map(lot=>{
-    const postes=(lot.postes||[]).map(p=>{ const q=parseFloat(p.q)||0, pu=parseFloat(p.puClient)||parseFloat(p.pu)||0; return { designation:p.n||'', qte:qteTxt(q,p.u), pu:eur(pu), total:eur(q*pu), _t:q*pu }; });
+    const postes=(lot.postes||[]).map(p=>{ const q=parseFloat(p.q)||0, pu=parseFloat(p.puClient)||parseFloat(p.pu)||0; return { designation:nomPoste(p), qte:qteTxt(q,p.u), pu:eur(pu), total:eur(q*pu), _t:q*pu }; });
     const ht=postes.reduce((x,p)=>x+p._t,0), tva=parseFloat(lot.tva||20);
     totalHT+=ht; totalTVA+=ht*tva/100; taux.add(tva);
     return { titre:(lot.num?lot.num+' — ':'')+(lot.nom||'Lot'), montant:eur(ht), postes, _ht:ht, _tva:tva };
@@ -6521,6 +6578,8 @@ function dpgfRemplirLots(){
   if(!ctxEl.dataset.touched) ctxEl.value = c.notes || '';
   ctxEl.oninput = () => { ctxEl.dataset.touched = '1'; };
 }
+/* [Pièces] désignation d'un poste dans les documents : « Salle de bain — Fourniture et pose d'une douche… » */
+function nomPoste(p){ p = p || {}; return (p.piece ? String(p.piece).trim() + ' — ' : '') + (p.n || p.designation || ''); }
 function esc_dpgf(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 
 async function exportDPGF(){
@@ -6558,7 +6617,7 @@ async function exportDPGF(){
              { titre:'Maître d’œuvre — contractant général', lignes:['**Phénix-Architecture**', 'Maxime Suchet', '04 73 73 00 59 · contact@phenixarchitecte.fr'] }]);
   if (contexte) { px.section('Contexte et conception du projet', 16); px.texte(contexte); }
   px.section('Décomposition du prix global et forfaitaire', 40);
-  px.tableauLots({ lots: lots.map(lot => ({ titre: (lot.num ? lot.num + ' — ' : '') + (lot.nom || ''), postes: (lot.postes || []).map(p => ({ designation: p.n || '', qte: (String(parseFloat(p.q) || 0).replace('.', ',') + ' ' + (p.u || 'u')).trim() })) })),
+  px.tableauLots({ lots: lots.map(lot => ({ titre: (lot.num ? lot.num + ' — ' : '') + (lot.nom || ''), postes: (lot.postes || []).map(p => ({ designation: nomPoste(p), qte: (String(parseFloat(p.q) || 0).replace('.', ',') + ' ' + (p.u || 'u')).trim() })) })),
     prix: true, aRemplir: true, titres: { pu: 'PU HT', total: 'Total HT' }, reserveFin: 60 });
   px.cadreReponse('Cadre de réponse de l’entreprise', ['Entreprise / raison sociale', 'SIRET', 'Nom et qualité du signataire', 'Date']);
   px.texte('Document de consultation : le quantitatif est indicatif et non contractuel. Merci de vérifier les quantités et de nous signaler toute différence.', { taille: 8.5 });
@@ -6587,7 +6646,7 @@ async function exportLotPDF(){
              { titre:'Entreprise', lignes: entNom ? ['**' + entNom + '**'] : ['________________________', 'À compléter par vos soins'] }]);
   px.texte('Merci de vérifier les quantités ci-dessous, de renseigner vos prix unitaires et totaux HT, puis de nous retourner ce document signé.');
   px.section('Lot concerné', 40);
-  px.tableauLots({ lots: [{ titre: titreLot, postes: (lot.postes || []).map(p => ({ designation: p.n || '', qte: (String(parseFloat(p.q) || 0).replace('.', ',') + ' ' + (p.u || 'u')).trim() })) }],
+  px.tableauLots({ lots: [{ titre: titreLot, postes: (lot.postes || []).map(p => ({ designation: nomPoste(p), qte: (String(parseFloat(p.q) || 0).replace('.', ',') + ' ' + (p.u || 'u')).trim() })) }],
     prix: true, aRemplir: true, titres: { pu: 'PU HT', total: 'Total HT' }, reserveFin: 20 });
   px.totaux([{ libelle: 'TOTAL HT proposé', valeur: ' ', fort: true }]);
   px.zoneLibre('Remarques ou corrections de l’entreprise', 22);
@@ -9251,7 +9310,7 @@ function centDonnees(c, g){
     lots: g.lots.map(x => { const l = x.lot, ct = l.contrat || {};
       const it = interLot(l) || {};
       return { num:l.num, nom:l.nom, prixHt:centPrixLot(l), tva:numOr(l.tva, 20), semaine:ct.semaine, annee:ct.annee, duree:ct.duree || 1, debutJour:it.debut || '', finJour:it.fin || '',
-        postes:(l.postes || []).map(p => ({ n:p.n, q:parseFloat(p.q) || 0, u:p.u, pu:parseFloat(p.puArtisan) || parseFloat(p.pu) || 0 })) }; })
+        postes:(l.postes || []).map(p => ({ n:nomPoste(p), q:parseFloat(p.q) || 0, u:p.u, pu:parseFloat(p.puArtisan) || parseFloat(p.pu) || 0 })) }; })
   };
 }
 function centMode(v){
