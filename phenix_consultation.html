@@ -13,6 +13,8 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
 ──────────────────────────────────────────────────────────────────────
+ 09/12/2026 — [Avis Google] une fiche Google n'est rattachée que si elle est à moins de (rayon + 20 km) du chantier (homonymes éloignés refusés :
+   ex. « Eco Chauff' » à 345 km, « ABC Rénov'E » à 212 km).
  09/12/2026 — [Places (New)] Google : nouvelle clé Maps sur le projet Firebase Phénix (facturation active) ; recherche et fiches via Places API (New)
    (l'ancienne Places API ne peut plus être activée et l'ancienne clé était sur un projet sans facturation : « REQUEST_DENIED »).
  09/12/2026 — [Avis Google] les entreprises venues de l'Annuaire ou d'Internet sont cherchées sur Google par leur nom et leur commune
@@ -533,7 +535,8 @@ async function rattacherGoogle(liste, c){
     x.gCherche2 = true;
     for (const nom of [x.nom].concat(x.autresNoms || []).slice(0, 3)) {
       const r = await chercherGoogle((nom + ' ' + (x.ville || c.commune || '')).trim(), c, 60);
-      const p = r.find((g) => { const a = norm(g.name), b = norm(nom); return a && b && (a === b || a.includes(b) || b.includes(a) || nomsDe(x).some((n) => a.includes(n) || n.includes(a))); });
+      const loin = (g) => { const L = g.geometry && g.geometry.location; return !L || distKm(c.lat, c.lng, L.lat(), L.lng()) > (+c.rayon || 30) + 20; };   // homonyme éloigné : refusé
+      const p = r.find((g) => { if (loin(g)) return false; const a = norm(g.name), b = norm(nom); return a && b && (a === b || a.includes(b) || b.includes(a) || nomsDe(x).some((n) => a.includes(n) || n.includes(a))); });
       if (p) { x.pid = p.place_id; if (p.rating) { x.noteG = p.rating; x.avisG = p.user_ratings_total || 0; }
         x.srcs = [...new Set((x.srcs || []).concat(x.src !== 'google' ? ['google'] : []))]; return; }
     }
