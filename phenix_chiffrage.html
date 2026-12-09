@@ -7,6 +7,7 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 09/12/2026 — [Pièces] le bouton « Déplacer » d'un poste propose les pièces du lot (ou une nouvelle pièce, ou sans pièce) en plus des autres lots.
  09/12/2026 — [Pièces] dans le détail d'un lot : « Ajouter une pièce » ; les postes se regroupent par pièce (en-tête avec nom modifiable,
    sous-total, « Poste dans cette pièce », retrait de la pièce sans perdre les postes) ; dans les PDF, contrats, DPGF et consultations,
    la désignation devient « Pièce — poste ».
@@ -1578,12 +1579,12 @@ if (window.parent !== window) {
 
   <div class="modal-overlay" id="modal-deplacer-poste">
     <div class="modal" style="max-width:480px">
-      <div class="modal-title"><i class="ti ti-transfer" style="color:#4fa8f0;margin-right:8px" aria-hidden="true"></i>Déplacer ce poste vers un autre lot</div>
+      <div class="modal-title"><i class="ti ti-transfer" style="color:#4fa8f0;margin-right:8px" aria-hidden="true"></i>Déplacer ce poste</div>
       <div id="deplacer-poste-nom" style="font-size:13px;font-weight:600;color:var(--nav);margin-bottom:12px"></div>
       <select id="deplacer-poste-select" style="width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:6px;font-size:13px;font-family:inherit;background:var(--surface2);color:var(--text)">
-        <option value="">— Choisir le lot de destination —</option>
+        <option value="">— Choisir la pièce ou le lot —</option>
       </select>
-      <div style="font-size:12px;color:var(--text3);margin-top:8px">Le poste (quantité, prix artisan et prix client) est déplacé tel quel — il disparaît de ce lot et est ajouté à la fin de celui que vous choisissez.</div>
+      <div style="font-size:12px;color:var(--text3);margin-top:8px">Le poste (quantité, prix artisan et prix client) est déplacé tel quel, à la fin de la pièce ou du lot choisi.</div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
         <button class="btn btn-outline" onclick="closeModal('modal-deplacer-poste')">Annuler</button>
         <button class="btn btn-primary" onclick="confirmerDeplacerPoste()"><i class="ti ti-transfer" aria-hidden="true"></i>Déplacer</button>
@@ -5573,7 +5574,7 @@ function renderPostes(){
             <button class="btn btn-sm btn-icon" onclick="movePoste(${pi},-1)" ${pi===0?'disabled style="opacity:.3"':''} title="Monter" aria-label="Monter le poste"><i class="ti ti-chevron-up" aria-hidden="true" style="font-size:11px"></i></button>
             <button class="btn btn-sm btn-icon" onclick="movePoste(${pi},1)" ${pi===nbPostes-1?'disabled style="opacity:.3"':''} title="Descendre" aria-label="Descendre le poste"><i class="ti ti-chevron-down" aria-hidden="true" style="font-size:11px"></i></button>
           </span>
-          <button class="btn btn-sm btn-icon" onclick="ouvrirModalDeplacerPoste(${pi})" style="padding:3px 7px" title="Déplacer vers un autre lot" aria-label="Déplacer ce poste vers un autre lot"><i class="ti ti-transfer" aria-hidden="true" style="font-size:13px"></i></button>
+          <button class="btn btn-sm btn-icon" onclick="ouvrirModalDeplacerPoste(${pi})" style="padding:3px 7px" title="Déplacer vers une autre pièce ou un autre lot" aria-label="Déplacer ce poste vers une autre pièce ou un autre lot"><i class="ti ti-transfer" aria-hidden="true" style="font-size:13px"></i></button>
           <button class="btn btn-sm btn-danger" onclick="deletePoste(${pi})" style="padding:3px 7px" title="Supprimer le poste" aria-label="Supprimer le poste"><i class="ti ti-trash" aria-hidden="true" style="font-size:13px"></i></button>
         </div>
       </td>`;
@@ -5600,19 +5601,23 @@ window.movePoste = movePoste;
 let _posteADeplacer = null;
 
 function ouvrirModalDeplacerPoste(pi){
+  // [Pièces] 09/12/2026 : le même bouton déplace vers une autre pièce de ce lot OU vers un autre lot
   const ci=state.currentChantier, li=state.currentLot;
   const lot=state.chantiers[ci].lots[li];
   const poste=lot.postes[pi];
   if(!poste) return;
-  const autresLots = state.chantiers[ci].lots
-    .map((l,i)=>({l,i}))
-    .filter(x=>x.i!==li);
-  if(!autresLots.length){ showToast('⚠️ Ce chantier n\'a pas d\'autre lot'); return; }
+  const pieces=[...new Set((lot.postes||[]).map(p=>p.piece).filter(Boolean))].filter(n=>n!==poste.piece);
+  const autresLots = state.chantiers[ci].lots.map((l,i)=>({l,i})).filter(x=>x.i!==li);
   _posteADeplacer = pi;
-  document.getElementById('deplacer-poste-nom').textContent = poste.n || 'Poste sans nom';
+  document.getElementById('deplacer-poste-nom').textContent = nomPoste(poste) || 'Poste sans nom';
   const sel=document.getElementById('deplacer-poste-select');
-  sel.innerHTML = '<option value="">— Choisir le lot de destination —</option>'
-    + autresLots.map(x=>`<option value="${x.i}">${esc_dpgf(x.l.num?x.l.num+' — ':'')}${esc_dpgf(x.l.nom)}</option>`).join('');
+  sel.innerHTML = '<option value="">— Choisir la pièce ou le lot —</option>'
+    + '<optgroup label="Pièce dans ce lot">'
+    + pieces.map(n=>`<option value="p:${esc_dpgf(n)}">${esc_dpgf(n)}</option>`).join('')
+    + '<option value="new">＋ Nouvelle pièce…</option>'
+    + (poste.piece ? '<option value="p:">Sans pièce</option>' : '')
+    + '</optgroup>'
+    + (autresLots.length ? '<optgroup label="Autre lot">' + autresLots.map(x=>`<option value="l:${x.i}">${esc_dpgf(x.l.num?x.l.num+' — ':'')}${esc_dpgf(x.l.nom)}</option>`).join('') + '</optgroup>' : '');
   document.getElementById('modal-deplacer-poste').classList.add('open');
 }
 window.ouvrirModalDeplacerPoste = ouvrirModalDeplacerPoste;
@@ -5621,13 +5626,27 @@ function confirmerDeplacerPoste(){
   const ci=state.currentChantier, li=state.currentLot;
   if(_posteADeplacer===null) return;
   const sel=document.getElementById('deplacer-poste-select');
-  if(!sel.value){ showToast('⚠️ Choisissez un lot de destination'); return; }
-  const liCible=parseInt(sel.value);
+  if(!sel.value){ showToast('⚠️ Choisissez une pièce ou un lot'); return; }
   const lotSource=state.chantiers[ci].lots[li];
+  // [Pièces] vers une pièce de ce lot : le poste rejoint la fin de cette pièce
+  if(sel.value==='new' || sel.value.startsWith('p:')){
+    let nom = sel.value==='new' ? (prompt('Nom de la nouvelle pièce :','')||'').trim() : sel.value.slice(2);
+    if(sel.value==='new' && !nom) return;
+    const [poste]=lotSource.postes.splice(_posteADeplacer,1);
+    if(nom) poste.piece=nom; else delete poste.piece;
+    let k=-1; lotSource.postes.forEach((p,i)=>{ if((p.piece||'')===(nom||'')) k=i; });
+    if(k>=0) lotSource.postes.splice(k+1,0,poste); else lotSource.postes.push(poste);
+    _posteADeplacer=null; closeModal('modal-deplacer-poste');
+    renderPostes(); computeLotTotal(); saveLot();
+    showToast('✓ Poste déplacé vers ' + (nom ? '« '+nom+' »' : 'les postes sans pièce'));
+    return;
+  }
+  const liCible=parseInt(sel.value.slice(2));
   const lotCible=state.chantiers[ci].lots[liCible];
   const [poste]=lotSource.postes.splice(_posteADeplacer,1);
   if(!lotCible.postes) lotCible.postes=[];
-  lotCible.postes.push(poste);
+  let k=-1; if(poste.piece) lotCible.postes.forEach((p,i)=>{ if(p.piece===poste.piece) k=i; });   // même pièce dans le lot cible : à sa suite
+  if(k>=0) lotCible.postes.splice(k+1,0,poste); else lotCible.postes.push(poste);
   _posteADeplacer=null;
   closeModal('modal-deplacer-poste');
   saveState();
@@ -5635,8 +5654,6 @@ function confirmerDeplacerPoste(){
   computeLotTotal();
   if(typeof renderLotsTableOrCards === "function") renderLotsTableOrCards(); else renderLotsTable();
   renderChantierGrid();
-  // On reste sur le détail du lot source : on re-masque la liste des lots
-  // qui vient d'être rafraîchie en arrière-plan (même logique que saveLot()).
   const tableWrap = document.getElementById('lots-table-wrap');
   const mobileCards = document.getElementById('lots-cards-mobile');
   if(tableWrap) tableWrap.style.display = 'none';
