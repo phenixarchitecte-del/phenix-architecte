@@ -7,6 +7,7 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 09/12/2026 — [Lot par lot] la raison d’un échec de l’IA est affichée (ex. crédit API Anthropic épuisé).
  08/12/2026 — [Lot par lot] correctif : réponse de l’IA lue en flux (le proxy répond en streaming), d’où « L’IA n’a pas répondu ».
  08/12/2026 — [Lot par lot] bouton « Ranger par corps d’état » : l’IA range chaque poste dans le lot de l’artisan qui le réalise (Démolition, Maçonnerie,
    Charpente, Couverture, Menuiseries ext./int., Électricité, Plomberie, Chauffage, Plâtrerie, Revêtements de sols, Peinture…) ; aperçu, puis « Appliquer » ;
@@ -7540,10 +7541,10 @@ async function reorganiserParCorps(){
     const res = await fetch(PROXY_URL, { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ model:'claude-sonnet-4-6', max_tokens:8000, metadata:{ user_id:'chiffrage-lot-par-lot' },
       system: 'Tu es économiste de la construction en France. Tu ranges chaque poste d’un chiffrage dans UN corps d’état (lot), celui de l’artisan qui le réalise. Exemples : dépose de carrelage = Démolition ; chape ou dalle béton = Maçonnerie ; faïence et carrelage = Revêtements de sols ; WC, douche, lavabo = Plomberie ; radiateur sèche-serviettes électrique = Électricité ; cloison placo = Plâtrerie ; porte intérieure = Menuiseries intérieures ; fenêtre = Menuiseries extérieures. Lots possibles (numéro : nom) :\n' + LOTS_CORPS.map((n, i) => i + ' : ' + n).join('\n') + '\nRéponds UNIQUEMENT par un JSON {"r":{"<numéro du poste>":<numéro du lot>}} couvrant TOUS les postes.',
       messages:[{ role:'user', content: items.map((x, i) => i + ' : ' + x.txt).join('\n') }] }) });
-    if (!res.ok) throw new Error('Proxy HTTP ' + res.status);
+    if (!res.ok) { let m = 'Proxy HTTP ' + res.status; try { const d = await res.json(); m = (d.error && d.error.message) || m; } catch (er) {} throw new Error(m); }
     const txt = await lireFluxAnthropic(res);   // le proxy répond en flux (streaming)
     rep = (JSON.parse((txt.replace(/```json|```/g,'').match(/\{[\s\S]*\}/) || ['{}'])[0]).r) || {};
-  } catch (e) { console.warn(e); box.innerHTML = '<div style="padding:20px;color:var(--red)">⚠ L’IA n’a pas répondu. Réessayez dans un instant.</div>'; return; }
+  } catch (e) { console.warn(e); const m = String(e.message || e); box.innerHTML = '<div style="padding:20px;color:var(--red)">⚠ L’IA n’a pas répondu' + (/credit|balance|billing/i.test(m) ? ' : crédit API Anthropic épuisé (console.anthropic.com › Billing).' : ' (' + esc_dpgf(m.slice(0, 160)) + '). Réessayez dans un instant.') + '</div>'; return; }
   const groupes = LOTS_CORPS.map(() => []);
   items.forEach((x, i) => { let k = parseInt(rep[i], 10); if (!(k >= 0 && k < LOTS_CORPS.length)) k = LOTS_CORPS.length - 1; groupes[k].push(x); });
   _reorgPlan = { ci, groupes, items };

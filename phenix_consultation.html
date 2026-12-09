@@ -13,6 +13,9 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
 ──────────────────────────────────────────────────────────────────────
+ 09/12/2026 — [IA indisponible] délai maximum sur chaque appel à l'IA ; si le serveur d'IA répond par une erreur (ex. crédit API Anthropic épuisé),
+   la recherche se termine avec l'Annuaire et Google et affiche la raison ; synthèse des avis faite avant la recherche des mails ;
+   sauvegarde nettoyée des valeurs vides (Firestore refuse « undefined »).
  08/12/2026 — [Avis Google] sous le nom de chaque entreprise, une phrase de synthèse de ses avis Google (IA, 5 avis au plus de la fiche Google)
    avec la note ; le texte des avis n'est pas conservé.
  08/12/2026 — [Contact rapide] sur chaque ligne d'artisan : ✉ Mail, 💬 SMS (pré-remplis, relus avant l'envoi, lien personnel créé à l'envoi) et 📞 Appeler.
@@ -321,7 +324,7 @@ $('lg-ok').onclick = async () => { try { await window._fbcLogin($('lg-mail').val
 
 async function sauver(c, champs){
   const F = window._fbc; c.majLe = Date.now(); if (champs) Object.assign(c, champs);
-  const copie = Object.assign({}, c); delete copie._id;
+  const copie = JSON.parse(JSON.stringify(c)); delete copie._id;   // [IA indisponible] Firestore refuse les valeurs « undefined »
   try { await F.ecrire(COL, c._id, copie); } catch (e) { console.warn(e); toast('⚠ Enregistrement impossible : ' + (e.code || e.message)); }
 }
 
@@ -508,21 +511,20 @@ async function resumerAvis(liste, dire){
   if (avec.length) {
     dire('⏳ Synthèse des avis Google…');
     try {
-      const res = await fetch(PROXY, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 2500, metadata: { user_id: 'artisans-avis' },
+      const res = await fetchProxy({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 2500, metadata: { user_id: 'artisans-avis' },
         system: 'Pour chaque entreprise artisanale, résume ses avis clients Google en UNE phrase courte (20 mots au plus), en français, factuelle et nuancée : ce qui revient le plus (qualité, délais, propreté, prix, communication), et un point faible s\'il est cité plusieurs fois. N\'invente rien au-delà des avis. Réponds UNIQUEMENT par un JSON {"s":{"<numéro>":"phrase"}}.',
         messages: [{ role: 'user', content: avec.map((x, i) => '#' + i + ' ' + x.nom + ' (note ' + (x.noteG || '?') + '/5, ' + (x.avisG || 0) + ' avis)\n' + x._avis.join('\n')).join('\n\n') }] }) });
       if (res.ok) { const txt = await lireReponseIA(res); let o = {}; try { o = JSON.parse((txt.replace(/```json|```/g, '').match(/\{[\s\S]*\}/) || ['{}'])[0]); } catch (e) {}
         avec.forEach((x, i) => { const p = (o.s || {})[i]; if (p) x.syntheseAvis = String(p).slice(0, 220); }); }
     } catch (e) { console.warn('avis', e); }
   }
-  liste.forEach((x) => { delete x._avis; });   // le texte des avis n'est pas conservé
 }
 async function enrichirIA(cands, c, l, dire){
   const lots = []; for (let i = 0; i < cands.length; i += 6) lots.push(cands.slice(i, i + 6));
   let fait = 0;
   const unLot = async (g) => {
     try {
-      const res = await fetch(PROXY, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 3000, metadata: { user_id: 'artisans-coordonnees' },
+      const res = await fetchProxy({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 3000, metadata: { user_id: 'artisans-coordonnees' },
         tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 8 }],
         system: 'Tu retrouves sur Internet les coordonnées PUBLIÉES d\'entreprises artisanales françaises (site de l\'entreprise, Pages Jaunes, Facebook, Societe.com, Pappers, annuaires). Pour chacune : téléphone (et mobile s\'il est publié), e-mail, site, nom du dirigeant, autres noms sous lesquels elle apparaît (nom commercial, raison sociale, nom du gérant). Si deux entrées de la liste sont la même entreprise (même gérant, même téléphone, même SIRET), indique-le dans "meme". Tu n\'inventes JAMAIS : champ vide si tu ne l\'as pas lu sur une page. Réponds UNIQUEMENT par un JSON {"e":[{"i":0,"tel":"","mobile":"","email":"","site":"","dirigeant":"","autresNoms":[],"meme":null,"source":""}]}.',
         messages: [{ role: 'user', content: 'Métier : ' + (l.metier || l.nom) + '\n' + g.map((x, j) => j + ' : ' + x.nom + ' — ' + (x.ville || '') + (x.tel ? ' — tél. connu ' + x.tel : '') + (x.site ? ' — site ' + x.site : '')).join('\n') }] }) });
@@ -599,7 +601,7 @@ async function situerVille(ville, c){
 async function chercherWeb(l, c, rayon, mots){
   // Recherche Internet (Pages Jaunes, sites, annuaires publics) par l'IA : jamais de coordonnée inventée.
   try {
-    const res = await fetch(PROXY, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 2500, metadata: { user_id: 'artisans-recherche' },
+    const res = await fetchProxy({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 2500, metadata: { user_id: 'artisans-recherche' },
       tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 4 }],
       system: 'Tu cherches sur Internet (Pages Jaunes, sites d\'entreprises, annuaires publics, Societe.com) des entreprises artisanales françaises EN ACTIVITÉ d\'un métier donné, situées à moins d\'un rayon donné autour d\'une commune. Tu ne gardes que les entreprises dont la commune du siège est écrite sur une page. Tu n\'inventes JAMAIS un nom, un téléphone ou un mail : champ vide si tu ne l\'as pas lu. Réponds UNIQUEMENT par un JSON {"entreprises":[{"nom":"","ville":"","cp":"","tel":"","email":"","site":"","source":"url"}]} (15 au maximum).',
       messages: [{ role: 'user', content: 'Métier : ' + (l.metier && l.metier !== 'Autre' ? l.metier : l.nom) + ' (' + mots + ')\nCommune du chantier : ' + (c.commune || '') + (c.adresse ? ' (' + c.adresse + ')' : '') + '\nRayon : ' + rayon + ' km' }] }) });
@@ -612,6 +614,7 @@ async function chercherWeb(l, c, rayon, mots){
 async function detecter(lk){
   const c = C(), l = c.lots.find((x) => x.key === lk); if (!l) return;
   const st = $('st-' + lk), dire = (t) => { if (st) st.textContent = t; };
+  S.iaErreur = '';
   const rayon = +c.rayon || 30;
   dire('⏳ Recherche des entreprises à ' + rayon + ' km autour de ' + (c.commune || 'chantier') + '…');
   await attendreGoogle(8000);
@@ -658,9 +661,9 @@ async function detecter(lk){
   // 5. Doublons regroupés, puis téléphone ET mail cherchés sur Internet pour chaque entreprise qui en manque, puis nouveau regroupement
   let liste = dedoublonner(res.filter((x) => !x.ferme && !bloque(x))).sort((a, b) => ((b.fav ? 1 : 0) - (a.fav ? 1 : 0)) || (a.distKm - b.distKm)).slice(0, 24);
   const manque = liste.filter((x) => !x.email || !estMobile(x.tel));
-  if (manque.length) await enrichirIA(manque, c, l, dire);
-  liste = dedoublonner(liste).filter((x) => !bloque(x));
-  await resumerAvis(liste, dire);   // [Avis Google] une phrase de synthèse sous le nom
+  try { await resumerAvis(liste, dire); } catch (e) { console.warn(e); }   // [Avis Google] avant les mails : ne dépend que de Google
+  if (manque.length && !S.iaErreur) { try { await enrichirIA(manque, c, l, dire); } catch (e) { console.warn(e); } }
+  liste = dedoublonner(liste).filter((x) => !bloque(x)); liste.forEach((x) => { delete x._avis; });
   liste.sort((a, b) => ((b.fav ? 1 : 0) - (a.fav ? 1 : 0)) || (a.distKm - b.distKm));
   // rien n'est coché d'office (c'est Maxime qui choisit) ; on garde les choix déjà faits
   const avant = (c.artisans || {})[lk] || [];
@@ -671,6 +674,7 @@ async function detecter(lk){
   l.rayonEff = rayon; l.horsRayon = horsAnn; l.nbJoignables = liste.filter((x) => x.email || estMobile(x.tel)).length;
   await sauver(c);
   if (S.etape === 'artisans') rendreEtape(); else dire('');
+  if (S.iaErreur) { const st2 = $('st-' + lk); if (st2) st2.textContent = messageIA(); toast(messageIA(), 8000); return; }
   toast(liste.length ? liste.length + ' entreprise' + (liste.length > 1 ? 's' : '') + ' à moins de ' + rayon + ' km pour ' + l.nom : 'Aucune entreprise à moins de ' + rayon + ' km pour ' + l.nom + ' : augmentez le rayon à l\'étape 1', 4500);
 }
 function etapeArtisans(z){
@@ -759,18 +763,28 @@ function contactRapide(lk, i, canal){
     } catch (er) { console.warn(er); b.disabled = false; toast('⚠ Envoi impossible : ' + (er.code || er.message)); }
   };
 }
+/* [IA indisponible] chaque appel à l'IA a un délai maximum et, si le serveur répond par une erreur (ex. crédit API Anthropic épuisé),
+   la raison est retenue pour être affichée ; la recherche se termine quand même avec ce qu'elle a trouvé. */
+async function fetchProxy(opts, ms){
+  let res;
+  try { res = await fetch(PROXY, Object.assign({}, opts, { signal: AbortSignal.timeout ? AbortSignal.timeout(ms || 90000) : undefined })); }
+  catch (e) { S.iaErreur = e.name === 'TimeoutError' || e.name === 'AbortError' ? 'l\'IA a mis trop de temps à répondre' : 'serveur d\'IA injoignable'; throw e; }
+  if (!res.ok) { let m = 'HTTP ' + res.status; try { const d = await res.clone().json(); m = (d.error && (d.error.message || d.error.type)) || m; } catch (e) {} S.iaErreur = /credit|balance|billing/i.test(m) ? 'crédit API Anthropic épuisé' : m; }
+  return res;
+}
+function messageIA(){ return S.iaErreur ? '⚠ IA indisponible (' + S.iaErreur + ') : résultats Annuaire et Google seulement, sans recherche Internet ni synthèse des avis.' : ''; }
 /* [IA en flux] le proxy Phénix répond en flux (streaming SSE) : on lit le texte qu'il soit en flux ou en JSON d'un bloc */
 async function lireReponseIA(res){
   const brut = await res.text();
   if (/^\s*\{/.test(brut)) { try { const d = JSON.parse(brut); if (d.error) throw new Error(d.error.message || 'erreur IA'); return (d.content || []).filter((x) => x.type === 'text').map((x) => x.text).join(''); } catch (e) { if (/erreur IA|message/.test(e.message)) throw e; } }
   let t = '';
-  brut.split('\n').forEach((l) => { l = l.trim(); if (!l.startsWith('data:')) return; try { const e = JSON.parse(l.slice(5).trim()); if (e.type === 'content_block_delta' && e.delta && e.delta.type === 'text_delta') t += e.delta.text; if (e.type === 'error') throw new Error((e.error && e.error.message) || 'erreur IA'); } catch (er) { if (/erreur IA/.test(er.message)) throw er; } });
+  brut.split('\n').forEach((l) => { l = l.trim(); if (!l.startsWith('data:')) return; try { const e = JSON.parse(l.slice(5).trim()); if (e.type === 'content_block_delta' && e.delta && e.delta.type === 'text_delta') t += e.delta.text; if (e.type === 'error') { const m = (e.error && e.error.message) || 'erreur IA'; S.iaErreur = /credit|balance|billing/i.test(m) ? 'crédit API Anthropic épuisé' : m; throw new Error('erreur IA : ' + m); } } catch (er) { if (/erreur IA/.test(er.message)) throw er; } });
   return t;
 }
 async function trouverMail(a, b){
   b.disabled = true; b.textContent = '✨ Recherche…';
   try {
-    const res = await fetch(PROXY, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 800, metadata: { user_id: 'artisans-mail' },
+    const res = await fetchProxy({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 800, metadata: { user_id: 'artisans-mail' },
       tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }],
       system: 'Tu cherches l\'adresse e-mail professionnelle PUBLIÉE d\'une entreprise artisanale française (site de l\'entreprise, Pages Jaunes, annuaire officiel). Tu n\'inventes JAMAIS une adresse : si tu ne la trouves pas écrite telle quelle sur une page, réponds email vide. Réponds UNIQUEMENT par un JSON {"email":"","source":"url de la page"}.',
       messages: [{ role: 'user', content: 'Entreprise : ' + a.nom + '\nCommune : ' + (a.ville || '') + (a.site ? '\nSite : ' + a.site : '') + (a.tel ? '\nTéléphone : ' + a.tel : '') }] }) });
