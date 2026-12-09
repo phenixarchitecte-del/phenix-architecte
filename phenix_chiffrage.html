@@ -7,6 +7,9 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 09/12/2026 — [Pièces IA] le chiffrage par IA (plans, rénovation, sans plan) range les postes par pièce dès que le descriptif ou les plans
+   nomment des pièces (champ « piece », même nom d'un lot à l'autre) ; l'aperçu l'affiche et l'import le garde. « Ajouter une pièce »
+   propose d'office les pièces déjà utilisées dans les autres lots du projet (plusieurs à la fois).
  09/12/2026 — [Pièces] le bouton « Déplacer » d'un poste propose les pièces du lot (ou une nouvelle pièce, ou sans pièce) en plus des autres lots.
  09/12/2026 — [Pièces] dans le détail d'un lot : « Ajouter une pièce » ; les postes se regroupent par pièce (en-tête avec nom modifiable,
    sous-total, « Poste dans cette pièce », retrait de la pièce sans perdre les postes) ; dans les PDF, contrats, DPGF et consultations,
@@ -5699,12 +5702,17 @@ function addPoste(){
 function _groupePiece(lot, pi){ const nom=(lot.postes[pi]||{}).piece||''; let a=pi,b=pi; while(a>0&&(lot.postes[a-1].piece||'')===nom)a--; while(b<lot.postes.length-1&&(lot.postes[b+1].piece||'')===nom)b++; return {a,b,nom}; }
 function ajouterPiece(){
   const lot=state.chantiers[state.currentChantier].lots[state.currentLot];
-  const nom=(prompt('Nom de la pièce (ex. Salle de bain, Buanderie, Cuisine) :','')||'').trim(); if(!nom) return;
+  // [Pièces] les pièces déjà utilisées dans les autres lots du projet sont proposées d'office (plusieurs à la fois, séparées par des virgules)
+  const ici=new Set((lot.postes||[]).map(p=>p.piece).filter(Boolean));
+  const projet=[]; (state.chantiers[state.currentChantier].lots||[]).forEach(l=>(l.postes||[]).forEach(p=>{ if(p.piece && !projet.includes(p.piece)) projet.push(p.piece); }));
+  const proposees=projet.filter(n=>!ici.has(n));
+  const rep=prompt(proposees.length ? 'Pièces du projet à ajouter dans ce lot (séparées par des virgules) :' : 'Nom de la pièce, ou plusieurs séparées par des virgules (ex. Salle de bain, Buanderie, Couloir) :', proposees.join(', '));
+  const noms=[...new Set(String(rep||'').split(',').map(x=>x.trim()).filter(Boolean))].filter(n=>!ici.has(n)); if(!noms.length) return;
   if(!lot.postes)lot.postes=[];
-  // un lot sans pièce : ses postes existants restent en « Autres postes » ; la nouvelle pièce s'ajoute à la fin
-  lot.postes.push({piece:nom,n:'Nouveau poste',q:1,u:'u',puArtisan:0,puClient:0,pu:0});
+  // un lot sans pièce : ses postes existants restent en « Autres postes » ; les nouvelles pièces s'ajoutent à la fin
+  noms.forEach(nom=>lot.postes.push({piece:nom,n:'Nouveau poste',q:1,u:'u',puArtisan:0,puClient:0,pu:0}));
   renderPostes();computeLotTotal();saveLot();
-  showToast('✓ Pièce « '+nom+' » ajoutée : complétez son premier poste');
+  showToast('✓ ' + (noms.length>1 ? noms.length+' pièces ajoutées' : 'Pièce « '+noms[0]+' » ajoutée') + ' : complétez leurs postes');
 }
 function ajouterPosteDansPiece(pi){
   const lot=state.chantiers[state.currentChantier].lots[state.currentLot]; const g=_groupePiece(lot,pi);
@@ -7497,7 +7505,7 @@ Pour les PU, utilise ces tarifs de référence Auvergne 2025 (std) :
 - Porte int : 450 €/u, Carrelage sol : 70 €/m², Parquet : 48 €/m²
 - Peinture murs : 20 €/m², Enduit façade : 38 €/m²
 Les pu_client = pu_artisan × 1.20 (marge 20% par défaut).
-Sois précis et exhaustif. Si une valeur n'est pas lisible sur le plan, estime-la de façon cohérente.`;
+Sois précis et exhaustif. Si une valeur n'est pas lisible sur le plan, estime-la de façon cohérente.\nPIÈCES (obligatoire dès que le descriptif ou les plans nomment des pièces — ex. rénovation partielle : salle de bain, buanderie, couloir…) : dans CHAQUE lot, chaque poste porte le champ "piece" avec le nom exact de la pièce concernée (ex. {"piece":"Salle de bain","n":"Fourniture et pose d'une douche avec receveur","q":1,"u":"u","pu_artisan":0,"pu_client":0}) ; les postes d'une même pièce se suivent dans le lot, dans l'ordre des pièces du descriptif ; utilise toujours le même nom de pièce d'un lot à l'autre ; un poste commun à plusieurs pièces ou à tout le logement a "piece":"" et vient en tête du lot. Ne chiffre que les pièces concernées par les travaux.`;
 
   try {
     const contentPayload = isPdf ? [
@@ -7749,6 +7757,7 @@ function confirmerImportIA() {
       return {
         n: String(p.n||'').replace(/^[\s]*[-•*–—]+[\s]*/, '').trim(),
         q: parseFloat(document.getElementById('iap-q-'+li+'-'+pi)?.value) || parseFloat(p.q) || 0,
+        ...(String(p.piece||'').trim() ? { piece: String(p.piece).trim() } : {}),   // [Pièces] rangement par pièce proposé par l'IA
         u: p.u || 'u',
         // Pas de marge appliquée automatiquement à l'import IA : prix de
         // vente = prix d'achat par défaut. La marge se règle manuellement
@@ -8039,7 +8048,7 @@ function _ouvrirModalResultats(data) {
         </div>
         ${postes.map((p,pi) => `
         <div class="ia-poste-row" style="grid-template-columns:1fr 60px 40px 90px;">
-          <div style="font-size:12px;color:var(--text)">${p.n}</div>
+          <div style="font-size:12px;color:var(--text)">${p.piece ? '<strong>' + esc_dpgf(p.piece) + '</strong> — ' : ''}${p.n}</div>
           <input type="number" value="${p.q}" min="0" step="0.1" id="iap-q-${li}-${pi}" oninput="recalcIAPoste(${li},${pi})">
           <div style="text-align:center;font-size:11px;color:var(--text3)">${p.u}</div>
           <input type="number" value="${p.pu_artisan||0}" min="0" step="1" id="iap-pa-${li}-${pi}" oninput="recalcIAPoste(${li},${pi})">
@@ -8734,7 +8743,7 @@ LOTS RÉNOVATION (uniquement ceux avec travaux réels) :
 LOT 01 Démolitions/Déconstruction · LOT 02 Gros œuvre/Ouvertures/IPN · LOT 03 Cloisons/Distribution
 LOT 04 Menuiseries intérieures · LOT 05 Menuiseries extérieures · LOT 06 Plomberie/Sanitaires
 LOT 07 Électricité · LOT 08 Revêtements de sol · LOT 09 Carrelage mural/Faïence
-LOT 10 Peinture/Finitions · LOT 11 Escalier · LOT 12 Isolation · LOT 13 Nettoyage/Divers`;
+LOT 10 Peinture/Finitions · LOT 11 Escalier · LOT 12 Isolation · LOT 13 Nettoyage/Divers\nPIÈCES (obligatoire dès que le descriptif ou les plans nomment des pièces — ex. rénovation partielle : salle de bain, buanderie, couloir…) : dans CHAQUE lot, chaque poste porte le champ "piece" avec le nom exact de la pièce concernée (ex. {"piece":"Salle de bain","n":"Fourniture et pose d'une douche avec receveur","q":1,"u":"u","pu_artisan":0,"pu_client":0}) ; les postes d'une même pièce se suivent dans le lot, dans l'ordre des pièces du descriptif ; utilise toujours le même nom de pièce d'un lot à l'autre ; un poste commun à plusieurs pièces ou à tout le logement a "piece":"" et vient en tête du lot. Ne chiffre que les pièces concernées par les travaux.`;
 
   // Construire le contenu avec tous les plans étiquetés
   const content = [];
@@ -9063,7 +9072,7 @@ SDB complète 7500€/ff, WC suspendu 1500€/u, PAC air/eau 8500€/u
 Porte int 450€/u, Carrelage sol 70€/m², Parquet 48€/m²
 Peinture murs 20€/m², Enduit façade 38€/m²
 Les pu_client = pu_artisan × 1.20 (marge 20% par défaut).
-Sois précis et exhaustif. Si une valeur n'est pas lisible, estime-la de façon cohérente avec le reste du dossier.` + (opts.carnet ? CARNET_REGLES_IA : '');
+Sois précis et exhaustif. Si une valeur n'est pas lisible, estime-la de façon cohérente avec le reste du dossier.\nPIÈCES (obligatoire dès que le descriptif ou les plans nomment des pièces — ex. rénovation partielle : salle de bain, buanderie, couloir…) : dans CHAQUE lot, chaque poste porte le champ "piece" avec le nom exact de la pièce concernée (ex. {"piece":"Salle de bain","n":"Fourniture et pose d'une douche avec receveur","q":1,"u":"u","pu_artisan":0,"pu_client":0}) ; les postes d'une même pièce se suivent dans le lot, dans l'ordre des pièces du descriptif ; utilise toujours le même nom de pièce d'un lot à l'autre ; un poste commun à plusieurs pièces ou à tout le logement a "piece":"" et vient en tête du lot. Ne chiffre que les pièces concernées par les travaux.` + (opts.carnet ? CARNET_REGLES_IA : '');
 
   const content = [];
   if(opts.carnet) content.push({type:'text', text: opts.carnet + (neufPages.length ? '' : '\n\nAUCUN PLAN JOINT : base les quantités sur les métrés de la maquette et sur la fiche, en restant cohérent.')});
@@ -9225,7 +9234,7 @@ PAC air/eau 9500€/u, PAC air/air 5500€/u, poêle à bois 3500€/u, chaudiè
 Carrelage sol 70€/m², Parquet 48€/m², Peinture murs 20€/m², Enduit façade 38€/m²
 Démolition cloison 25€/m², démolition gros œuvre 45€/m² (rénovation "à réhabiliter" uniquement)
 Standing "standard" : -15% sur les postes de finition. Standing "haut de gamme" : +30% sur les postes de finition.
-Les pu_client = pu_artisan × 1.20 (marge 20% par défaut).`;
+Les pu_client = pu_artisan × 1.20 (marge 20% par défaut).\nPIÈCES (obligatoire dès que le descriptif ou les plans nomment des pièces — ex. rénovation partielle : salle de bain, buanderie, couloir…) : dans CHAQUE lot, chaque poste porte le champ "piece" avec le nom exact de la pièce concernée (ex. {"piece":"Salle de bain","n":"Fourniture et pose d'une douche avec receveur","q":1,"u":"u","pu_artisan":0,"pu_client":0}) ; les postes d'une même pièce se suivent dans le lot, dans l'ordre des pièces du descriptif ; utilise toujours le même nom de pièce d'un lot à l'autre ; un poste commun à plusieurs pièces ou à tout le logement a "piece":"" et vient en tête du lot. Ne chiffre que les pièces concernées par les travaux.`;
 
   const contentText = `PROJET : ${typeProjetLabel}, ${surface} m², ${SURFACE_LABELS.niveaux[surfaceReponses.niveaux]}${surfaceReponses.etat_existant ? ', existant en ' + SURFACE_LABELS.etat_existant[surfaceReponses.etat_existant] : ''}.
 CARACTÉRISTIQUES : ${caracteristiques.join(', ')}${nbFenetres ? ', ' + nbFenetres + ' fenêtres/portes-fenêtres environ' : ''}.
