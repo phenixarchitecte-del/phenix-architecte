@@ -13,6 +13,8 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
 ──────────────────────────────────────────────────────────────────────
+ 09/12/2026 — [Avis Google] les entreprises venues de l'Annuaire ou d'Internet sont cherchées sur Google par leur nom et leur commune
+   (et leurs autres noms) pour récupérer note, avis et téléphone ; fait aussi en arrière-plan sur les listes déjà faites.
  09/12/2026 — [Avis Google] la note et la synthèse des avis passent sur leur propre ligne, sous « commune · distance · source » ;
    les listes déjà faites reçoivent leurs synthèses en arrière-plan à l'affichage (sans relancer la recherche).
  09/12/2026 — [IA indisponible] délai maximum sur chaque appel à l'IA ; si le serveur d'IA répond par une erreur (ex. crédit API Anthropic épuisé),
@@ -521,11 +523,26 @@ async function resumerAvis(liste, dire){
     } catch (e) { console.warn('avis', e); }
   }
 }
+/* [Avis Google] une entreprise venue de l'Annuaire ou d'Internet n'a pas de fiche Google rattachée : on la cherche sur Google
+   par son nom et sa commune (et ses autres noms), pour récupérer sa note, ses avis, et son téléphone s'il manque. */
+async function rattacherGoogle(liste, c){
+  const sans = liste.filter((x) => !x.pid && !x.googleCherche).slice(0, 24);
+  for (let i = 0; i < sans.length; i += 4) await Promise.all(sans.slice(i, i + 4).map(async (x) => {
+    x.googleCherche = true;
+    for (const nom of [x.nom].concat(x.autresNoms || []).slice(0, 3)) {
+      const r = await chercherGoogle((nom + ' ' + (x.ville || c.commune || '')).trim(), c, 60);
+      const p = r.find((g) => { const a = norm(g.name), b = norm(nom); return a && b && (a === b || a.includes(b) || b.includes(a) || nomsDe(x).some((n) => a.includes(n) || n.includes(a))); });
+      if (p) { x.pid = p.place_id; if (p.rating) { x.noteG = p.rating; x.avisG = p.user_ratings_total || 0; }
+        x.srcs = [...new Set((x.srcs || []).concat(x.src !== 'google' ? ['google'] : []))]; return; }
+    }
+  }));
+}
 /* [Avis Google] listes déjà faites : les avis manquants sont résumés en arrière-plan à l'affichage (une fois par lot et par session) */
 async function completerAvis(lk){
   S.avisFaits = S.avisFaits || {}; if (S.avisFaits[lk]) return; S.avisFaits[lk] = true;
-  const c = C(), liste = ((c.artisans || {})[lk] || []).filter((x) => x.pid && !x.syntheseAvis && !x.avisVu).slice(0, 24); if (!liste.length) return;
-  if (!(await attendreGoogle(8000))) return;
+  const c = C(); if (!(await attendreGoogle(8000))) return;
+  try { if (await geocoder(c)) await rattacherGoogle((c.artisans || {})[lk] || [], c); } catch (e) { console.warn(e); }
+  const liste = ((c.artisans || {})[lk] || []).filter((x) => x.pid && !x.syntheseAvis && !x.avisVu).slice(0, 24); if (!liste.length) { await sauver(c); if (S.etape === 'artisans' && C() === c) rendreEtape(); return; }
   for (let i = 0; i < liste.length; i += 5) await Promise.all(liste.slice(i, i + 5).map(async (x) => { const d = await details(x.pid); if (!d) return;
     if (d.rating) { x.noteG = d.rating; x.avisG = d.user_ratings_total || x.avisG || 0; }
     x._avis = (d.reviews || []).filter((r) => r.text).slice(0, 5).map((r) => r.rating + '/5 : ' + String(r.text).slice(0, 400)); x.avisVu = true; }));
@@ -664,6 +681,9 @@ async function detecter(lk){
     const x = { id: 'w-' + norm(e.nom).slice(0, 40), src: 'web', nom: e.nom, ville: e.ville, tel: normTel(e.tel) || e.tel || '', email: normMail(e.email), emailSrc: normMail(e.email) ? (e.source || 'le web') : '', site: e.site || '', webSrc: e.source || '', distKm: Math.round(distKm(c.lat, c.lng, pos.lat, pos.lng)) };
     if (dans(x)) ajouter(x);
   }
+  // 3 bis. Entreprises de l'Annuaire / d'Internet : fiche Google cherchée par nom + commune
+  dire('⏳ Fiches Google des entreprises de l\'Annuaire et d\'Internet…');
+  try { await rattacherGoogle(res.filter((x) => !x.ferme && !bloque(x)).sort((a, b) => a.distKm - b.distKm), c); } catch (e) { console.warn(e); }
   // 4. Fiches Google (téléphone, site, note et avis) pour toutes les entreprises Google
   const aCompleter = res.filter((x) => x.pid).sort((a, b) => a.distKm - b.distKm).slice(0, 30);
   for (let i = 0; i < aCompleter.length; i += 5) {
