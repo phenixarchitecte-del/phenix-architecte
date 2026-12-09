@@ -257,7 +257,8 @@
   /* [16/11/2026] Tableau des lots (devis, DPGF, synthèses) : la désignation prend toute la largeur utile,
      Qté / PU HT / Total serrées à droite. Une colonne de prix manquante (DPGF sans prix) laisse la place à la désignation.
      cfg = { lots:[{ titre, montant, postes:[{ designation, detail, qte, pu, total }] }], prix:true|false, titres:{designation,qte,pu,total}, reserveFin: mm à garder avec les 2 dernières lignes (ex. 32 pour les totaux) }
-     Bandeau de lot (fond bleu pâle, filet marine, texte gras) jamais seul en bas de page ; lignes jamais coupées ; en-tête répété. */
+     Bandeau de lot (fond bleu pâle, filet marine, texte gras) jamais seul en bas de page ; lignes jamais coupées ; en-tête répété.
+     [09/12/2026] une ligne { piece:'Salle de bain', total } est un sous-titre de pièce ; lignes de poste plus claires, sans zébrage (document épuré). */
   P.tableauLots = function (cfg) {
     var d = this.doc, self = this, prix = cfg.prix !== false, L = PAGE.marge, R = PAGE.w - PAGE.marge, vide = !!cfg.aRemplir;   // aRemplir : PU / Total en cases pointillées (consultation)
     var T = cfg.titres || {}, pas = 4.6, taille = 9;   // [03/12/2026] aéré
@@ -290,6 +291,18 @@
       if (li > 0) self.y += 1.2;
       bandeau(lot, false);
       postes.forEach(function (p, i) {
+        /* [Pièces 09/12/2026] sous-titre de pièce dans le lot (« Salle de bain », sous-total à droite) : jamais seul en bas de page */
+        if (p.piece) {
+          var hp = 7.4, suiv = Math.min(2, postes.length - 1 - i) * (pas + 3.6);
+          if (self.y - 3.6 + hp + suiv > PAGE.bas) { self.nouvellePage(); entete(); bandeau(lot, true); }
+          self.y += 1.4;
+          self._sans(true, 8.8); d.setTextColor.apply(d, COULEURS.titre);
+          d.text(d.splitTextToSize(String(p.piece), prix ? 125 : 160)[0], 19, self.y + 0.7);
+          if (prix && p.total != null && !vide) { self._sans(false, 8.4); d.setTextColor.apply(d, COULEURS.moyen); d.text(String(p.total), X.total, self.y + 0.7, { align: 'right' }); }
+          d.setDrawColor.apply(d, COULEURS.filet); d.setLineWidth(0.25); d.line(19, self.y + 2.3, R - 2, self.y + 2.3);
+          self.y += hp - 1.4;
+          return;
+        }
         self._sans(false, taille);
         var des = d.splitTextToSize(String(p.designation || ''), wDes);
         var det = p.detail ? (self._sans(false, 7.6), d.splitTextToSize(String(p.detail), wDes)) : [];
@@ -297,17 +310,18 @@
         // fin du tableau : les deux dernières lignes partent avec ce qui suit (totaux : cfg.reserveFin mm)
         var dernier = li === cfg.lots.length - 1 && i >= postes.length - 2, res = dernier ? (postes.length - 1 - i) * (pas + 2.2) + (cfg.reserveFin || 0) : 0;
         if (self.y - 3.6 + h + res > PAGE.bas) { self.nouvellePage(); entete(); bandeau(lot, true); }
-        if (i % 2 === 1) { d.setFillColor.apply(d, COULEURS.zebre); d.rect(L, self.y - 3.5, R - L, h, 'F'); }
-        d.setTextColor.apply(d, COULEURS.moyen); self._sans(false, taille);
+        // [Épuré 09/12/2026] plus de zébrage : un filet très fin sépare les lignes ; les lignes de poste sont plus claires que les bandeaux et les totaux
+        if (i > 0 && !(postes[i - 1] || {}).piece) { d.setDrawColor.apply(d, COULEURS.zebre); d.setLineWidth(0.2); d.line(19, self.y - 3.5, R - 2, self.y - 3.5); }
+        d.setTextColor.apply(d, COULEURS.corps); self._sans(false, taille);
         d.text(des, 19, self.y + 0.7, { lineHeightFactor: 1.45 });
         if (det.length) { self._sans(false, 7.8); d.setTextColor.apply(d, COULEURS.corps); d.text(det, 19, self.y + 0.7 + des.length * pas - 0.4, { lineHeightFactor: 1.4 }); }
-        d.setTextColor.apply(d, COULEURS.moyen); self._sans(false, taille);
+        d.setTextColor.apply(d, COULEURS.corps); self._sans(false, taille);
         d.text(String(p.qte == null ? '' : p.qte), X.qte, self.y + 0.7, { align: 'right' });
         if (prix && vide) {
           d.setDrawColor.apply(d, COULEURS.discret); d.setLineWidth(0.2); if (d.setLineDashPattern) d.setLineDashPattern([0.8, 0.8], 0);
           d.rect(X.pu - 17, self.y - 3.2, 17, 4.6); d.rect(X.total - 21, self.y - 3.2, 21, 4.6);
           if (d.setLineDashPattern) d.setLineDashPattern([], 0);
-        } else if (prix) { d.text(String(p.pu == null ? '' : p.pu), X.pu, self.y + 0.7, { align: 'right' }); self._sans(true, taille); d.setTextColor.apply(d, COULEURS.encre); d.text(String(p.total == null ? '' : p.total), X.total, self.y + 0.7, { align: 'right' }); }
+        } else if (prix) { d.text(String(p.pu == null ? '' : p.pu), X.pu, self.y + 0.7, { align: 'right' }); self._sans(false, taille); d.setTextColor.apply(d, COULEURS.moyen); d.text(String(p.total == null ? '' : p.total), X.total, self.y + 0.7, { align: 'right' }); }
         self.y += h;
       });
     });

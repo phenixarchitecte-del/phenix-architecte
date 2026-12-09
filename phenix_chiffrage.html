@@ -7,6 +7,8 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 09/12/2026 — [Pièces PDF] devis client (détaillé et synthèse), DPGF, demande de prix et annexe des contrats : un sous-titre par pièce dans
+   chaque lot (avec sous-total quand il y a des prix), comme dans l'outil ; lignes de poste plus claires et sans zébrage (phenix_pdf.js).
  09/12/2026 — [Pièces IA] le chiffrage par IA (plans, rénovation, sans plan) range les postes par pièce dès que le descriptif ou les plans
    nomment des pièces (champ « piece », même nom d'un lot à l'autre) ; l'aperçu l'affiche et l'import le garde. « Ajouter une pièce »
    propose d'office les pièces déjà utilisées dans les autres lots du projet (plusieurs à la fois).
@@ -584,7 +586,7 @@ if (window.parent !== window) {
 </script>
 <script src="phenix_messages.js?v=20261201c"></script>
 <script src="phenix_decennale.js"></script>
-<script src="phenix_pdf.js?v=20261204a"></script>
+<script src="phenix_pdf.js?v=20261209a"></script>
 <script src="phenix_contrat_ent.js?v=20261203"></script>
 <script src="phenix_consult_sync.js?v=20261208a"></script><!-- [Phénix Artisans 08/12/2026] devis déposés par les artisans → Offres reçues -->
 </head>
@@ -4150,9 +4152,9 @@ function _ctPdf(px, c, lot, premier){
   px.html(corps);
   px.signatures([{ titre: 'Pour l’entreprise', qualite: (ct.entreprise || '') + ' — « Lu et approuvé, bon pour engagement »' }, { titre: 'Pour Phénix-Architecture', qualite: 'Maxime Suchet' }]);
   if (ct.annexePostes) {
-    const postes = (lot.postes || []).map(x => { const q = parseFloat(x.q) || 0, pu = parseFloat(x.puArtisan) || parseFloat(x.pu) || 0; return { designation: nomPoste(x), qte: (String(q).replace('.', ',') + ' ' + (x.u || '')).trim(), pu: eur(pu), total: eur(q * pu), _t: q * pu }; });
+    const postes = lignesPDF(lot.postes, x => { const q = parseFloat(x.q) || 0, pu = parseFloat(x.puArtisan) || parseFloat(x.pu) || 0; return { qte: (String(q).replace('.', ',') + ' ' + (x.u || '')).trim(), pu: eur(pu), total: eur(q * pu), _t: q * pu }; }, eur);   // [Pièces PDF]
     px.saut(); px.section('Annexe 1 — Liste des postes', 30);
-    px.tableauLots({ lots: [{ titre: (lot.num ? lot.num + ' — ' : '') + (lot.nom || ''), montant: eur(postes.reduce((a, p) => a + p._t, 0)), postes }], prix: true });
+    px.tableauLots({ lots: [{ titre: (lot.num ? lot.num + ' — ' : '') + (lot.nom || ''), montant: eur(postes.reduce((a, p) => a + (p._t || 0), 0)), postes }], prix: true });
   }
   if (ct.annexeCctp && lot.cctp) { px.saut(); px.section('Annexe 2 — CCTP du lot', 30); px.markdown(lot.cctp); }
 }
@@ -6514,8 +6516,8 @@ async function exportPDF(detaille){
   const qteTxt = (q,u) => (String(q).replace('.',',') + ' ' + (u||'u')).trim();
   let totalHT=0,totalTVA=0; const taux=new Set();
   const lots=(c.lots||[]).map(lot=>{
-    const postes=(lot.postes||[]).map(p=>{ const q=parseFloat(p.q)||0, pu=parseFloat(p.puClient)||parseFloat(p.pu)||0; return { designation:nomPoste(p), qte:qteTxt(q,p.u), pu:eur(pu), total:eur(q*pu), _t:q*pu }; });
-    const ht=postes.reduce((x,p)=>x+p._t,0), tva=parseFloat(lot.tva||20);
+    const postes=lignesPDF(lot.postes, p=>{ const q=parseFloat(p.q)||0, pu=parseFloat(p.puClient)||parseFloat(p.pu)||0; return { qte:qteTxt(q,p.u), pu:eur(pu), total:eur(q*pu), _t:q*pu }; }, eur);   // [Pièces PDF]
+    const ht=postes.reduce((x,p)=>x+(p._t||0),0), tva=parseFloat(lot.tva||20);
     totalHT+=ht; totalTVA+=ht*tva/100; taux.add(tva);
     return { titre:(lot.num?lot.num+' — ':'')+(lot.nom||'Lot'), montant:eur(ht), postes, _ht:ht, _tva:tva };
   });
@@ -6530,7 +6532,9 @@ async function exportPDF(detaille){
   px.section(detaille ? 'Détail des travaux' : 'Montant des travaux par lot', 40);
   if (detaille) px.tableauLots({ lots, prix:true, reserveFin:32 });
   else px.tableau({ colonnes:[{titre:'Lot',x:17,w:110},{titre:'Montant HT',x:150,align:'right'},{titre:'TVA',x:166,align:'right'},{titre:'Montant TTC',x:193,align:'right',gras:true}],
-    lignes: lots.map(l=>[l.titre, eur(l._ht), String(l._tva).replace('.',',')+' %', eur(l._ht*(1+l._tva/100))]) });
+    // [Pièces PDF] sous chaque lot, ses pièces avec leur montant HT (plus claires)
+    ...(() => { const L=[], St=[]; lots.forEach(l=>{ L.push([l.titre, eur(l._ht), String(l._tva).replace('.',',')+' %', eur(l._ht*(1+l._tva/100))]); St.push({ gras:true });
+      l.postes.filter(p=>p.piece).forEach(p=>{ L.push(['      ' + p.piece, p.total||'', '', '']); St.push({ couleur:[125,137,155] }); }); }); return { lignes:L, styles:St }; })() });
   px.totaux([{libelle:'Total HT',valeur:eur(totalHT)},{libelle:'TVA'+(taux.size===1?' '+String([...taux][0]).replace('.',',')+' %':''),valeur:eur(totalTVA)},{libelle:'TOTAL TTC',valeur:eur(totalHT+totalTVA),fort:true}]);
   px.section('Conditions', 20);
   px.texte('**Règlement :** 30 % à la commande · 40 % en cours de travaux · 30 % à la réception. **Validité :** 3 mois. **Acceptation :** retourner le devis signé avec la mention « Bon pour accord ».');
@@ -6603,6 +6607,19 @@ function dpgfRemplirLots(){
   if(!ctxEl.dataset.touched) ctxEl.value = c.notes || '';
   ctxEl.oninput = () => { ctxEl.dataset.touched = '1'; };
 }
+/* [Pièces PDF] lignes d'un lot pour les PDF : un sous-titre par pièce (avec son sous-total quand il y a des prix), puis ses postes ;
+   la désignation reste le texte du poste (la pièce est dans le sous-titre). mk(p) → { designation, qte, pu, total, _t } */
+function lignesPDF(postes, mk, eurF){
+  const out=[]; let cur=null, tete=null, st=0;
+  const fermer=()=>{ if(tete && eurF) tete.total=eurF(st); };
+  (postes||[]).forEach(p=>{
+    const nom=(p.piece||'').trim();
+    if(nom!==cur){ fermer(); cur=nom; st=0; tete=null; if(nom){ tete={ piece:nom }; out.push(tete); } else if(out.length){ tete={ piece:'Autres postes' }; out.push(tete); } }
+    const l=mk(p); l.designation=p.n||p.designation||''; st+=l._t||0; out.push(l);
+  });
+  fermer();
+  return out;
+}
 /* [Pièces] désignation d'un poste dans les documents : « Salle de bain — Fourniture et pose d'une douche… » */
 function nomPoste(p){ p = p || {}; return (p.piece ? String(p.piece).trim() + ' — ' : '') + (p.n || p.designation || ''); }
 function esc_dpgf(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
@@ -6642,7 +6659,7 @@ async function exportDPGF(){
              { titre:'Maître d’œuvre — contractant général', lignes:['**Phénix-Architecture**', 'Maxime Suchet', '04 73 73 00 59 · contact@phenixarchitecte.fr'] }]);
   if (contexte) { px.section('Contexte et conception du projet', 16); px.texte(contexte); }
   px.section('Décomposition du prix global et forfaitaire', 40);
-  px.tableauLots({ lots: lots.map(lot => ({ titre: (lot.num ? lot.num + ' — ' : '') + (lot.nom || ''), postes: (lot.postes || []).map(p => ({ designation: nomPoste(p), qte: (String(parseFloat(p.q) || 0).replace('.', ',') + ' ' + (p.u || 'u')).trim() })) })),
+  px.tableauLots({ lots: lots.map(lot => ({ titre: (lot.num ? lot.num + ' — ' : '') + (lot.nom || ''), postes: lignesPDF(lot.postes, p => ({ qte: (String(parseFloat(p.q) || 0).replace('.', ',') + ' ' + (p.u || 'u')).trim() })) })),
     prix: true, aRemplir: true, titres: { pu: 'PU HT', total: 'Total HT' }, reserveFin: 60 });
   px.cadreReponse('Cadre de réponse de l’entreprise', ['Entreprise / raison sociale', 'SIRET', 'Nom et qualité du signataire', 'Date']);
   px.texte('Document de consultation : le quantitatif est indicatif et non contractuel. Merci de vérifier les quantités et de nous signaler toute différence.', { taille: 8.5 });
@@ -6671,7 +6688,7 @@ async function exportLotPDF(){
              { titre:'Entreprise', lignes: entNom ? ['**' + entNom + '**'] : ['________________________', 'À compléter par vos soins'] }]);
   px.texte('Merci de vérifier les quantités ci-dessous, de renseigner vos prix unitaires et totaux HT, puis de nous retourner ce document signé.');
   px.section('Lot concerné', 40);
-  px.tableauLots({ lots: [{ titre: titreLot, postes: (lot.postes || []).map(p => ({ designation: nomPoste(p), qte: (String(parseFloat(p.q) || 0).replace('.', ',') + ' ' + (p.u || 'u')).trim() })) }],
+  px.tableauLots({ lots: [{ titre: titreLot, postes: lignesPDF(lot.postes, p => ({ qte: (String(parseFloat(p.q) || 0).replace('.', ',') + ' ' + (p.u || 'u')).trim() })) }],
     prix: true, aRemplir: true, titres: { pu: 'PU HT', total: 'Total HT' }, reserveFin: 20 });
   px.totaux([{ libelle: 'TOTAL HT proposé', valeur: ' ', fort: true }]);
   px.zoneLibre('Remarques ou corrections de l’entreprise', 22);
