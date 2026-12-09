@@ -13,6 +13,8 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
 ──────────────────────────────────────────────────────────────────────
+ 09/12/2026 — [Avis Google] la note et la synthèse des avis passent sur leur propre ligne, sous « commune · distance · source » ;
+   les listes déjà faites reçoivent leurs synthèses en arrière-plan à l'affichage (sans relancer la recherche).
  09/12/2026 — [IA indisponible] délai maximum sur chaque appel à l'IA ; si le serveur d'IA répond par une erreur (ex. crédit API Anthropic épuisé),
    la recherche se termine avec l'Annuaire et Google et affiche la raison ; synthèse des avis faite avant la recherche des mails ;
    sauvegarde nettoyée des valeurs vides (Firestore refuse « undefined »).
@@ -519,6 +521,20 @@ async function resumerAvis(liste, dire){
     } catch (e) { console.warn('avis', e); }
   }
 }
+/* [Avis Google] listes déjà faites : les avis manquants sont résumés en arrière-plan à l'affichage (une fois par lot et par session) */
+async function completerAvis(lk){
+  S.avisFaits = S.avisFaits || {}; if (S.avisFaits[lk]) return; S.avisFaits[lk] = true;
+  const c = C(), liste = ((c.artisans || {})[lk] || []).filter((x) => x.pid && !x.syntheseAvis && !x.avisVu).slice(0, 24); if (!liste.length) return;
+  if (!(await attendreGoogle(8000))) return;
+  for (let i = 0; i < liste.length; i += 5) await Promise.all(liste.slice(i, i + 5).map(async (x) => { const d = await details(x.pid); if (!d) return;
+    if (d.rating) { x.noteG = d.rating; x.avisG = d.user_ratings_total || x.avisG || 0; }
+    x._avis = (d.reviews || []).filter((r) => r.text).slice(0, 5).map((r) => r.rating + '/5 : ' + String(r.text).slice(0, 400)); x.avisVu = true; }));
+  S.iaErreur = '';
+  try { await resumerAvis(liste, () => {}); } catch (e) { console.warn(e); }
+  liste.forEach((x) => { delete x._avis; });
+  await sauver(c);
+  if (S.etape === 'artisans' && C() === c) rendreEtape();
+}
 async function enrichirIA(cands, c, l, dire){
   const lots = []; for (let i = 0; i < cands.length; i += 6) lots.push(cands.slice(i, i + 6));
   let fait = 0;
@@ -656,7 +672,7 @@ async function detecter(lk){
       if (!x.tel) x.tel = normTel(d.formatted_phone_number || d.international_phone_number || '') || d.formatted_phone_number || '';
       x.site = x.site || d.website || ''; if (d.business_status === 'CLOSED_PERMANENTLY') x.ferme = true;
       if (d.rating) { x.noteG = d.rating; x.avisG = d.user_ratings_total || x.avisG || 0; }
-      x._avis = (d.reviews || []).filter((r) => r.text).slice(0, 5).map((r) => r.rating + '/5 : ' + String(r.text).slice(0, 400)); }));
+      x._avis = (d.reviews || []).filter((r) => r.text).slice(0, 5).map((r) => r.rating + '/5 : ' + String(r.text).slice(0, 400)); x.avisVu = true; }));
   }
   // 5. Doublons regroupés, puis téléphone ET mail cherchés sur Internet pour chaque entreprise qui en manque, puis nouveau regroupement
   let liste = dedoublonner(res.filter((x) => !x.ferme && !bloque(x))).sort((a, b) => ((b.fav ? 1 : 0) - (a.fav ? 1 : 0)) || (a.distKm - b.distKm)).slice(0, 24);
@@ -685,7 +701,8 @@ function etapeArtisans(z){
       const env = Object.values(c.envois || {}).find((e) => e.lotKey === l.key && e.artisanId === a.id);
       const joignable = a.email || estMobile(a.tel);
       return `<tr><td><input type="checkbox" data-coche="${esc(l.key)}|${i}"${a.coche ? ' checked' : ''}${env ? ' disabled' : ''} aria-label="Solliciter ${esc(a.nom)}"></td>
-        <td><div class="nom">${a.fav ? '★ ' : ''}${esc(a.nom)}</div>${a.syntheseAvis ? `<div class="min" style="font-style:italic">« ${esc(a.syntheseAvis)} »${a.noteG ? ' · ' + String(a.noteG).replace('.', ',') + '/5 sur Google' : ''}</div>` : ''}${(a.autresNoms || []).length || a.dirigeant ? `<div class="min">${a.dirigeant ? 'Dirigeant : ' + esc(a.dirigeant) : ''}${a.dirigeant && (a.autresNoms || []).length ? ' · ' : ''}${(a.autresNoms || []).length ? 'aussi : ' + esc(a.autresNoms.slice(0, 3).join(', ')) : ''}</div>` : ''}<div class="min">${esc(a.ville || '')}${a.distKm != null ? ' · ' + a.distKm + ' km' : ''} · ${a.src === 'annuaire' ? 'Annuaire' : a.src === 'google' ? 'Google' + (a.noteG ? ' ' + String(a.noteG).replace('.', ',') + '/5 (' + a.avisG + ' avis)' : '') : a.src === 'web' ? 'Internet' : 'ajouté à la main'}${(a.srcs || []).length ? ' + ' + a.srcs.map((x) => x === 'google' ? 'Google' : x === 'web' ? 'Internet' : 'Annuaire').join(' + ') : ''}</div>
+        <td><div class="nom">${a.fav ? '★ ' : ''}${esc(a.nom)}</div>${(a.autresNoms || []).length || a.dirigeant ? `<div class="min">${a.dirigeant ? 'Dirigeant : ' + esc(a.dirigeant) : ''}${a.dirigeant && (a.autresNoms || []).length ? ' · ' : ''}${(a.autresNoms || []).length ? 'aussi : ' + esc(a.autresNoms.slice(0, 3).join(', ')) : ''}</div>` : ''}<div class="min">${esc(a.ville || '')}${a.distKm != null ? ' · ' + a.distKm + ' km' : ''} · ${a.src === 'annuaire' ? 'Annuaire' : a.src === 'google' ? 'Google' : a.src === 'web' ? 'Internet' : 'ajouté à la main'}${(a.srcs || []).length ? ' + ' + a.srcs.map((x) => x === 'google' ? 'Google' : x === 'web' ? 'Internet' : 'Annuaire').join(' + ') : ''}</div>
+          ${a.noteG || a.syntheseAvis ? `<div class="min">${a.noteG ? '<b>★ ' + String(a.noteG).replace('.', ',') + '/5</b> (' + (a.avisG || 0) + ' avis Google)' : 'Avis Google'}${a.syntheseAvis ? ' — <i>« ' + esc(a.syntheseAvis) + ' »</i>' : a.pid && !a.avisVu && !S.iaErreur ? ' — <i>synthèse en cours…</i>' : ''}</div>` : ''}
           ${env ? `<div class="min" style="color:var(--or2)">✉ Déjà sollicité le ${esc(dateFr(env.envoyeLe))}</div>` : ''}</td>
         <td><input type="tel" data-tel="${esc(l.key)}|${i}" value="${esc(a.tel || '')}" placeholder="Téléphone" style="min-width:130px"><div class="min">${a.tel ? (estMobile(a.tel) ? '📱 mobile : SMS possible' : '☎ fixe : pas de SMS') : ''}</div></td>
         <td><input type="email" data-mail="${esc(l.key)}|${i}" value="${esc(a.email || '')}" placeholder="Mail" style="min-width:180px">
@@ -711,6 +728,7 @@ function etapeArtisans(z){
   z.querySelectorAll('[data-mail]').forEach((inp) => inp.onchange = () => { const a = art(inp.dataset.mail), m = normMail(inp.value); if (inp.value.trim() && !m) { toast('⚠ Mail invalide'); return; } a.email = m; a.emailSrc = ''; sauver(c); rendreEtape(); });
   z.querySelectorAll('[data-ia]').forEach((b) => b.onclick = () => trouverMail(art(b.dataset.ia), b));
   z.querySelectorAll('[data-rap]').forEach((b) => b.onclick = () => { const [lk, i, canal] = b.dataset.rap.split('|'); contactRapide(lk, +i, canal); });
+  (c.lots || []).forEach((l) => { completerAvis(l.key); });   // [Avis Google]
   z.querySelectorAll('[data-detect]').forEach((b) => b.onclick = () => detecter(b.dataset.detect));
   z.querySelectorAll('[data-ajout]').forEach((b) => b.onclick = () => ajoutManuel(b.dataset.ajout));
   $('b-tout').onclick = async () => { for (const l of c.lots) await detecter(l.key); };
