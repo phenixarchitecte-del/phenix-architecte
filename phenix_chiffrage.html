@@ -7,9 +7,10 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
- 10/12/2026 — [DPGF Électricité] bouton « DPGF électricité (plan) » dans Lots & Chiffrage : on charge le plan électrique (PDF du DCE ou image) ;
-   les pages « ELEC » sont lues (texte avec positions + image), l'IA compte prises, interrupteurs, spots, points lumineux… pièce par pièce
-   et propose le lot Électricité rangé par pièce (aperçu, puis import dans le projet ouvert) ; le DPGF se sort ensuite avec « DPGF consultation ».
+ 10/12/2026 — [DPGF depuis les plans] un seul bouton « DPGF depuis les plans » dans Lots & Chiffrage (pas un bouton par DPGF) : on charge le PDF
+   du DCE ; chaque page est reconnue par son titre (ELEC → Électricité ; FLUIDES / PLOMBERIE / CHAUFFAGE → Plomberie et Chauffage ;
+   CLOISON → Plâtrerie ; sommaire et page de garde ignorés). L'IA lit chaque type de plan (texte avec positions + image), compte et
+   mesure pièce par pièce et propose les lots rangés par pièce (aperçu, puis import dans le projet ouvert). PDF artisans : « DPGF consultation ».
  09/12/2026 — [Pièces PDF] devis client (détaillé et synthèse), DPGF, demande de prix et annexe des contrats : un sous-titre par pièce dans
    chaque lot (avec sous-total quand il y a des prix), comme dans l'outil ; lignes de poste plus claires et sans zébrage (phenix_pdf.js).
  09/12/2026 — [Pièces IA] le chiffrage par IA (plans, rénovation, sans plan) range les postes par pièce dès que le descriptif ou les plans
@@ -718,7 +719,7 @@ if (window.parent !== window) {
         <button class="btn btn-primary" onclick="openNewLotModal()"><i class="ti ti-plus" aria-hidden="true"></i>Nouveau lot</button>
         <button class="btn btn-outline" onclick="reorganiserParCorps()" title="L’IA range chaque poste dans son corps d’état (Démolition, Maçonnerie, Charpente, Menuiseries, Électricité, Plomberie…) ; vous validez avant"><i class="ti ti-layout-list" aria-hidden="true"></i>Ranger par corps d’état</button>
         <button class="btn btn-primary" onclick="chiffrageRenoIA()" style="background:linear-gradient(135deg,#6C3483,#2A5298);border-color:#c896e0" title="Estimation IA à partir du dossier PDF (existant, démoli, projet), rangée dans ce projet"><i class="ti ti-robot" aria-hidden="true"></i>Rénovation IA</button>
-        <button class="btn btn-primary" onclick="dpgfElecDepuisPlan()" style="background:linear-gradient(135deg,#2A5298,#1B3A6B);border-color:#d4b26a" title="Chargez le plan électrique (PDF du DCE ou image) : l’IA compte prises, interrupteurs, points lumineux… pièce par pièce et crée le lot Électricité (DPGF) dans ce projet"><i class="ti ti-bolt" aria-hidden="true"></i>DPGF électricité (plan)</button>
+        <button class="btn btn-primary" onclick="dpgfDepuisPlans()" style="background:linear-gradient(135deg,#2A5298,#1B3A6B);border-color:#d4b26a" title="Chargez le PDF des plans : chaque page est reconnue par son titre (ELEC, FLUIDES, CLOISON) et l’IA crée le DPGF de chaque lot, rangé par pièce, dans ce projet"><i class="ti ti-file-analytics" aria-hidden="true"></i>DPGF depuis les plans</button>
           <button class="btn btn-outline" onclick="exportPDF(true)" style="border-color:#4A9CC7;color:#4A9CC7"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>Devis client PDF</button>
           <button class="btn btn-outline" onclick="exportPDF(false)" style="border-color:#4A9CC7;color:#4A9CC7"><i class="ti ti-list-details" aria-hidden="true"></i>Devis client PDF (synthèse)</button>
           <button class="btn btn-outline" onclick="devisAccepteBouton()" title="Le client a signé le devis : son montant devient le montant des travaux du contrat"><i class="ti ti-circle-check" aria-hidden="true"></i>Devis accepté → contrat</button>
@@ -7624,27 +7625,46 @@ function chiffrageRenoIA(){
 }
 window.chiffrageRenoIA = chiffrageRenoIA;
 
-/* [DPGF Électricité 10/12/2026] Maxime : « que je charge un plan et qu'il me produise un DPGF direct dans le chiffrage ».
-   Bouton « ⚡ DPGF électricité (plan) » dans Lots & Chiffrage : on charge le plan électrique (PDF du DCE ou image).
-   Les pages dont le titre contient « ELEC » sont lues : texte de la page avec positions (pièces, P, I, Spot, Ampoule…) + image.
-   L'IA compte chaque symbole pièce par pièce et propose un lot « Électricité » rangé par pièce (aperçu habituel, puis import
-   dans le projet ouvert). Le DPGF de consultation se sort ensuite avec le bouton « DPGF consultation ». */
-const DPGF_ELEC_PU = 'Prix de référence Auvergne 2025, fourniture et pose, HT (pu_artisan) : prise de courant 16 A 2P+T encastrée 65 € ; ' +
-  'prise commandée ou double 85 € ; interrupteur simple allumage 60 € ; va-et-vient 85 € ; bouton-poussoir / télérupteur 95 € ; ' +
-  'point lumineux plafond (DCL) 75 € ; spot LED encastré 70 € ; sortie applique 70 € ; suspension (point lumineux) 75 € ; prise RJ45 95 € ; prise TV 85 € ; ' +
-  'circuit spécialisé 16 A (four, lave-linge, lave-vaisselle, sèche-linge, frigo, congélateur) 120 € ; circuit 32 A cuisson (plaque) 180 € ; ' +
-  'alimentation sèche-serviettes ou radiateur (sortie de câble + circuit) 110 € ; projecteur extérieur 120 € ; ' +
-  'tableau électrique complet (différentiels 30 mA, disjoncteurs, parafoudre si besoin) 1400 € ; GTL 350 € ; prise de terre et liaison 450 € ; ' +
-  'liaison équipotentielle salle d’eau 150 € ; attestation Consuel 200 €.';
-let _dpgfElecFichier = null;
-function dpgfElecDepuisPlan(){
+/* [DPGF depuis les plans 10/12/2026] Maxime : « que je charge un plan et qu'il me produise un DPGF direct dans le chiffrage »,
+   puis « pas un bouton par DPGF : le bouton détecte le type de plan par le titre et traduit un DPGF ».
+   Un seul bouton « DPGF depuis les plans » dans Lots & Chiffrage : on charge le PDF du DCE (ou une image). Chaque page est
+   reconnue par son titre (ELEC → Électricité ; FLUIDES / PLOMBERIE / CHAUFFAGE → Plomberie et Chauffage ; CLOISON → Plâtrerie).
+   Pour chaque type trouvé, l'IA lit les pages (texte avec positions + image), compte et mesure pièce par pièce, et propose
+   le(s) lot(s) rangé(s) par pièce ; aperçu habituel, puis import dans le projet ouvert. Le PDF artisans : « DPGF consultation ». */
+const DPGF_TYPES = [
+  { id: 'elec', re: /\b(ELEC|[ÉE]LECTRI)/i, lib: 'Électricité', lots: '"Électricité"',
+    regles: `Lot Électricité (NF C 15-100). Compte chaque appareillage pièce par pièce.
+- Lis la légende si elle existe. Sinon, conventions Phénix : « P » = prise de courant 16 A 2P+T ; « I » = interrupteur (simple allumage ; va-et-vient s'il y en a plusieurs pour le même point lumineux) ; « R » = prise RJ45 ; « TV » = prise TV ; cercle barré « Ampoule » = point lumineux plafond (DCL) ; « Spot » = spot LED encastré ; « Applique » = sortie applique ; « Suspente » = point lumineux pour suspension ; « Projecteur » = projecteur extérieur ; « Plaque 32 A » = circuit spécialisé 32 A cuisson ; « Four », « LV », « LL », « SL », « Frigo », « Congélateur » = circuits spécialisés 16 A (la prise « P » à côté de ce mot EST la prise du circuit : ne la compte pas deux fois) ; « Sèche-serviettes » = alimentation sèche-serviettes ; « Tableau électrique » = tableau.
+- Quantités des pièces = nombre de symboles comptés ; la somme par type doit correspondre aux totaux relevés dans le texte quand ils sont donnés.
+- En tête (piece ""), q = 1 : tableau électrique (s'il n'est pas dessiné), GTL, prise de terre, liaison équipotentielle salle d'eau (s'il y en a une), attestation Consuel.
+Prix Auvergne 2025, fourniture et pose HT : prise 16 A 65 € ; prise double ou commandée 85 € ; interrupteur simple 60 € ; va-et-vient 85 € ; point lumineux DCL 75 € ; spot LED encastré 70 € ; sortie applique 70 € ; suspension 75 € ; RJ45 95 € ; prise TV 85 € ; circuit spécialisé 16 A 120 € ; circuit 32 A cuisson 180 € ; alimentation sèche-serviettes ou radiateur 110 € ; projecteur extérieur 120 € ; tableau électrique complet 1400 € ; GTL 350 € ; prise de terre 450 € ; liaison équipotentielle 150 € ; Consuel 200 €.` },
+  { id: 'fluides', re: /\b(FLUIDE|PLOMBERIE|SANITAIRE|CHAUFFAGE|PLANCHER CHAUFFANT)/i, lib: 'Plomberie et chauffage', lots: '"Plomberie / Sanitaire" et "Chauffage" (le second seulement si le plan montre du chauffage)',
+    regles: `Plan des fluides : lot Plomberie / Sanitaire et lot Chauffage.
+- Plomberie, pièce par pièce : compte les appareils sanitaires dessinés (WC, lavabo / vasque, douche, baignoire, évier, lave-linge, lave-vaisselle, ballon d'eau chaude…) : un poste « alimentation EF/EC + évacuation + pose » par appareil ; ajoute les réseaux (eaux usées, eaux vannes, eau froide, eau chaude) en ml, en mesurant les tracés sur le plan avec l'échelle (cotes du plan) ; nourrice / collecteur sanitaire, vanne d'arrêt, raccordement au réseau en tête (piece "").
+- Chauffage : si un plancher chauffant est dessiné, surface chauffée pièce par pièce en m² (cotes ou surfaces du plan), un poste « plancher chauffant hydraulique (isolant, tubes, chape non comprise) » par pièce ; en tête : collecteur avec débitmètres (nombre de boucles lu sur le plan), raccordement générateur, mise en eau et équilibrage ; PAC air/eau si elle est indiquée ; radiateurs ou sèche-serviettes s'ils sont dessinés.
+Prix Auvergne 2025, fourniture et pose HT : WC (pose + raccords) 450 € ; WC suspendu avec bâti 1100 € ; lavabo / vasque 380 € ; douche à l'italienne (siphon + receveur) 1200 € ; receveur de douche 650 € ; baignoire 900 € ; évier 350 € ; attente lave-linge / lave-vaisselle 150 € ; ballon ECS 200 L 1300 € ; réseau évacuation PVC 38 €/ml ; réseau alimentation PER / multicouche 28 €/ml ; nourrice sanitaire 350 € ; plancher chauffant hydraulique 55 €/m² ; collecteur PC avec débitmètres 180 € par boucle ; PAC air/eau 8500 € ; sèche-serviettes eau chaude 450 € ; mise en service / équilibrage 350 €.` },
+  { id: 'cloison', re: /\b(CLOISON|PL[AÂ]TRERIE|DOUBLAGE)/i, lib: 'Plâtrerie', lots: '"Plâtrerie / Cloisons / Doublages"',
+    regles: `Plan de cloisonnement : lot Plâtrerie / Cloisons / Doublages.
+- Mesure avec les cotes du plan (en cm sur le plan) : linéaire de chaque cloison, multiplié par la hauteur sous plafond (2,50 m si non indiquée) en m², déduction des portes ; doublage des façades (épaisseur et composition lues sur le plan ou la légende, ex. « doublage 14 = isolant 12 + BA13 sur rail ») = périmètre intérieur des façades × hauteur, moins les menuiseries ; faux plafond BA13 = surface des pièces si le plan l'indique.
+- Range par pièce : chaque cloison dans la pièce qu'elle délimite (une seule fois), les doublages par pièce le long des façades.
+- Lignes : « Cloison 72/48 BA13 avec isolant phonique », « Doublage isolant 120 + BA13 sur ossature », « Cloison hydrofuge (BA13 H) » pour salle d'eau et WC, « Bandes et joints ».
+Prix Auvergne 2025, fourniture et pose HT : cloison 72/48 52 €/m² ; cloison hydrofuge 60 €/m² ; doublage isolant 120 + BA13 sur rail 48 €/m² ; faux plafond BA13 42 €/m² ; bandes et joints compris.` }
+];
+function _dpgfTypesPage(items){
+  const titres = items.filter(i => /\b(PLAN|PROJET)\b/i.test(i.t));
+  if (titres.length >= 5) return [];   // page de garde / sommaire : liste de tous les plans, aucun dessin à lire
+  const out = {};
+  titres.forEach(i => DPGF_TYPES.forEach(T => { if (T.re.test(i.t)) (out[T.id] = out[T.id] || []).push(i.t); }));
+  return Object.keys(out).map(id => ({ id, titres: out[id] }));   // une planche peut porter deux plans (ex. « SOUS-SOL PROJET ELEC » et « … FLUIDE »)
+}
+function dpgfDepuisPlans(){
   const ci = state.currentChantier;
   if (ci === null || ci === undefined || !state.chantiers[ci]){ showToast('⚠️ Ouvrez d’abord le projet à chiffrer'); return; }
-  let inp = document.getElementById('dpgf-elec-input');
+  let inp = document.getElementById('dpgf-plans-input');
   if (!inp){
-    inp = document.createElement('input'); inp.type = 'file'; inp.id = 'dpgf-elec-input'; inp.style.display = 'none';
+    inp = document.createElement('input'); inp.type = 'file'; inp.id = 'dpgf-plans-input'; inp.style.display = 'none';
     inp.accept = '.pdf,application/pdf,image/*,.heic,.heif';
-    inp.onchange = () => { const f = inp.files && inp.files[0]; inp.value = ''; if (f) _dpgfElecLancer(f, ci); };
+    inp.onchange = () => { const f = inp.files && inp.files[0]; inp.value = ''; if (f) _dpgfLancer(f, ci); };
     document.body.appendChild(inp);
   }
   inp.click();
@@ -7656,91 +7676,97 @@ async function _dpgfChargerPdfjs(){
 function _dpgfLireFichier(f, comme){
   return new Promise((ok, ko) => { const r = new FileReader(); r.onload = e => ok(e.target.result); r.onerror = () => ko(new Error('lecture du fichier impossible')); if (comme === 'buffer') r.readAsArrayBuffer(f); else r.readAsDataURL(f); });
 }
-// Pages électriques d'un PDF : image + texte avec positions (en % de la page, origine en haut à gauche)
-async function _dpgfPagesElec(f){
+async function _dpgfImagePage(x){
+  const sc = Math.min(3, 2400 / x.vp.width), vp = x.page.getViewport({ scale: sc });
+  const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
+  const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+  await x.page.render({ canvasContext: ctx, viewport: vp }).promise;
+  return cv.toDataURL('image/jpeg', 0.85).split(',')[1];
+}
+// Pages du PDF rangées par type de plan (titre), avec le texte positionné (x %, y % depuis le haut à gauche)
+async function _dpgfPagesParType(f){
   await _dpgfChargerPdfjs();
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await _dpgfLireFichier(f, 'buffer')) }).promise;
-  const pages = [];
+  const parType = {};
   for (let p = 1; p <= pdf.numPages; p++){
-    const page = await pdf.getPage(p);
-    const vp = page.getViewport({ scale: 1 });
-    const tc = await page.getTextContent();
+    const page = await pdf.getPage(p), vp = page.getViewport({ scale: 1 }), tc = await page.getTextContent();
     const items = tc.items.filter(i => String(i.str || '').trim()).map(i => {
       const [x, y] = vp.convertToViewportPoint(i.transform[4], i.transform[5]);
       return { t: String(i.str).trim(), x: Math.round(x / vp.width * 1000) / 10, y: Math.round(y / vp.height * 1000) / 10 };
     });
-    const tout = items.map(i => i.t).join(' ');
-    pages.push({ p, page, vp, items, elec: /\b[ÉE]LEC(TRI|\b)/i.test(tout) && !/EXISTANT\s*$/i.test(tout) });
+    _dpgfTypesPage(items).forEach(t => (parType[t.id] = parType[t.id] || []).push({ p, page, vp, items, titres: t.titres }));
   }
-  let choisies = pages.filter(x => x.elec && x.items.some(i => /^(P|I|Spot|Ampoule|Applique|Suspente|Prise|Interrupteur)$/i.test(i.t)));
-  if (!choisies.length) choisies = pages.filter(x => x.elec);
-  if (!choisies.length) choisies = pages.length <= 3 ? pages : [];
-  if (!choisies.length) throw new Error('aucune page « ELEC » trouvée dans ce PDF (le titre de la page doit contenir ELEC)');
-  for (const x of choisies.slice(0, 4)){
-    const sc = Math.min(3, 2400 / x.vp.width);
-    const vp = x.page.getViewport({ scale: sc });
-    const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
-    const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
-    await x.page.render({ canvasContext: ctx, viewport: vp }).promise;
-    x.jpeg = cv.toDataURL('image/jpeg', 0.85).split(',')[1];
-  }
-  return choisies.slice(0, 4);
+  return parType;
 }
-async function _dpgfElecLancer(f, ci){
-  const box = document.getElementById('reorg-corps');
+async function _dpgfDemanderIA(T, contenu){
+  const system = `Tu es économiste de la construction en France. On te donne des plans d'architecte (images) et, pour un PDF, le texte de chaque page avec la position de chaque mot (x %, y % depuis le haut à gauche).
+Tu établis le DPGF : ${T.regles}
+RÈGLES COMMUNES :
+- Range chaque poste dans la pièce où il se trouve : nom de pièce le plus proche dans le même espace et dessin des murs. Nomme les pièces comme sur le plan ; si une pièce n'est pas nommée, nomme-la d'après son contenu (« Cuisine », « Séjour », « Entrée »…). Plusieurs niveaux : préfixe « Sous-sol — Garage », « RDC — Cuisine ».
+- N'invente pas de quantités : compte ou mesure sur le plan. Postes communs à tout le logement en tête du lot avec "piece":"".
+- Libellés clairs pour un artisan (« Fourniture et pose de… »). Un poste par type d'ouvrage et par pièce ; les postes d'une même pièce se suivent.
+- pu_client = pu_artisan.
+FORMAT : UNIQUEMENT un objet JSON valide, sans texte autour. Lots attendus : ${T.lots}.
+{"projet":{"description":"<résumé en une ligne>"},"lots":[{"num":"LOT 01","nom":"<nom du lot>","postes":[{"piece":"","n":"…","q":1,"u":"u","pu_artisan":0,"pu_client":0}]}]}`;
+  const res = await fetchProxyAvecReessai(PROXY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 8000, metadata: { user_id: 'chiffrage-dpgf-' + T.id }, system, messages: [{ role: 'user', content: contenu }] }) });
+  if (!res.ok){ let m = 'Proxy HTTP ' + res.status; try { const d = await res.json(); m = (d.error && d.error.message) || m; } catch (er) {} throw new Error(m); }
+  const txt = await lireFluxAnthropic(res);
+  const clean = txt.replace(/```json|```/g, '').trim();
+  const data = tryRepairTruncatedJSON(clean.slice(clean.indexOf('{'), clean.lastIndexOf('}') + 1)).data;
+  if (!data || !Array.isArray(data.lots)) throw new Error('réponse de l’IA illisible');
+  return data;
+}
+async function _dpgfLancer(f, ci){
   try {
     if (_phxEstHeic(f)) f = await phxHeicEnJpeg(f);
-    showToast('⚡ Lecture du plan électrique…');
-    const contenu = []; let relevé = '';
+    showToast('📐 Lecture des plans…');
+    const travaux = [];   // [{ T, contenu, releve }]
     if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)){
-      const pages = await _dpgfPagesElec(f);
-      pages.forEach(x => {
-        const tot = {};
-        x.items.forEach(i => { if (/^(P|I|R|TV|Spot|Ampoule|Applique|Suspente)$/.test(i.t)) tot[i.t] = (tot[i.t] || 0) + 1; });
-        contenu.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: x.jpeg } });
-        contenu.push({ type: 'text', text: 'PAGE ' + x.p + ' — totaux des repères relevés dans le texte de la page : ' + (Object.keys(tot).map(k => k + ' = ' + tot[k]).join(', ') || 'aucun') +
-          '\nTexte de la page avec position (x %, y % depuis le haut à gauche) :\n' + x.items.map(i => i.t + ' @' + i.x + ',' + i.y).join('\n') });
-        relevé += (relevé ? ' · ' : '') + 'p.' + x.p + ' : ' + (Object.keys(tot).map(k => tot[k] + ' ' + k).join(', ') || '—');
-      });
+      const parType = await _dpgfPagesParType(f);
+      for (const T of DPGF_TYPES){
+        const pages = (parType[T.id] || []).slice(0, 4); if (!pages.length) continue;
+        const contenu = []; let releve = '';
+        for (const x of pages){
+          const tot = {};
+          if (T.id === 'elec') x.items.forEach(i => { if (/^(P|I|R|TV|Spot|Ampoule|Applique|Suspente)$/.test(i.t)) tot[i.t] = (tot[i.t] || 0) + 1; });
+          contenu.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await _dpgfImagePage(x) } });
+          contenu.push({ type: 'text', text: 'PAGE ' + x.p + ' — ne traite sur cette page que le(s) dessin(s) titré(s) « ' + x.titres.join(' », « ') + ' » (une planche peut porter plusieurs plans)' + (Object.keys(tot).length ? ' — totaux des repères relevés dans le texte : ' + Object.keys(tot).map(k => k + ' = ' + tot[k]).join(', ') : '') +
+            '\nTexte de la page avec position :\n' + x.items.map(i => i.t + ' @' + i.x + ',' + i.y).join('\n') });
+          if (Object.keys(tot).length) releve += (releve ? ' · ' : '') + 'p.' + x.p + ' : ' + Object.keys(tot).map(k => tot[k] + ' ' + k).join(', ');
+        }
+        contenu.push({ type: 'text', text: 'Établis le DPGF à partir de ces plans, au format JSON demandé.' });
+        travaux.push({ T, contenu, releve, pages: pages.map(x => x.p) });
+      }
+      if (!travaux.length) throw new Error('aucun plan reconnu : le titre de la page doit contenir ELEC, FLUIDES (ou PLOMBERIE / CHAUFFAGE) ou CLOISON');
     } else {
-      const url = await _dpgfLireFichier(f);
-      contenu.push({ type: 'image', source: { type: 'base64', media_type: f.type || 'image/jpeg', data: url.split(',')[1] } });
+      const url = await _dpgfLireFichier(f), nomF = String(f.name || '');
+      const T = DPGF_TYPES.find(t => t.re.test(nomF)) || DPGF_TYPES[0];
+      travaux.push({ T, releve: '', pages: [], contenu: [{ type: 'image', source: { type: 'base64', media_type: f.type || 'image/jpeg', data: url.split(',')[1] } },
+        { type: 'text', text: 'Établis le DPGF à partir de ce plan, au format JSON demandé.' }] });
     }
-    contenu.push({ type: 'text', text: 'Établis le DPGF du lot Électricité de ce projet à partir de ce plan électrique, au format JSON demandé.' });
-    showToast('🤖 L’IA compte les symboles pièce par pièce…' + (relevé ? ' (' + relevé + ')' : ''));
-    const system = `Tu es économiste de la construction en France, spécialiste du lot électricité (NF C 15-100). On te donne un plan électrique d'architecte (image) et, pour un PDF, le texte de la page avec la position de chaque mot.
-Ta mission : compter chaque appareillage pièce par pièce et produire le DPGF du lot Électricité.
-LECTURE DU PLAN :
-- Lis la légende si elle existe. Sinon, conventions Phénix : « P » = prise de courant 16 A 2P+T ; « I » = interrupteur (simple allumage ; va-et-vient s'il y en a plusieurs pour le même point lumineux dans un couloir ou une pièce à deux accès) ; « R » = prise RJ45 ; « TV » = prise TV ; cercle barré « Ampoule » = point lumineux plafond (DCL) ; « Spot » = spot LED encastré ; « Applique » = sortie applique ; « Suspente » = point lumineux pour suspension ; « Projecteur » = projecteur extérieur ; « Plaque 32 A » = circuit spécialisé 32 A cuisson ; « Four », « LV » (lave-vaisselle), « LL » (lave-linge), « SL » (sèche-linge), « Frigo », « Congélateur » = circuits spécialisés 16 A (la prise marquée « P » à côté de ce mot EST la prise du circuit spécialisé : ne la compte pas deux fois) ; « Sèche-serviettes » = alimentation sèche-serviettes ; « Tableau électrique » = tableau.
-- Range chaque symbole dans la pièce où il se trouve : utilise les positions du texte (le nom de pièce le plus proche dans le même espace, et le dessin des murs sur l'image). Nomme les pièces comme sur le plan (« Chambre parentale », « SDB », « WC », « Dressing », « Séjour / cuisine »…). S'il y a plusieurs niveaux (sous-sol, RDC…), préfixe : « Sous-sol — Garage ».
-- Les QUANTITÉS DES PIÈCES = le nombre de symboles comptés sur le plan, sans rien inventer. La somme par type doit correspondre aux totaux relevés dans le texte quand ils sont donnés ; si elle diffère, recompte.
-- Ajoute en tête du lot, avec "piece":"", les postes communs indispensables et non dessinés : tableau électrique (si non dessiné), GTL, prise de terre, liaison équipotentielle de la salle d'eau (s'il y en a une), attestation Consuel — q = 1 chacun.
-- Libellés de DPGF clairs pour un artisan : « Fourniture et pose d'une prise de courant 16 A 2P+T encastrée », « Fourniture et pose d'un spot LED encastré », etc.
-${DPGF_ELEC_PU}
-pu_client = pu_artisan.
-FORMAT : UNIQUEMENT un objet JSON valide, sans texte autour :
-{"projet":{"description":"DPGF électricité — <projet> (lu sur le plan)"},"comptage":{"P":0,"I":0,"Spot":0,"Ampoule":0},"lots":[{"num":"LOT 06","nom":"Électricité","postes":[{"piece":"","n":"Fourniture et pose d'un tableau électrique complet","q":1,"u":"u","pu_artisan":1400,"pu_client":1400},{"piece":"Chambre parentale","n":"Fourniture et pose d'une prise de courant 16 A 2P+T encastrée","q":4,"u":"u","pu_artisan":65,"pu_client":65}]}]}
-Les postes d'une même pièce se suivent ; un poste par type d'appareillage et par pièce.`;
-    const res = await fetchProxyAvecReessai(PROXY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 8000, metadata: { user_id: 'chiffrage-dpgf-elec' }, system, messages: [{ role: 'user', content: contenu }] }) });
-    if (!res.ok){ let m = 'Proxy HTTP ' + res.status; try { const d = await res.json(); m = (d.error && d.error.message) || m; } catch (er) {} throw new Error(m); }
-    const txt = await lireFluxAnthropic(res);
-    const clean = txt.replace(/```json|```/g, '').trim();
-    const data = tryRepairTruncatedJSON(clean.slice(clean.indexOf('{'), clean.lastIndexOf('}') + 1)).data;
-    if (!data || !Array.isArray(data.lots) || !data.lots.length) throw new Error('réponse de l’IA illisible');
-    data.lots.forEach(l => { l.nom = l.nom || 'Électricité'; (l.postes || []).forEach(p => { p.pu_client = p.pu_artisan; }); });
-    if (relevé) data.projet = Object.assign({}, data.projet, { description: ((data.projet && data.projet.description) || 'DPGF électricité') + ' — repères relevés : ' + relevé });
+    showToast('🤖 Plans reconnus : ' + travaux.map(w => w.T.lib + (w.pages.length ? ' (p. ' + w.pages.join(', ') + ')' : '')).join(' · ') + ' — l’IA compte et mesure…');
+    const resultats = await Promise.allSettled(travaux.map(w => _dpgfDemanderIA(w.T, w.contenu)));
+    const lots = [], desc = [], echecs = [];
+    resultats.forEach((r, k) => {
+      const w = travaux[k];
+      if (r.status !== 'fulfilled'){ echecs.push(w.T.lib + ' : ' + String((r.reason && r.reason.message) || r.reason).slice(0, 80)); return; }
+      (r.value.lots || []).forEach(l => { l.nom = l.nom || w.T.lib; (l.postes || []).forEach(p => { p.pu_client = p.pu_artisan; }); lots.push(l); });
+      desc.push(w.T.lib + (w.releve ? ' (repères relevés : ' + w.releve + ')' : ''));
+    });
+    if (!lots.length) throw new Error(echecs.join(' ; ') || 'aucun lot produit');
+    if (echecs.length) showToast('⚠️ Non traité : ' + echecs.join(' ; '));
     window._iaDestCi = ci;
-    _ouvrirModalResultats(data);
-    const nom = document.getElementById('ia-nom-chiffrage'); if (nom) nom.value = 'DPGF électricité du ' + new Date().toLocaleDateString('fr-FR');
+    _ouvrirModalResultats({ projet: { description: 'DPGF depuis les plans — ' + desc.join(' · ') }, lots });
+    const nom = document.getElementById('ia-nom-chiffrage'); if (nom) nom.value = 'DPGF depuis les plans du ' + new Date().toLocaleDateString('fr-FR');
   } catch (e){
-    console.warn('[DPGF Électricité]', e);
+    console.warn('[DPGF depuis les plans]', e);
     const m = String(e.message || e);
-    showToast('❌ DPGF électricité : ' + (/credit|balance|billing/i.test(m) ? 'crédit API Anthropic épuisé' : m.slice(0, 120)));
+    showToast('❌ DPGF : ' + (/credit|balance|billing/i.test(m) ? 'crédit API Anthropic épuisé' : m.slice(0, 140)));
   }
 }
-window.dpgfElecDepuisPlan = dpgfElecDepuisPlan;
+window.dpgfDepuisPlans = dpgfDepuisPlans;
 
 /* [Lot par lot 08/12/2026] Maxime : « il faut tout relocaliser lot par lot » (ex. « Réfection dalle béton et salle de bain » = tout et rien).
    « 🧩 Ranger par corps d'état » : l'IA range chaque poste dans un vrai lot (Démolition, Maçonnerie, Charpente, Menuiseries…).
