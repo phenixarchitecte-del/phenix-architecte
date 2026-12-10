@@ -7,6 +7,8 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 10/12/2026 — [DPGF depuis les plans] menuiseries ajoutées : pages MENUISERIES / FENÊTRES, ou à défaut le plan PROJET général → lots Menuiseries
+   extérieures et intérieures (chaque menuiserie avec ses dimensions « L x H » lues sur le plan, pièce par pièce).
  10/12/2026 — [DPGF depuis les plans] un seul bouton « DPGF depuis les plans » dans Lots & Chiffrage (pas un bouton par DPGF) : on charge le PDF
    du DCE ; chaque page est reconnue par son titre (ELEC → Électricité ; FLUIDES / PLOMBERIE / CHAUFFAGE → Plomberie et Chauffage ;
    CLOISON → Plâtrerie ; sommaire et page de garde ignorés). L'IA lit chaque type de plan (texte avec positions + image), compte et
@@ -719,7 +721,7 @@ if (window.parent !== window) {
         <button class="btn btn-primary" onclick="openNewLotModal()"><i class="ti ti-plus" aria-hidden="true"></i>Nouveau lot</button>
         <button class="btn btn-outline" onclick="reorganiserParCorps()" title="L’IA range chaque poste dans son corps d’état (Démolition, Maçonnerie, Charpente, Menuiseries, Électricité, Plomberie…) ; vous validez avant"><i class="ti ti-layout-list" aria-hidden="true"></i>Ranger par corps d’état</button>
         <button class="btn btn-primary" onclick="chiffrageRenoIA()" style="background:linear-gradient(135deg,#6C3483,#2A5298);border-color:#c896e0" title="Estimation IA à partir du dossier PDF (existant, démoli, projet), rangée dans ce projet"><i class="ti ti-robot" aria-hidden="true"></i>Rénovation IA</button>
-        <button class="btn btn-primary" onclick="dpgfDepuisPlans()" style="background:linear-gradient(135deg,#2A5298,#1B3A6B);border-color:#d4b26a" title="Chargez le PDF des plans : chaque page est reconnue par son titre (ELEC, FLUIDES, CLOISON) et l’IA crée le DPGF de chaque lot, rangé par pièce, dans ce projet"><i class="ti ti-file-analytics" aria-hidden="true"></i>DPGF depuis les plans</button>
+        <button class="btn btn-primary" onclick="dpgfDepuisPlans()" style="background:linear-gradient(135deg,#2A5298,#1B3A6B);border-color:#d4b26a" title="Chargez le PDF des plans : chaque page est reconnue par son titre (ELEC, FLUIDES, CLOISON, MENUISERIES ou plan PROJET) et l’IA crée le DPGF de chaque lot, rangé par pièce, dans ce projet"><i class="ti ti-file-analytics" aria-hidden="true"></i>DPGF depuis les plans</button>
           <button class="btn btn-outline" onclick="exportPDF(true)" style="border-color:#4A9CC7;color:#4A9CC7"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>Devis client PDF</button>
           <button class="btn btn-outline" onclick="exportPDF(false)" style="border-color:#4A9CC7;color:#4A9CC7"><i class="ti ti-list-details" aria-hidden="true"></i>Devis client PDF (synthèse)</button>
           <button class="btn btn-outline" onclick="devisAccepteBouton()" title="Le client a signé le devis : son montant devient le montant des travaux du contrat"><i class="ti ti-circle-check" aria-hidden="true"></i>Devis accepté → contrat</button>
@@ -7648,13 +7650,21 @@ Prix Auvergne 2025, fourniture et pose HT : WC (pose + raccords) 450 € ; WC su
 - Mesure avec les cotes du plan (en cm sur le plan) : linéaire de chaque cloison, multiplié par la hauteur sous plafond (2,50 m si non indiquée) en m², déduction des portes ; doublage des façades (épaisseur et composition lues sur le plan ou la légende, ex. « doublage 14 = isolant 12 + BA13 sur rail ») = périmètre intérieur des façades × hauteur, moins les menuiseries ; faux plafond BA13 = surface des pièces si le plan l'indique.
 - Range par pièce : chaque cloison dans la pièce qu'elle délimite (une seule fois), les doublages par pièce le long des façades.
 - Lignes : « Cloison 72/48 BA13 avec isolant phonique », « Doublage isolant 120 + BA13 sur ossature », « Cloison hydrofuge (BA13 H) » pour salle d'eau et WC, « Bandes et joints ».
-Prix Auvergne 2025, fourniture et pose HT : cloison 72/48 52 €/m² ; cloison hydrofuge 60 €/m² ; doublage isolant 120 + BA13 sur rail 48 €/m² ; faux plafond BA13 42 €/m² ; bandes et joints compris.` }
+Prix Auvergne 2025, fourniture et pose HT : cloison 72/48 52 €/m² ; cloison hydrofuge 60 €/m² ; doublage isolant 120 + BA13 sur rail 48 €/m² ; faux plafond BA13 42 €/m² ; bandes et joints compris.` },
+  { id: 'menuiseries', re: /\b(MENUISERIE|FEN[EÊ]TRE|OUVERTURE)/i, lib: 'Menuiseries', lots: '"Menuiseries extérieures" et "Menuiseries intérieures"',
+    regles: `Menuiseries du plan projet : lot Menuiseries extérieures et lot Menuiseries intérieures.
+- Compte chaque menuiserie dessinée, pièce par pièce, avec ses dimensions lues sur le plan (repère « largeur x hauteur » en cm, ex. « 93 x 204 », « 90 x 215 », « 140 x 215 ») : une menuiserie dans un mur de façade = extérieure (fenêtre, porte-fenêtre, baie coulissante, porte d'entrée, porte de service ou de garage) ; dans une cloison ou un mur intérieur = intérieure (porte battante, porte coulissante ou à galandage, bloc-porte de placard). Une baie à deux pièces : range-la dans la plus grande.
+- Un poste par menuiserie (ou par lot de menuiseries identiques dans la même pièce), libellé avec le type et les dimensions : « Fourniture et pose d'une porte-fenêtre 2 vantaux PVC double vitrage 140 x 215 ». Si le plan distingue l'existant conservé, ne compte que les menuiseries neuves.
+- Si des volets roulants, placards ou escalier sont dessinés et identifiables, ajoute-les dans le lot qui convient ; sinon ne les invente pas.
+Prix Auvergne 2025, fourniture et pose HT : fenêtre PVC double vitrage 450 €/m² (minimum 550 €) ; porte-fenêtre PVC 1800 € (2 vantaux) ou 1100 € (1 vantail) ; baie coulissante alu 2 vantaux 3200 € ; porte d'entrée sécurisée 2800 € ; porte de garage sectionnelle motorisée 2400 € ; volet roulant électrique 550 € ; porte intérieure bloc-porte 450 € ; porte coulissante à galandage 950 € ; façade de placard coulissante 280 €/ml.` }
 ];
 function _dpgfTypesPage(items){
   const titres = items.filter(i => /\b(PLAN|PROJET)\b/i.test(i.t));
   if (titres.length >= 5) return [];   // page de garde / sommaire : liste de tous les plans, aucun dessin à lire
   const out = {};
   titres.forEach(i => DPGF_TYPES.forEach(T => { if (T.re.test(i.t)) (out[T.id] = out[T.id] || []).push(i.t); }));
+  // plan projet général (ex. « PLAN RDC PROJET ») : sert aux menuiseries quand le dossier n'a pas de plan de menuiseries dédié
+  if (!Object.keys(out).length){ const g = titres.filter(i => /PROJET/i.test(i.t) && !/EXISTANT|D[ÉE]MOLI/i.test(i.t)).map(i => i.t); if (g.length) out._projet = g; }
   return Object.keys(out).map(id => ({ id, titres: out[id] }));   // une planche peut porter deux plans (ex. « SOUS-SOL PROJET ELEC » et « … FLUIDE »)
 }
 function dpgfDepuisPlans(){
@@ -7725,6 +7735,7 @@ async function _dpgfLancer(f, ci){
     const travaux = [];   // [{ T, contenu, releve }]
     if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)){
       const parType = await _dpgfPagesParType(f);
+      if (!parType.menuiseries && parType._projet) parType.menuiseries = parType._projet;   // pas de plan de menuiseries : le plan projet général
       for (const T of DPGF_TYPES){
         const pages = (parType[T.id] || []).slice(0, 4); if (!pages.length) continue;
         const contenu = []; let releve = '';
@@ -7739,7 +7750,7 @@ async function _dpgfLancer(f, ci){
         contenu.push({ type: 'text', text: 'Établis le DPGF à partir de ces plans, au format JSON demandé.' });
         travaux.push({ T, contenu, releve, pages: pages.map(x => x.p) });
       }
-      if (!travaux.length) throw new Error('aucun plan reconnu : le titre de la page doit contenir ELEC, FLUIDES (ou PLOMBERIE / CHAUFFAGE) ou CLOISON');
+      if (!travaux.length) throw new Error('aucun plan reconnu : le titre de la page doit contenir ELEC, FLUIDES (ou PLOMBERIE / CHAUFFAGE) ou CLOISON, MENUISERIES, ou être un plan PROJET');
     } else {
       const url = await _dpgfLireFichier(f), nomF = String(f.name || '');
       const T = DPGF_TYPES.find(t => t.re.test(nomF)) || DPGF_TYPES[0];
