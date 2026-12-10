@@ -201,6 +201,7 @@ button{font-family:inherit;cursor:pointer}
     <div class="aide">La demande est enregistrée dans le dossier. Ensuite, avec ArchiCAD ouvert sur le projet, dis à Claude la phrase ci-dessous.</div>
     <button class="btn or" id="btn-envoyer" onclick="DCE.envoyer()"><i class="ti ti-send"></i>Enregistrer la demande</button>
     <div id="e4-etat"></div>
+    <div id="resume"></div>
   </div>
 </div>
 
@@ -408,7 +409,18 @@ function rendre(){
   $('e2').classList.toggle('ok', S.pages.some(p => p.choisie));
   $('e3').classList.toggle('ok', S.questions.length > 0);
   $('e4').classList.toggle('ok', S.statut === 'a_lancer' || S.statut === 'en_cours' || S.statut === 'fait');
-  rendreQuestions();
+  rendreQuestions(); rendreResume();
+}
+// Récapitulatif lisible de la demande (c'est ce que Claude relit avant de produire les plans dans ArchiCAD)
+function rendreResume(){
+  const box = $('resume'); if (!box) return;
+  if (!S.projetId || !S.questions.length){ box.innerHTML = ''; return; }
+  box.innerHTML = '<div class="lib" style="margin:14px 0 6px;font-weight:600;color:#fff">Récapitulatif de la demande — statut : ' + esc(libStatut(S.statut)) + '</div>' +
+    S.questions.map(q => { const r = S.reponses[q.id], d = S.dessins[q.id];
+      return '<div class="q"><div><span class="lot">' + esc(q.lot || 'Général') + '</span>' + esc(q.question) + '</div><div style="color:#fff;margin-top:3px">→ ' +
+        (r ? esc(r) : (d && (d.formes || []).length ? '' : '<i style="color:var(--text3)">sans réponse (hypothèse la plus courante)</i>')) +
+        (d && (d.formes || []).length ? ' ' + d.formes.map((f, i) => (i + 1) + '. ' + esc(f.type) + (f.nom ? ' « ' + esc(f.nom) + ' »' : '')).join(' ; ') : '') + '</div>' +
+        (d && d.apercu ? '<img src="' + esc(d.apercu) + '" alt="Dessin de la question" style="max-width:100%;margin-top:6px;border-radius:8px;background:#fff">' : '') + '</div>'; }).join('');
 }
 function rendreQuestions(){
   const box = $('questions');
