@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css">
+<script src="phenix_heic.js?v=20261130"></script>
+<title>Phénix-Architecture · Plans DCE</title>
+<!--
+══════════════════════════════════════════════════════════════════════
+ PHÉNIX — PLANS DCE (préparation du dossier d'étude des entreprises)
+──────────────────────────────────────────────────────────────────────
+ 10/12/2026 — [Plans DCE] Création. Maxime : « j'ouvre le module, je charge les plans ; une fois que tu as les plans,
+   tu me poses toutes les questions ; s'il faut que je dessine dessus, tu me le demandes et tu me mets un outil à
+   disposition ; et après tu crées directement tous les plans ». Choix retenu : « tu me lances ».
+   1. Dossier : choix du projet (phenix_projets).
+   2. Plans : PDF ou images (HEIC accepté) ; chaque page est affichée avec le titre lu ; on coche les pages utiles
+      (plan d'aménagement / projet, existant…).
+   3. Questions : l'IA (proxy Phénix) lit les pages cochées et pose toutes les questions nécessaires aux plans
+      électricité, fluides, cloisonnement, démolition et carnet de menuiseries ; réponses par choix, texte, ou
+      DESSIN sur le plan (point nommé, trait, zone, texte ; annuler, tout effacer).
+   4. Envoi : la demande est enregistrée dans phenix_dce/{projetId} (images dans Storage dce/{projetId}/…),
+      statut « à lancer ». Maxime dit alors à Claude « lance le dossier <nom> » : Claude lit la demande, produit
+      les plans dans ArchiCAD (procédure phenix-dce-archicad) et passe le statut à « en cours » puis « plans faits ».
+   Règles Firestore et Storage à ajouter : voir le message de livraison (collection phenix_dce, dossier dce/).
+══════════════════════════════════════════════════════════════════════
+-->
+<script type="module">
+import { initializeApp }       from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getFirestore, collection, doc, getDoc, getDocs, setDoc }
+                               from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged }
+                               from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getStorage, ref, uploadString, getDownloadURL }
+                               from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js';
+import { initializeAppCheck, ReCaptchaV3Provider }
+                               from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check.js';
+
+const firebaseConfig = {
+  apiKey:            "AIzaSyCjNKNvS6p3nqE6-_Gw9I397ZtXm2FG1ew",
+  authDomain:        "phenix-architecte-9151b.firebaseapp.com",
+  projectId:         "phenix-architecte-9151b",
+  storageBucket:     "phenix-architecte-9151b.firebasestorage.app",
+  messagingSenderId: "811231684720",
+  appId:             "1:811231684720:web:413fa324ae43c07607acb5"
+};
+const app  = initializeApp(firebaseConfig);
+const db   = getFirestore(app);
+const auth = getAuth(app);
+const storage = getStorage(app);
+try {
+  initializeAppCheck(app, { provider: new ReCaptchaV3Provider('6LeObWktAAAAAL9eyppDRtLp5yZTyBaF4ZNKXNIO'), isTokenAutoRefreshEnabled: true });
+} catch (e) { console.warn('App Check non initialisé :', e); }
+
+window.addEventListener('message', function(ev){
+  var d = ev.data;
+  if (d && d.source === 'phenix-shell' && d.action === 'auto-login' && d.email && d.password && ev.source === window.parent) {
+    signInWithEmailAndPassword(auth, d.email, d.password).catch(function(){});
+  }
+});
+try { window.parent.postMessage({ source:'phenix-module', readyForLogin:true }, '*'); } catch(e) {}
+
+window._dce = {
+  async projets(){
+    const s = await getDocs(collection(db, 'phenix_projets')); const l = [];
+    s.forEach(d => { const x = d.data() || {}; l.push({ id: d.id, nom: x.nom || x.titre || x.client || d.id, client: x.client || '', adresse: x.adresse || '', archive: !!x.archive }); });
+    return l;
+  },
+  async charger(id){ const s = await getDoc(doc(db, 'phenix_dce', String(id))); return s.exists() ? s.data() : null; },
+  async enregistrer(id, data){ await setDoc(doc(db, 'phenix_dce', String(id)), data, { merge: true }); },
+  async envoyerImage(chemin, dataUrl){
+    const r = ref(storage, chemin);
+    await uploadString(r, dataUrl.split(',')[1], 'base64', { contentType: (dataUrl.match(/data:([^;]+)/) || [])[1] || 'image/jpeg' });
+    return getDownloadURL(r);
+  },
+  user: '',
+  logout: () => signOut(auth)
+};
+onAuthStateChanged(auth, user => {
+  const ov = document.getElementById('phenix-login');
+  if (user) { if (ov) ov.style.display = 'none'; window._dce.user = user.email || ''; window.DCE && window.DCE.demarrer(); }
+  else { if (ov) ov.style.display = 'flex'; }
+});
+</script>
+<style>
+:root{
+  --bg:#0a1628; --bg2:#101f38; --bg3:#16283f; --card:rgba(16,31,56,.90);
+  --text:#e5ecf3; --text2:#9fb2c6; --text3:#66809e; --border:rgba(120,170,220,.18);
+  --accent:#4fa8f0; --accent2:#2f6fc0; --accent-bg:rgba(79,168,240,.14);
+  --gold:#d4b26a; --green:#4fd18b; --green-bg:rgba(46,150,100,.20); --amber:#e6b95c; --amber-bg:rgba(200,150,60,.20);
+  --red:#e0776c; --red-bg:rgba(200,90,80,.20);
+  --font-serif:'DM Serif Display',Georgia,serif; --font-sans:'DM Sans',system-ui,sans-serif;
+  --r-md:10px; --r-lg:14px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{min-height:100%}
+body{font-family:var(--font-sans);background:linear-gradient(180deg,#0a1628,#0d1c33);color:var(--text);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button{font-family:inherit;cursor:pointer}
+.wrap{max-width:1040px;margin:0 auto;padding:18px 16px 90px}
+.head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:18px}
+.head h1{font-family:var(--font-serif);font-weight:400;font-size:28px;color:#fff}.head h1 span{color:var(--accent)}
+.sub{font-size:13px;color:var(--text3);margin-top:2px}
+.etape{background:var(--card);border:1.5px solid var(--border);border-radius:var(--r-lg);padding:16px 18px;margin-bottom:14px}
+.etape h2{font-size:15px;font-weight:600;color:#fff;display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.etape h2 .n{width:28px;height:28px;border-radius:50%;border:1.5px solid var(--accent);color:var(--accent);display:inline-flex;align-items:center;justify-content:center;font-size:13px;flex-shrink:0}
+.etape.ok h2 .n{background:var(--accent);color:#0a1628}
+.etape.ok h2 .n::after{content:''}
+.aide{font-size:13px;color:var(--text2);margin-bottom:10px}
+.field{padding:9px 12px;border-radius:var(--r-md);border:1.5px solid var(--border);background:var(--bg2);color:var(--text);font-size:14px;font-family:inherit;min-height:40px;width:100%}
+.field:focus{outline:none;border-color:var(--accent)}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border-radius:var(--r-md);border:1.5px solid var(--accent);background:var(--accent-bg);color:#fff;font-size:14px;font-weight:600;min-height:40px}
+.btn:hover{background:rgba(79,168,240,.25)}
+.btn.plein{background:var(--accent2);border-color:var(--accent2)}
+.btn.or{border-color:var(--gold);background:rgba(212,178,106,.14)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.petit{padding:6px 11px;min-height:36px;font-size:13px}
+.pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin-top:12px}
+.pg{border:1.5px solid var(--border);border-radius:var(--r-md);overflow:hidden;background:var(--bg2);cursor:pointer;position:relative}
+.pg img{width:100%;height:130px;object-fit:contain;background:#fff;display:block}
+.pg .t{font-size:12px;padding:7px 9px;color:var(--text2);min-height:42px}
+.pg .c{position:absolute;top:6px;left:6px;background:rgba(10,22,40,.85);border:1.5px solid var(--border);border-radius:99px;padding:2px 9px;font-size:12px;font-weight:600;color:var(--text2)}
+.pg.sel{border-color:var(--accent);box-shadow:0 0 0 2px rgba(79,168,240,.35)}
+.pg.sel .c{border-color:var(--accent);color:#fff}
+.q{border-top:1px solid var(--border);padding:14px 0}
+.q:first-child{border-top:none;padding-top:4px}
+.q .lib{font-weight:600;color:#fff}
+.q .pq{font-size:12px;color:var(--text3);margin:2px 0 8px}
+.q .lot{display:inline-block;font-size:11px;padding:1px 8px;border-radius:99px;background:rgba(255,255,255,.08);color:var(--text2);margin-right:6px;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{padding:7px 13px;border-radius:99px;border:1.5px solid var(--border);background:var(--bg2);color:var(--text2);font-size:13px;font-weight:600;min-height:36px}
+.chip.sel{background:var(--accent-bg);border-color:var(--accent);color:#fff}
+.chip.sel::before{content:'✓ '}
+.etat{font-size:12px;margin-top:6px;color:var(--text3)}
+.etat.fait{color:var(--green)} .etat.fait::before{content:'✓ '}
+.bandeau{border-radius:var(--r-md);padding:11px 13px;font-size:13px;margin:10px 0}
+.bandeau.info{background:var(--accent-bg);border:1px solid rgba(79,168,240,.4);color:#cfe6fb}
+.bandeau.ok{background:var(--green-bg);border:1px solid rgba(79,209,139,.4);color:#c9f3dc}
+.bandeau.err{background:var(--red-bg);border:1px solid rgba(224,119,108,.5);color:#ffc6bf}
+.bandeau.err::before{content:'⚠ '}
+.phrase{font-family:var(--font-serif);font-size:20px;color:#fff;margin-top:6px}
+.charge{display:flex;align-items:center;gap:10px;color:var(--text2);font-size:13px;padding:8px 0}
+.rond{width:18px;height:18px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:t 1s linear infinite}
+@keyframes t{to{transform:rotate(360deg)}}
+/* Outil de dessin */
+#dess{position:fixed;inset:0;z-index:9000;background:#0a1628;display:none;flex-direction:column}
+#dess .barre{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--border);background:var(--bg2)}
+#dess .consigne{padding:8px 14px;font-size:13px;color:#fff;background:rgba(212,178,106,.12);border-bottom:1px solid rgba(212,178,106,.35)}
+#dess .outil{padding:7px 12px;border-radius:var(--r-md);border:1.5px solid var(--border);background:var(--bg3);color:var(--text2);font-weight:600;font-size:13px;min-height:38px;display:inline-flex;align-items:center;gap:6px}
+#dess .outil.sel{border-color:var(--gold);color:#fff;background:rgba(212,178,106,.18)}
+#dess .zone{flex:1;overflow:auto;position:relative;touch-action:none;display:flex;align-items:flex-start;justify-content:center;padding:10px}
+#dess canvas{background:#fff;max-width:none;touch-action:none;cursor:crosshair}
+#dess .esp{flex:1}
+@media(max-width:640px){.head h1{font-size:23px}.pages{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div id="phenix-login" style="display:none;position:fixed;inset:0;z-index:99999;background:linear-gradient(135deg,#0a1628,#12233f,#2f6fc0);align-items:center;justify-content:center;padding:20px;font-family:'DM Sans',system-ui,sans-serif">
+  <div style="background:rgba(255,255,255,.07);border:1.5px solid rgba(255,255,255,.18);border-radius:16px;padding:34px 28px;max-width:360px;width:100%;text-align:center">
+    <div style="font-family:'DM Serif Display',Georgia,serif;font-size:30px;color:#fff;margin-bottom:4px">Phénix<span style="color:#4fa8f0">-Architecture</span></div>
+    <div style="font-size:14px;color:rgba(255,255,255,.75);margin:18px 0 22px;line-height:1.5">Session fermée ou expirée.<br>La connexion se fait depuis Phénix.</div>
+    <a href="phenix_shell.html" style="display:block;padding:13px;border-radius:9px;background:#2f6fc0;color:#fff;font-size:15px;font-weight:600;text-decoration:none">Ouvrir Phénix</a>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="head">
+    <div>
+      <h1>Plans <span>DCE</span></h1>
+      <div class="sub">Tu charges les plans, tu réponds aux questions, puis Claude produit tous les plans dans ArchiCAD.</div>
+    </div>
+  </div>
+
+  <div class="etape" id="e1">
+    <h2><span class="n">1</span>Dossier</h2>
+    <select id="projet" class="field" onchange="DCE.choisirProjet(this.value)"><option value="">Chargement des dossiers…</option></select>
+    <div id="e1-etat"></div>
+  </div>
+
+  <div class="etape" id="e2">
+    <h2><span class="n">2</span>Plans</h2>
+    <div class="aide">Charge le PDF du dossier (ou des photos / images des plans). Coche les pages utiles : plan d'aménagement ou projet, et l'existant s'il y en a un.</div>
+    <label class="btn" for="fichiers"><i class="ti ti-upload"></i>Charger les plans</label>
+    <input type="file" id="fichiers" accept=".pdf,application/pdf,image/*,.heic,.heif" multiple style="display:none" onchange="DCE.chargerFichiers(this.files);this.value=''">
+    <div id="e2-etat"></div>
+    <div class="pages" id="pages"></div>
+  </div>
+
+  <div class="etape" id="e3">
+    <h2><span class="n">3</span>Questions</h2>
+    <div class="aide">L'IA lit les pages cochées et te pose toutes les questions utiles aux plans électricité, fluides, cloisonnement, démolition et menuiseries. Quand il faut le montrer sur le plan, un outil de dessin s'ouvre.</div>
+    <button class="btn plein" id="btn-questions" onclick="DCE.preparerQuestions()"><i class="ti ti-message-question"></i>Préparer les questions</button>
+    <div id="e3-etat"></div>
+    <div id="questions"></div>
+  </div>
+
+  <div class="etape" id="e4">
+    <h2><span class="n">4</span>Lancer les plans</h2>
+    <div class="aide">La demande est enregistrée dans le dossier. Ensuite, avec ArchiCAD ouvert sur le projet, dis à Claude la phrase ci-dessous.</div>
+    <button class="btn or" id="btn-envoyer" onclick="DCE.envoyer()"><i class="ti ti-send"></i>Enregistrer la demande</button>
+    <div id="e4-etat"></div>
+  </div>
+</div>
+
+<!-- Outil de dessin sur le plan -->
+<div id="dess">
+  <div class="barre">
+    <button class="outil sel" data-o="point" onclick="DESS.outil('point')"><i class="ti ti-map-pin"></i>Point</button>
+    <button class="outil" data-o="trait" onclick="DESS.outil('trait')"><i class="ti ti-line"></i>Trait</button>
+    <button class="outil" data-o="zone" onclick="DESS.outil('zone')"><i class="ti ti-square"></i>Zone</button>
+    <button class="outil" data-o="texte" onclick="DESS.outil('texte')"><i class="ti ti-letter-t"></i>Texte</button>
+    <input id="dess-nom" class="field" style="width:200px;min-height:38px" placeholder="Nom du repère (ex. Tableau)">
+    <button class="outil" onclick="DESS.annuler()"><i class="ti ti-arrow-back-up"></i>Annuler</button>
+    <button class="outil" onclick="DESS.toutEffacer()"><i class="ti ti-eraser"></i>Tout effacer</button>
+    <button class="outil" onclick="DESS.zoom(1.25)" title="Agrandir"><i class="ti ti-zoom-in"></i></button>
+    <button class="outil" onclick="DESS.zoom(0.8)" title="Réduire"><i class="ti ti-zoom-out"></i></button>
+    <span class="esp"></span>
+    <select id="dess-page" class="field" style="width:auto;min-height:38px" onchange="DESS.changerPage(this.value)"></select>
+    <button class="outil" onclick="DESS.fermer(false)">Fermer</button>
+    <button class="btn plein petit" onclick="DESS.fermer(true)"><i class="ti ti-check"></i>Valider le dessin</button>
+  </div>
+  <div class="consigne" id="dess-consigne"></div>
+  <div class="zone" id="dess-zone"><canvas id="dess-cv"></canvas></div>
+</div>
+
+<script>
+(function(){
+const PROXY = 'https://phenix-proxy.phenixarchitecte.workers.dev';
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+const PDFJS_W = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const S = { projets: [], projetId: '', pages: [], questions: [], reponses: {}, dessins: {}, statut: '', demarre: false };
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const etat = (id, html, cls) => { $(id).innerHTML = html ? '<div class="bandeau ' + (cls || 'info') + '">' + html + '</div>' : ''; };
+const attente = (id, txt) => { $(id).innerHTML = '<div class="charge"><div class="rond"></div>' + esc(txt) + '</div>'; };
+
+async function demarrer(){
+  if (S.demarre) return; S.demarre = true;
+  try {
+    S.projets = (await window._dce.projets()).filter(p => !p.archive).sort((a, b) => String(a.nom).localeCompare(String(b.nom), 'fr'));
+    $('projet').innerHTML = '<option value="">— Choisir le dossier —</option>' + S.projets.map(p => '<option value="' + esc(p.id) + '">' + esc(p.nom) + (p.client && p.client !== p.nom ? ' · ' + esc(p.client) : '') + '</option>').join('');
+  } catch (e) { etat('e1-etat', 'Dossiers illisibles : ' + esc(e.message || e), 'err'); }
+}
+async function choisirProjet(id){
+  S.projetId = id; S.pages = []; S.questions = []; S.reponses = {}; S.dessins = {}; S.statut = '';
+  rendre();
+  if (!id) return;
+  try {
+    const d = await window._dce.charger(id);
+    if (d){
+      S.pages = (d.pages || []).map(p => Object.assign({}, p, { src: p.url }));
+      S.questions = d.questions || []; S.reponses = d.reponses || {}; S.dessins = d.dessins || {}; S.statut = d.statut || '';
+      etat('e1-etat', 'Demande déjà commencée le ' + new Date(d.majLe || d.creeLe || Date.now()).toLocaleDateString('fr-FR') + ' — statut : <b>' + esc(libStatut(S.statut)) + '</b>. Tu peux la compléter.', 'info');
+    }
+  } catch (e) { etat('e1-etat', 'Lecture impossible (règle Firestore « phenix_dce » à ajouter ?) : ' + esc(e.message || e), 'err'); }
+  rendre();
+}
+function libStatut(s){ return { brouillon: 'brouillon', a_lancer: 'à lancer — prêt pour Claude', en_cours: 'plans en cours dans ArchiCAD', fait: 'plans faits' }[s] || 'brouillon'; }
+
+// ── Plans ──────────────────────────────────────────
+async function chargerPdfjs(){
+  if (window.pdfjsLib) return;
+  await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = PDFJS; s.onload = ok; s.onerror = () => ko(new Error('PDF.js indisponible')); document.head.appendChild(s); });
+}
+function lire(f, buffer){ return new Promise((ok, ko) => { const r = new FileReader(); r.onload = e => ok(e.target.result); r.onerror = () => ko(new Error('lecture impossible')); buffer ? r.readAsArrayBuffer(f) : r.readAsDataURL(f); }); }
+function titreDe(items){
+  const t = items.filter(i => /\b(PLAN|PROJET|EXISTANT|COUPE|FA[CÇ]ADE)\b/i.test(i.t)).map(i => i.t);
+  return t.length >= 5 ? 'Sommaire / page de garde' : (t.slice(0, 2).join(' · ') || '');
+}
+async function chargerFichiers(files){
+  if (!S.projetId){ etat('e2-etat', 'Choisis d’abord le dossier.', 'err'); return; }
+  const liste = Array.from(files || []); if (!liste.length) return;
+  attente('e2-etat', 'Lecture des plans…');
+  try {
+    for (let f of liste){
+      if (window.PhenixHEIC && /\.(heic|heif)$/i.test(f.name)) { try { f = await window.PhenixHEIC.versJpeg(f); } catch (e) {} }
+      if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)){
+        await chargerPdfjs(); pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_W;
+        const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await lire(f, true)) }).promise;
+        for (let p = 1; p <= pdf.numPages; p++){
+          const page = await pdf.getPage(p), vp1 = page.getViewport({ scale: 1 }), tc = await page.getTextContent();
+          const items = tc.items.filter(i => String(i.str || '').trim()).map(i => { const [x, y] = vp1.convertToViewportPoint(i.transform[4], i.transform[5]); return { t: String(i.str).trim(), x: Math.round(x / vp1.width * 1000) / 10, y: Math.round(y / vp1.height * 1000) / 10 }; });
+          const sc = Math.min(3, 2200 / vp1.width), vp = page.getViewport({ scale: sc });
+          const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
+          const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+          await page.render({ canvasContext: ctx, viewport: vp }).promise;
+          const titre = titreDe(items);
+          S.pages.push({ id: 'p' + Date.now() + '_' + p, nom: f.name, page: p, titre, src: cv.toDataURL('image/jpeg', 0.85), texte: items.slice(0, 1500),
+            choisie: /PROJET|AM[ÉE]NAGEMENT|EXISTANT/i.test(titre) && !/Sommaire/.test(titre) });
+        }
+      } else {
+        S.pages.push({ id: 'p' + Date.now(), nom: f.name, page: 1, titre: f.name.replace(/\.[^.]+$/, ''), src: await reduire(await lire(f)), texte: [], choisie: true });
+      }
+    }
+    etat('e2-etat', S.pages.length + ' page(s). Les pages cochées seront lues par l’IA (clique sur une page pour la cocher ou la décocher).', 'ok');
+  } catch (e) { etat('e2-etat', 'Plans illisibles : ' + esc(e.message || e), 'err'); }
+  rendre();
+}
+function reduire(dataUrl){
+  return new Promise(ok => { const im = new Image(); im.onload = () => { const k = Math.min(1, 2200 / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = im.width * k; c.height = im.height * k; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', 0.85)); }; im.onerror = () => ok(dataUrl); im.src = dataUrl; });
+}
+function basculerPage(id){ const p = S.pages.find(x => x.id === id); if (p){ p.choisie = !p.choisie; rendre(); } }
+
+// ── Questions (IA) ─────────────────────────────────
+async function lireFlux(res){
+  if (!res.body || !res.body.getReader){ const d = await res.json(); if (d.error) throw new Error(d.error.message || 'erreur'); return (d.content || []).map(b => b.text || '').join(''); }
+  const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '', txt = '', err = null;
+  while (true){
+    const { done, value } = await rd.read(); if (done) break;
+    buf += dec.decode(value, { stream: true }); const lignes = buf.split('\n'); buf = lignes.pop();
+    for (const l of lignes){
+      const t = l.trim(); if (!t.startsWith('data:')) continue; const j = t.slice(5).trim(); if (!j || j === '[DONE]') continue;
+      let ev; try { ev = JSON.parse(j); } catch (e) { continue; }
+      if (ev.type === 'content_block_delta' && ev.delta && ev.delta.type === 'text_delta') txt += ev.delta.text;
+      else if (ev.type === 'error') err = (ev.error && ev.error.message) || 'erreur de l’IA';
+    }
+  }
+  if (err) throw new Error(err); return txt;
+}
+async function imageEnBase64(p){
+  if (/^data:/.test(p.src)) return p.src.split(',')[1];
+  const b = await (await fetch(p.src)).blob();
+  return (await new Promise(ok => { const r = new FileReader(); r.onload = e => ok(e.target.result); r.readAsDataURL(b); })).split(',')[1];
+}
+async function preparerQuestions(){
+  const pages = S.pages.filter(p => p.choisie).slice(0, 5);
+  if (!pages.length){ etat('e3-etat', 'Coche au moins une page de plan.', 'err'); return; }
+  $('btn-questions').disabled = true; attente('e3-etat', 'L’IA lit les plans et prépare les questions (une minute environ)…');
+  try {
+    const contenu = [];
+    for (const p of pages){
+      contenu.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await imageEnBase64(p) } });
+      contenu.push({ type: 'text', text: 'PAGE « ' + p.id + ' » — ' + (p.titre || p.nom) + (p.texte && p.texte.length ? '\nTexte avec position (x %, y %) :\n' + p.texte.map(i => i.t + ' @' + i.x + ',' + i.y).join('\n') : '') });
+    }
+    contenu.push({ type: 'text', text: 'Prépare toutes les questions au format JSON demandé.' });
+    const system = `Tu assistes un maître d'œuvre français (Phénix-Architecture). À partir des plans d'aménagement fournis, il va faire produire dans ArchiCAD tous les plans d'étude des entreprises : plan électrique, plan des fluides (plomberie, chauffage, plancher chauffant éventuel), plan de cloisonnement coté (doublages), plan de démolition (si un existant est fourni) et carnet de menuiseries.
+Pose TOUTES les questions nécessaires pour produire ces plans sans revenir vers lui, et seulement celles dont la réponse ne se lit pas déjà sur les plans. Regroupe par lot. Propose toujours la réponse la plus courante en premier (options) quand c'est possible. Exemples : type de chauffage (PAC air/eau + plancher chauffant, radiateurs…), production d'eau chaude, douche à l'italienne ou receveur, épaisseur et composition du doublage, hauteur sous plafond, emplacement du tableau électrique, coin télé et prise RJ45, prises extérieures, VMC, menuiseries conservées ou remplacées, matériau des menuiseries, volets.
+Quand la réponse doit être montrée sur le plan (un emplacement, une zone, un tracé), mets "type":"dessin" avec une consigne précise de ce qu'il faut dessiner, et "page" = l'identifiant de la page concernée.
+Réponds UNIQUEMENT par un objet JSON valide :
+{"constats":["ce que tu as compris des plans, en phrases courtes (pièces, surfaces, niveau…)"],"questions":[{"id":"q1","lot":"Électricité|Fluides|Cloisonnement|Démolition|Menuiseries|Général","question":"…","pourquoi":"à quoi sert la réponse, en une phrase","type":"choix|texte|dessin","options":["…"],"page":"<identifiant de page, pour un dessin>","consigne":"<ce qu'il faut dessiner, pour un dessin>"}]}`;
+    const res = await fetch(PROXY, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 6000, metadata: { user_id: 'dce-questions' }, system, messages: [{ role: 'user', content: contenu }] }) });
+    if (!res.ok){ let m = 'Proxy HTTP ' + res.status; try { const d = await res.json(); m = (d.error && d.error.message) || m; } catch (e) {} throw new Error(m); }
+    const txt = (await lireFlux(res)).replace(/```json|```/g, '');
+    const data = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));
+    S.questions = (data.questions || []).map((q, i) => Object.assign({ id: 'q' + (i + 1) }, q));
+    S.constats = data.constats || [];
+    etat('e3-etat', (S.constats.length ? '<b>Ce que l’IA a compris :</b> ' + S.constats.map(esc).join(' · ') : '') , 'info');
+    await sauver('brouillon', true);
+  } catch (e) {
+    const m = String(e.message || e);
+    etat('e3-etat', 'Questions non préparées : ' + esc(/credit|balance|billing/i.test(m) ? 'crédit API Anthropic épuisé' : m.slice(0, 200)), 'err');
+  }
+  $('btn-questions').disabled = false; rendre();
+}
+function repondre(qid, val){ S.reponses[qid] = val; rendreQuestions(); sauverPlusTard(); }
+function choixAutre(qid){ const v = prompt('Ta réponse :', typeof S.reponses[qid] === 'string' ? S.reponses[qid] : ''); if (v != null && v.trim()) repondre(qid, v.trim()); }
+
+// ── Enregistrement ─────────────────────────────────
+let _tempo = null;
+function sauverPlusTard(){ clearTimeout(_tempo); _tempo = setTimeout(() => sauver(S.statut === 'a_lancer' ? 'a_lancer' : 'brouillon', true), 1500); }
+async function sauver(statut, silencieux){
+  if (!S.projetId) return false;
+  try {
+    for (const p of S.pages){
+      if (/^data:/.test(p.src)){ p.url = await window._dce.envoyerImage('dce/' + S.projetId + '/' + p.id + '.jpg', p.src); p.src = p.url; }
+    }
+    for (const qid of Object.keys(S.dessins)){
+      const d = S.dessins[qid];
+      if (d.apercu && /^data:/.test(d.apercu)) d.apercu = await window._dce.envoyerImage('dce/' + S.projetId + '/dessin_' + qid + '.jpg', d.apercu);
+    }
+    const proj = S.projets.find(p => p.id === S.projetId) || {};
+    S.statut = statut;
+    await window._dce.enregistrer(S.projetId, {
+      projetId: S.projetId, nomProjet: proj.nom || '', client: proj.client || '', adresse: proj.adresse || '',
+      pages: S.pages.map(p => ({ id: p.id, nom: p.nom, page: p.page, titre: p.titre || '', url: p.url || p.src, choisie: !!p.choisie, texte: (p.texte || []).slice(0, 600) })),
+      constats: S.constats || [], questions: S.questions, reponses: S.reponses, dessins: S.dessins,
+      statut, majLe: Date.now(), majPar: window._dce.user || '', ...(statut === 'a_lancer' ? { demandeLe: Date.now() } : {})
+    });
+    return true;
+  } catch (e) {
+    if (!silencieux) etat('e4-etat', 'Enregistrement impossible : ' + esc(e.message || e) + '<br>Il faut sans doute ajouter les règles « phenix_dce » (Firestore) et « dce/ » (Storage).', 'err');
+    else console.warn('[Plans DCE] sauvegarde', e);
+    return false;
+  }
+}
+async function envoyer(){
+  if (!S.projetId){ etat('e4-etat', 'Choisis d’abord le dossier.', 'err'); return; }
+  if (!S.pages.some(p => p.choisie)){ etat('e4-etat', 'Charge et coche au moins une page de plan.', 'err'); return; }
+  const manquent = S.questions.filter(q => !(q.type === 'dessin' ? S.dessins[q.id] && (S.dessins[q.id].formes || []).length : S.reponses[q.id]));
+  if (manquent.length && !confirm(manquent.length + ' question(s) sans réponse. Claude prendra l’hypothèse la plus courante et l’écrira sur les plans. Enregistrer quand même ?')) return;
+  $('btn-envoyer').disabled = true; attente('e4-etat', 'Enregistrement de la demande…');
+  const ok = await sauver('a_lancer');
+  $('btn-envoyer').disabled = false;
+  if (ok){
+    const proj = S.projets.find(p => p.id === S.projetId) || {};
+    $('e4-etat').innerHTML = '<div class="bandeau ok">✓ Demande enregistrée. Ouvre le projet dans ArchiCAD, puis dis à Claude :<div class="phrase">« Lance le dossier ' + esc(proj.nom || '') + ' »</div></div>';
+  }
+  rendre();
+}
+
+// ── Affichage ──────────────────────────────────────
+function rendre(){
+  $('pages').innerHTML = S.pages.map(p => '<div class="pg' + (p.choisie ? ' sel' : '') + '" onclick="DCE.basculerPage(\'' + p.id + '\')" title="Cliquer pour cocher ou décocher">' +
+    '<span class="c">' + (p.choisie ? '✓ lue' : 'ignorée') + '</span><img src="' + esc(p.src) + '" alt=""><div class="t"><b>p. ' + p.page + '</b> ' + esc(p.titre || p.nom) + '</div></div>').join('');
+  $('e1').classList.toggle('ok', !!S.projetId);
+  $('e2').classList.toggle('ok', S.pages.some(p => p.choisie));
+  $('e3').classList.toggle('ok', S.questions.length > 0);
+  $('e4').classList.toggle('ok', S.statut === 'a_lancer' || S.statut === 'en_cours' || S.statut === 'fait');
+  rendreQuestions();
+}
+function rendreQuestions(){
+  const box = $('questions');
+  if (!S.questions.length){ box.innerHTML = ''; return; }
+  box.innerHTML = S.questions.map(q => {
+    const r = S.reponses[q.id], d = S.dessins[q.id];
+    let champ = '';
+    if (q.type === 'choix'){
+      const opts = (q.options || []);
+      champ = '<div class="chips">' + opts.map(o => '<button class="chip' + (r === o ? ' sel' : '') + '" onclick="DCE.repondre(\'' + q.id + '\',' + esc(JSON.stringify(o)) + ')">' + esc(o) + '</button>').join('') +
+        '<button class="chip' + (r && !opts.includes(r) ? ' sel' : '') + '" onclick="DCE.choixAutre(\'' + q.id + '\')">' + (r && !opts.includes(r) ? esc(r) : 'Autre…') + '</button></div>';
+    } else if (q.type === 'dessin'){
+      const n = d && d.formes ? d.formes.length : 0;
+      champ = '<button class="btn or petit" onclick="DESS.ouvrir(\'' + q.id + '\')"><i class="ti ti-pencil"></i>' + (n ? 'Reprendre le dessin' : 'Dessiner sur le plan') + '</button>' +
+        '<div class="etat' + (n ? ' fait' : '') + '">' + (n ? n + ' élément(s) dessiné(s)' : 'Pas encore dessiné') + '</div>' +
+        '<input class="field" style="margin-top:6px" placeholder="Précision (facultatif)" value="' + esc(typeof r === 'string' ? r : '') + '" onchange="DCE.repondre(\'' + q.id + '\',this.value)">';
+    } else {
+      champ = '<textarea class="field" rows="2" placeholder="Ta réponse" onchange="DCE.repondre(\'' + q.id + '\',this.value)">' + esc(r || '') + '</textarea>';
+    }
+    return '<div class="q"><div class="lib"><span class="lot">' + esc(q.lot || 'Général') + '</span>' + esc(q.question) + '</div>' + (q.pourquoi ? '<div class="pq">' + esc(q.pourquoi) + '</div>' : '') + champ + '</div>';
+  }).join('');
+}
+
+window.DCE = { demarrer, choisirProjet, chargerFichiers, basculerPage, preparerQuestions, repondre, choixAutre, envoyer, S };
+if (window._dce && window._dce.user) demarrer();
+})();
+
+/* ── Outil de dessin sur le plan [Plans DCE] ─────────────────────────────
+   Formes en coordonnées relatives (0–1) de l'image de la page : point {x,y,nom}, trait {x1,y1,x2,y2,nom},
+   zone {x1,y1,x2,y2,nom}, texte {x,y,nom}. Couleur unique (or cerné de noir) + étiquette texte et numéro :
+   rien ne repose sur la couleur seule. */
+(function(){
+const D = { qid: null, pageId: null, formes: [], outil: 'point', img: null, echelle: 1, debut: null, courant: null };
+const $ = id => document.getElementById(id);
+function pagesDispo(){ return window.DCE.S.pages.filter(p => p.choisie).concat(window.DCE.S.pages.filter(p => !p.choisie)); }
+function ouvrir(qid){
+  const S = window.DCE.S, q = S.questions.find(x => x.id === qid); if (!q) return;
+  const dej = S.dessins[qid];
+  D.qid = qid; D.formes = dej && dej.formes ? JSON.parse(JSON.stringify(dej.formes)) : [];
+  const liste = pagesDispo(); if (!liste.length){ alert('Charge d’abord les plans.'); return; }
+  D.pageId = (dej && dej.page) || (liste.find(p => p.id === q.page) || liste[0]).id;
+  $('dess-page').innerHTML = liste.map(p => '<option value="' + p.id + '">p. ' + p.page + ' — ' + String(p.titre || p.nom).slice(0, 40) + '</option>').join('');
+  $('dess-page').value = D.pageId;
+  $('dess-consigne').textContent = '✎ ' + (q.consigne || q.question);
+  $('dess').style.display = 'flex';
+  outil('point'); chargerImage();
+}
+function changerPage(id){ if (D.formes.length && !confirm('Changer de page efface le dessin en cours. Continuer ?')){ $('dess-page').value = D.pageId; return; } D.pageId = id; D.formes = []; chargerImage(); }
+function chargerImage(){
+  const p = window.DCE.S.pages.find(x => x.id === D.pageId); if (!p) return;
+  const charger = croise => {
+    const im = new Image(); if (croise && !/^data:/.test(p.src)) im.crossOrigin = 'anonymous';
+    im.onload = () => { D.img = im; const z = $('dess-zone'); D.echelle = Math.min((z.clientWidth - 20) / im.width, (z.clientHeight - 20) / im.height, 1.5); dessiner(); };
+    im.onerror = () => { if (croise) charger(false); };   // stockage sans CORS : on dessine quand même (sans aperçu image)
+    im.src = p.src;
+  };
+  charger(true);
+}
+function zoom(k){ D.echelle = Math.max(0.2, Math.min(4, D.echelle * k)); dessiner(); }
+function outil(o){ D.outil = o; document.querySelectorAll('#dess .outil[data-o]').forEach(b => b.classList.toggle('sel', b.dataset.o === o)); }
+function dessiner(apercu){
+  const cv = $('dess-cv'), im = D.img; if (!im) return;
+  const k = apercu ? Math.min(1, 1600 / im.width) : D.echelle;
+  cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+  const c = cv.getContext('2d'); c.drawImage(im, 0, 0, cv.width, cv.height);
+  const W = cv.width, H = cv.height, lw = Math.max(2, W / 500), fs = Math.max(13, W / 70);
+  const tout = D.formes.concat(D.courant ? [D.courant] : []);
+  tout.forEach((f, i) => {
+    c.lineWidth = lw * 2.4; c.strokeStyle = '#111'; c.fillStyle = 'rgba(212,178,106,.22)';
+    const trace = () => {
+      c.beginPath();
+      if (f.type === 'trait'){ c.moveTo(f.x1 * W, f.y1 * H); c.lineTo(f.x2 * W, f.y2 * H); }
+      else if (f.type === 'zone'){ c.rect(Math.min(f.x1, f.x2) * W, Math.min(f.y1, f.y2) * H, Math.abs(f.x2 - f.x1) * W, Math.abs(f.y2 - f.y1) * H); }
+      else if (f.type === 'point'){ c.arc(f.x * W, f.y * H, lw * 4, 0, Math.PI * 2); }
+    };
+    if (f.type !== 'texte'){
+      if (f.type === 'zone'){ trace(); c.fill(); c.setLineDash([lw * 4, lw * 3]); }
+      trace(); c.stroke(); c.lineWidth = lw * 1.2; c.strokeStyle = '#d4b26a'; trace(); c.stroke(); c.setLineDash([]);
+      if (f.type === 'point'){ c.fillStyle = '#d4b26a'; trace(); c.fill(); }
+    }
+    const lx = (f.x != null ? f.x : Math.min(f.x1, f.x2)) * W + lw * 6, ly = (f.y != null ? f.y : Math.min(f.y1, f.y2)) * H - lw * 3;
+    const lab = (i < D.formes.length ? (i + 1) + '. ' : '') + (f.nom || '');
+    if (lab.trim()){
+      c.font = '600 ' + fs + 'px DM Sans, sans-serif';
+      const w = c.measureText(lab).width;
+      c.fillStyle = 'rgba(10,22,40,.88)'; c.fillRect(lx - 4, ly - fs, w + 8, fs * 1.3);
+      c.fillStyle = '#fff'; c.fillText(lab, lx, ly);
+    }
+  });
+}
+function pos(ev){ const r = $('dess-cv').getBoundingClientRect(); return { x: Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)), y: Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height)) }; }
+function nom(defaut){ const v = $('dess-nom').value.trim(); return v || defaut || ''; }
+const cv = document.getElementById('dess-cv');
+cv.addEventListener('pointerdown', ev => {
+  ev.preventDefault(); const p = pos(ev);
+  if (D.outil === 'point'){ D.formes.push({ type: 'point', x: p.x, y: p.y, nom: nom() }); dessiner(); return; }
+  if (D.outil === 'texte'){ const t = nom() || prompt('Texte à écrire sur le plan :') || ''; if (t.trim()){ D.formes.push({ type: 'texte', x: p.x, y: p.y, nom: t.trim() }); dessiner(); } return; }
+  D.debut = p; D.courant = { type: D.outil, x1: p.x, y1: p.y, x2: p.x, y2: p.y, nom: nom() }; cv.setPointerCapture(ev.pointerId);
+});
+cv.addEventListener('pointermove', ev => { if (!D.courant) return; const p = pos(ev); D.courant.x2 = p.x; D.courant.y2 = p.y; dessiner(); });
+cv.addEventListener('pointerup', () => {
+  if (!D.courant) return;
+  const f = D.courant; D.courant = null;
+  if (Math.hypot(f.x2 - f.x1, f.y2 - f.y1) > 0.005) D.formes.push(f);
+  dessiner();
+});
+function annuler(){ D.formes.pop(); dessiner(); }
+function toutEffacer(){ if (D.formes.length && confirm('Effacer tout le dessin de cette question ?')){ D.formes = []; dessiner(); } }
+function fermer(valider){
+  if (valider){
+    const S = window.DCE.S;
+    dessiner(true);
+    let apercu = ''; try { apercu = $('dess-cv').toDataURL('image/jpeg', 0.8); } catch (e) {}
+    S.dessins[D.qid] = { page: D.pageId, formes: D.formes, apercu, majLe: Date.now() };
+    window.DCE.repondre(D.qid, S.reponses[D.qid] || '');
+  }
+  $('dess').style.display = 'none'; D.img = null;
+}
+window.DESS = { ouvrir, outil, annuler, toutEffacer, zoom, fermer, changerPage };
+})();
+</script>
+</body>
+</html>
