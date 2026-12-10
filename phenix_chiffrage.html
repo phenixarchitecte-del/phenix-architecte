@@ -7,6 +7,10 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 10/12/2026 — [Estimation m² — questions] « Questions pour affiner » (état de la charpente, couverture, murs, sol, ouvertures, baies, plancher,
+   escalier, isolation, chauffage, pièces d'eau, réseaux, assainissement, liaison, accès, diagnostics ; selon le type de projet) : chaque réponse
+   ajuste les corps d'état concernés (×coef affiché) ou ajoute un poste spécifique à chiffrer ; le niveau de prestation joue sur les lots de finition ;
+   le PDF liste les choix retenus ; alerte si un poste issu des réponses n'est pas chiffré.
  10/12/2026 — [Estimation m²] bouton « Estimation au m² » dans Lots & Chiffrage : estimation prévisionnelle à remettre au client à partir d'un
    prix au m² — répartition par corps d'état selon le type de projet (neuf, extension, volume existant type grange, rénovation lourde ou intérieure ;
    parts modifiables, total contrôlé à 100 %), postes spécifiques hors ratio, aléas, TVA, fourchette, hypothèses, exclusions et statut du document.
@@ -609,8 +613,13 @@ th.prev-col{color:#d4b26a!important}
 .estim-tl{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:3px 0}.estim-tl b{font-variant-numeric:tabular-nums}
 .estim-fort{border-top:1px solid var(--border,#2f4f86);margin-top:4px;padding-top:7px;font-size:15px}
 .estim-fourch{font-size:12px;color:var(--text3,#a9c1e3);margin-top:6px}
+.estim-questions{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px}
+.estim-q{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--text2,#cfdcef);min-width:0}.estim-q select{width:100%;min-width:0;box-sizing:border-box}
+.estim-q-ok span{color:var(--text,#e8eef8);font-weight:600}
+.estim-coef{display:block;font-size:10.5px;color:var(--text3,#a9c1e3)}
+.estim-a-chiffrer .estim-nom{border-style:dashed}
 .estim-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-top:18px}
-@media (max-width:640px){.estim-box{padding:16px}.estim-grille{grid-template-columns:1fr 1fr}.estim-ligne{grid-template-columns:1fr 78px 36px}.estim-ligne .estim-mt{display:none}.estim-eur{grid-column:span 1}.estim-totaux{max-width:none}}
+@media (max-width:640px){.estim-questions{grid-template-columns:1fr}.estim-box{padding:16px}.estim-grille{grid-template-columns:1fr 1fr}.estim-ligne{grid-template-columns:1fr 78px 36px}.estim-ligne .estim-mt{display:none}.estim-eur{grid-column:span 1}.estim-totaux{max-width:none}}
 </style>
 <style id="px-iframe-hide"></style>
 <script>
@@ -7673,16 +7682,16 @@ window.chiffrageRenoIA = chiffrageRenoIA;
    lots « IA » remplacés ensuite par les devis d'artisans → colonne « Chiffrage préalable »). Mémorisé dans chantier.estimationM2. */
 const ESTIM_TYPES = {
   neuf: { label: 'Construction neuve', parts: { 'Terrassement / VRD':5, 'Maçonnerie / Gros œuvre / Fondations':26, 'Charpente / Ossature bois / M.O.B':7, 'Couverture / Zinguerie / Toiture':7, 'Façade / Enduit / Ravalement / ITE':4, 'Menuiseries extérieures':9, 'Isolation':4, 'Cloisons / Doublages / Plâtrerie / Placo':9, 'Électricité':6, 'Plomberie / Sanitaire':6, 'Chauffage / Ventilation / VMC / PAC / Climatisation':7, 'Menuiseries intérieures':3, 'Revêtements de sols / Carrelage / Parquet':5, 'Peinture / Finitions':2 },
-    specifiques: ['Raccordements aux réseaux (eau, électricité, assainissement)', 'Étude de sol / fondations spéciales', 'Accès chantier et aménagements extérieurs'],
+    specifiques: ['Étude de sol / fondations spéciales', 'Aménagements extérieurs liés au projet'],   // réseaux, assainissement : via les questions
     hypotheses: 'Terrain plat et accessible, sol de portance courante (sans fondations spéciales)\nPrestations de niveau standard\nPrix établis aux conditions économiques du mois en cours' },
-  extension: { label: 'Extension accolée', parts: { 'Démolition / Dépose / Curage':3, 'Terrassement / VRD':5, 'Maçonnerie / Gros œuvre / Fondations':25, 'Charpente / Ossature bois / M.O.B':8, 'Couverture / Zinguerie / Toiture':8, 'Façade / Enduit / Ravalement / ITE':4, 'Menuiseries extérieures':10, 'Isolation':4, 'Cloisons / Doublages / Plâtrerie / Placo':9, 'Électricité':5, 'Plomberie / Sanitaire':4, 'Chauffage / Ventilation / VMC / PAC / Climatisation':5, 'Menuiseries intérieures':2, 'Revêtements de sols / Carrelage / Parquet':5, 'Peinture / Finitions':3 },
-    specifiques: ['Ouverture dans le mur existant (linteau, reprise)', 'Raccordement à l’existant (toiture, réseaux, chauffage)', 'Étude de sol / fondations spéciales'],
+  extension: { label: 'Extension extérieure (accolée à l’existant)', parts: { 'Démolition / Dépose / Curage':3, 'Terrassement / VRD':5, 'Maçonnerie / Gros œuvre / Fondations':25, 'Charpente / Ossature bois / M.O.B':8, 'Couverture / Zinguerie / Toiture':8, 'Façade / Enduit / Ravalement / ITE':4, 'Menuiseries extérieures':10, 'Isolation':4, 'Cloisons / Doublages / Plâtrerie / Placo':9, 'Électricité':5, 'Plomberie / Sanitaire':4, 'Chauffage / Ventilation / VMC / PAC / Climatisation':5, 'Menuiseries intérieures':2, 'Revêtements de sols / Carrelage / Parquet':5, 'Peinture / Finitions':3 },
+    specifiques: ['Étude de sol / fondations spéciales', 'Raccord de toiture avec l’existant'],   // ouvertures, liaison, réseaux : via les questions
     hypotheses: 'Sol de portance courante (sans fondations spéciales)\nPrestations de niveau standard, cohérentes avec l’existant\nPrix établis aux conditions économiques du mois en cours' },
-  volume: { label: 'Aménagement dans un volume existant (grange, dépendance)', parts: { 'Démolition / Dépose / Curage':6, 'Maçonnerie / Gros œuvre / Fondations':16, 'Charpente / Ossature bois / M.O.B':6, 'Couverture / Zinguerie / Toiture':3, 'Façade / Enduit / Ravalement / ITE':2, 'Menuiseries extérieures':13, 'Isolation':8, 'Cloisons / Doublages / Plâtrerie / Placo':13, 'Électricité':8, 'Plomberie / Sanitaire':7, 'Chauffage / Ventilation / VMC / PAC / Climatisation':6, 'Menuiseries intérieures':3, 'Revêtements de sols / Carrelage / Parquet':5, 'Peinture / Finitions':4 },
-    specifiques: ['Création d’ouvertures dans les murs existants (linteaux, encadrements)', 'Reprise ou renforcement de la charpente existante', 'Dalle sur terre-plein / mise hors d’humidité', 'Raccordements (eau, électricité, assainissement)'],
+  volume: { label: 'Extension dans un bâtiment existant (grange, dépendance)', parts: { 'Démolition / Dépose / Curage':6, 'Maçonnerie / Gros œuvre / Fondations':16, 'Charpente / Ossature bois / M.O.B':6, 'Couverture / Zinguerie / Toiture':3, 'Façade / Enduit / Ravalement / ITE':2, 'Menuiseries extérieures':13, 'Isolation':8, 'Cloisons / Doublages / Plâtrerie / Placo':13, 'Électricité':8, 'Plomberie / Sanitaire':7, 'Chauffage / Ventilation / VMC / PAC / Climatisation':6, 'Menuiseries intérieures':3, 'Revêtements de sols / Carrelage / Parquet':5, 'Peinture / Finitions':4 },
+    specifiques: [],   // ouvertures, dalle, charpente, réseaux, liaison : ajoutés par les réponses aux questions
     hypotheses: 'Structure existante (murs, charpente, couverture) conservée et en état d’être réutilisée, sous réserve de diagnostic\nCréation d’un volume habitable isolé et chauffé dans l’existant\nPrestations de niveau standard\nPrix établis aux conditions économiques du mois en cours' },
   renoLourde: { label: 'Rénovation lourde', parts: { 'Démolition / Dépose / Curage':8, 'Maçonnerie / Gros œuvre / Fondations':12, 'Charpente / Ossature bois / M.O.B':4, 'Couverture / Zinguerie / Toiture':6, 'Façade / Enduit / Ravalement / ITE':5, 'Menuiseries extérieures':12, 'Isolation':7, 'Cloisons / Doublages / Plâtrerie / Placo':12, 'Électricité':9, 'Plomberie / Sanitaire':8, 'Chauffage / Ventilation / VMC / PAC / Climatisation':7, 'Menuiseries intérieures':4, 'Revêtements de sols / Carrelage / Parquet':4, 'Peinture / Finitions':2 },
-    specifiques: ['Désamiantage / déplombage (selon diagnostics)', 'Reprises structurelles', 'Évacuation des gravats'],
+    specifiques: ['Évacuation des gravats'],   // reprises, diagnostics : via les questions
     hypotheses: 'Structure principale conservée, sous réserve de diagnostic\nPrestations de niveau standard\nPrix établis aux conditions économiques du mois en cours' },
   renoInt: { label: 'Rénovation intérieure', parts: { 'Démolition / Dépose / Curage':8, 'Maçonnerie / Gros œuvre / Fondations':5, 'Menuiseries extérieures':8, 'Isolation':6, 'Cloisons / Doublages / Plâtrerie / Placo':16, 'Électricité':13, 'Plomberie / Sanitaire':12, 'Chauffage / Ventilation / VMC / PAC / Climatisation':8, 'Menuiseries intérieures':7, 'Revêtements de sols / Carrelage / Parquet':10, 'Peinture / Finitions':7 },
     specifiques: ['Cuisine équipée', 'Évacuation des gravats'],
@@ -7701,14 +7710,74 @@ function _estimDefaut(c, type){
 }
 function _estimCalcul(e){
   const base = (parseFloat(e.surface)||0) * (parseFloat(e.prixM2)||0);
-  const lots = e.lots.map(l => ({ nom: l.nom, part: parseFloat(l.part)||0, ht: base * (parseFloat(l.part)||0) / 100 }));
+  const lots = e.lots.map(l => { const coef = _estimCoef(e, l.nom); return { nom: l.nom, part: parseFloat(l.part)||0, coef, ht: base * (parseFloat(l.part)||0) / 100 * coef }; });   // [Estimation m² — questions] montant ajusté par les réponses
   const sommeParts = lots.reduce((s,l)=>s+l.part,0);
   const htRatio = lots.reduce((s,l)=>s+l.ht,0);
   const spe = e.specifiques.filter(s => (parseFloat(s.montant)||0) > 0 && String(s.libelle||'').trim());
   const htSpe = spe.reduce((s,x)=>s+(parseFloat(x.montant)||0),0);
   const aleas = (htRatio + htSpe) * (parseFloat(e.aleas)||0) / 100;
   const ht = htRatio + htSpe + aleas, tva = ht * (parseFloat(e.tva)||0) / 100, ttc = ht + tva, f = (parseFloat(e.fourchette)||0) / 100;
-  return { base, lots, sommeParts, htRatio, spe, htSpe, aleas, ht, tva, ttc, bas: Math.round(ttc*(1-f)/100)*100, haut: Math.round(ttc*(1+f)/100)*100, m2Ttc: e.surface > 0 ? ttc / e.surface : 0 };
+  const aChiffrer = e.specifiques.filter(s => s.auto && !((parseFloat(s.montant)||0) > 0));
+  return { aChiffrer, base, lots, sommeParts, htRatio, spe, htSpe, aleas, ht, tva, ttc, bas: Math.round(ttc*(1-f)/100)*100, haut: Math.round(ttc*(1+f)/100)*100, m2Ttc: e.surface > 0 ? ttc / e.surface : 0 };
+}
+
+/* [Estimation m² — questions] 10/12/2026 — Maxime : « il faut plusieurs questions pour affiner à fond le chiffrage ».
+   Chaque réponse multiplie le montant des corps d'état concernés (coef, clés = mots du nom du lot, cf. _laNorm) et/ou ajoute un poste
+   spécifique à chiffrer (auto = id de la question ; montant à saisir par Maxime, jamais inventé) et/ou une ligne d'exclusion.
+   Une réponse qui ajoute un poste ne touche pas le coef du lot (pas de double compte). Coefficients = points de départ réglables. */
+const ESTIM_QUESTIONS = [
+  { id:'charpente', q:'État de la charpente existante', types:['volume','renoLourde'], rep:[
+    { t:'Saine, conservée', coef:{ 'charpente':0.6 } }, { t:'À reprendre en partie', coef:{ 'charpente':1.6 } }, { t:'À remplacer', coef:{ 'charpente':2.5 } } ] },
+  { id:'couverture', q:'Couverture', types:['volume','renoLourde','extension'], rep:[
+    { t:'Conservée en l’état', coef:{ 'couverture':0.4 } }, { t:'À réviser (tuiles, zinguerie)', coef:{ 'couverture':1 } }, { t:'À refaire entièrement', coef:{ 'couverture':2.4 } } ] },
+  { id:'murs', q:'Murs existants', types:['volume','renoLourde'], rep:[
+    { t:'Sains', coef:{} }, { t:'À rejointoyer ou reprendre localement', coef:{ 'maconnerie':1.3, 'facade':1.5 } }, { t:'Reprises structurelles (fissures, sous-œuvre)', coef:{}, poste:'Reprises structurelles des murs existants' } ] },
+  { id:'sol', q:'Sol du volume', types:['volume'], rep:[
+    { t:'Dalle existante réutilisable', coef:{ 'maconnerie':0.75 } }, { t:'Terre battue : dalle isolée à créer', coef:{}, poste:'Dalle isolée sur terre-plein (hérisson, film, isolant, chape)' } ] },
+  { id:'ouvertures', q:'Ouvertures à créer dans les murs', types:['volume','renoLourde','extension'], rep:[
+    { t:'Aucune', coef:{ 'menuiseries exterieures':0.85 } }, { t:'1 ou 2', coef:{}, poste:'Création de 1 à 2 ouvertures (linteaux, encadrements)' }, { t:'3 ou plus', coef:{ 'menuiseries exterieures':1.3 }, poste:'Création de 3 ouvertures ou plus (linteaux, encadrements)' } ] },
+  { id:'vitrage', q:'Grandes baies vitrées', rep:[
+    { t:'Non, fenêtres classiques', coef:{} }, { t:'Oui, une baie ou un grand vitrage', coef:{ 'menuiseries exterieures':1.4 } } ] },
+  { id:'plancher', q:'Plancher d’étage ou mezzanine à créer', types:['volume','renoLourde'], rep:[
+    { t:'Non', coef:{} }, { t:'Oui', coef:{}, poste:'Création d’un plancher d’étage ou d’une mezzanine' } ] },
+  { id:'escalier', q:'Escalier', rep:[
+    { t:'Non', coef:{ 'menuiseries interieures':0.85 } }, { t:'Oui', coef:{ 'menuiseries interieures':1.8 } } ] },
+  { id:'isolation', q:'Performance d’isolation visée', rep:[
+    { t:'Réglementaire', coef:{} }, { t:'Renforcée (au-delà de la réglementation)', coef:{ 'isolation':1.3, 'menuiseries exterieures':1.1 } } ] },
+  { id:'chauffage', q:'Mode de chauffage', rep:[
+    { t:'Électrique (radiateurs)', coef:{ 'chauffage':0.6 } }, { t:'Poêle à bois ou granulés', coef:{ 'chauffage':0.9 } }, { t:'Raccordé au chauffage existant', coef:{ 'chauffage':0.7 } }, { t:'Pompe à chaleur air-eau', coef:{ 'chauffage':1.7 } } ] },
+  { id:'eau', q:'Pièces d’eau prévues (salle d’eau, WC, cuisine)', rep:[
+    { t:'Aucune', coef:{ 'plomberie':0.25 } }, { t:'Une', coef:{} }, { t:'Deux ou plus', coef:{ 'plomberie':1.6, 'revetements':1.15 } } ] },
+  { id:'reseaux', q:'Réseaux (eau, électricité)', types:['volume','extension','neuf'], rep:[
+    { t:'Déjà sur place ou à proximité immédiate', coef:{} }, { t:'À amener depuis la maison ou la rue', coef:{}, poste:'Tranchées et amenée des réseaux (eau, électricité)' } ] },
+  { id:'assainissement', q:'Assainissement', rep:[
+    { t:'Tout-à-l’égout', coef:{} }, { t:'Assainissement individuel existant suffisant', coef:{} }, { t:'Assainissement individuel à créer ou mettre aux normes', coef:{}, poste:'Assainissement non collectif (selon étude de sol et avis du SPANC)' } ] },
+  { id:'liaison', q:'Liaison avec l’habitation existante', types:['volume','extension'], rep:[
+    { t:'Non, volume indépendant', coef:{} }, { t:'Oui, ouverture vers la maison', coef:{}, poste:'Création de la liaison avec l’habitation existante' } ] },
+  { id:'acces', q:'Accès du chantier', rep:[
+    { t:'Facile (camion jusqu’au pied du bâtiment)', coef:{} }, { t:'Difficile (accès étroit, pente, centre-bourg)', global:1.05 } ] },
+  { id:'diagnostics', q:'Diagnostics amiante et plomb', types:['volume','renoLourde','renoInt'], rep:[
+    { t:'Réalisés, rien à signaler', coef:{} }, { t:'Pas encore réalisés', coef:{}, exclusion:'Désamiantage ou déplombage éventuels (diagnostics à réaliser)' } ] }
+];
+const ESTIM_NIVEAU = { 'Économique':0.9, 'Standard':1, 'Haut de gamme':1.2 };
+const ESTIM_NIVEAU_LOTS = ['menuiseries interieures','menuiseries exterieures','revetements','peinture','plomberie','electricite'];
+function _estimQuestions(e){ return ESTIM_QUESTIONS.filter(q => !q.types || q.types.includes(e.type)); }
+function _estimCoef(e, nom){
+  const n = _laNorm(nom); let k = 1;
+  if (ESTIM_NIVEAU_LOTS.some(c => n.indexOf(c) >= 0)) k *= ESTIM_NIVEAU[e.niveau] || 1;
+  _estimQuestions(e).forEach(q => { const r = q.rep[(e.reponses||{})[q.id]]; if (!r) return;
+    if (r.global) k *= r.global;
+    Object.keys(r.coef||{}).forEach(c => { if (n.indexOf(c) >= 0) k *= r.coef[c]; }); });
+  return k;
+}
+function estimRepondre(qid, v){
+  const e = _estim; e.reponses = e.reponses || {};
+  if (v === '') delete e.reponses[qid]; else e.reponses[qid] = parseInt(v);
+  const q = ESTIM_QUESTIONS.find(x => x.id === qid), r = v === '' ? null : q.rep[parseInt(v)];
+  const ancien = e.specifiques.find(s => s.auto === qid);
+  e.specifiques = e.specifiques.filter(s => s.auto !== qid);
+  if (r && r.poste) e.specifiques.push({ libelle: r.poste, montant: ancien && ancien.libelle === r.poste ? ancien.montant : 0, auto: qid });
+  _estimRendre();
 }
 let _estimCi = null, _estim = null;
 function estimationM2(){
@@ -7736,25 +7805,29 @@ function _estimRendre(){
     '<div class="estim-tete"><div><div id="estim-t" class="estim-titre">Estimation au m²</div><div class="estim-sous">' + esc_dpgf(c.nom || '') + ' · estimation prévisionnelle remise au client</div></div>' +
     '<button type="button" class="btn btn-outline btn-sm" onclick="estimFermer()" aria-label="Fermer">✕</button></div>' +
     '<div class="estim-grille">' +
-      '<label>Type de projet<select onchange="estimType(this.value)">' + opt + '</select></label>' +
+      '<label>Où se fait l’extension / type de projet<select onchange="estimType(this.value)">' + opt + '</select></label>' +
       '<label>Surface (m²)<input type="number" min="0" step="0.5" value="' + (e.surface||'') + '" oninput="estimVal(\'surface\',this.value)"></label>' +
       '<label>Prix au m² (€ HT)<input type="number" min="0" step="10" value="' + (e.prixM2||'') + '" placeholder="ex. 2500" oninput="estimVal(\'prixM2\',this.value)"></label>' +
-      '<label>Niveau de prestation<select onchange="estimVal(\'niveau\',this.value)">' + ['Économique','Standard','Haut de gamme'].map(n => '<option' + (n === e.niveau ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>' +
+      '<label>Niveau de prestation<select onchange="estimNiveau(this.value)">' + ['Économique','Standard','Haut de gamme'].map(n => '<option' + (n === e.niveau ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>' +
     '</div>' +
+    (() => { const qs = _estimQuestions(e), rep = e.reponses || {}, nb = qs.filter(q => rep[q.id] != null).length;
+      return '<div class="estim-bloc"><div class="estim-h">Questions pour affiner <span class="estim-aide">— ' + nb + ' / ' + qs.length + ' répondues ; chaque réponse ajuste les corps d’état concernés ou ajoute un poste à chiffrer</span></div><div class="estim-questions">' +
+        qs.map(q => '<label class="estim-q' + (rep[q.id] != null ? ' estim-q-ok' : '') + '"><span>' + (rep[q.id] != null ? '✓ ' : '○ ') + q.q + '</span><select onchange="estimRepondre(\'' + q.id + '\',this.value)"><option value="">— à préciser —</option>' +
+          q.rep.map((r,i) => '<option value="' + i + '"' + (rep[q.id] === i ? ' selected' : '') + '>' + r.t + '</option>').join('') + '</select></label>').join('') + '</div></div>'; })() +
     '<div class="estim-bloc"><div class="estim-h">1. Répartition par corps d’état <span class="estim-aide">— parts du prix au m², modifiables</span></div>' +
       '<div class="estim-table">' + k.lots.map((l,i) =>
         '<div class="estim-ligne"><input class="estim-nom" value="' + esc_dpgf(l.nom) + '" oninput="estimLot(' + i + ',\'nom\',this.value)" aria-label="Corps d’état">' +
         '<span class="estim-pct"><input type="number" min="0" step="0.5" value="' + l.part + '" oninput="estimLot(' + i + ',\'part\',this.value)" aria-label="Part en %"> %</span>' +
-        '<span class="estim-mt" data-estim-lot="' + i + '">' + _estimEur(l.ht) + '</span>' +
+        '<span class="estim-mt" data-estim-lot="' + i + '">' + _estimEur(l.ht) + _estimCoefTxt(l.coef) + '</span>' +
         '<button type="button" class="btn btn-outline btn-sm" onclick="estimSuppr(\'lots\',' + i + ')" aria-label="Retirer ce lot">✕</button></div>').join('') + '</div>' +
       '<div class="estim-pied"><button type="button" class="btn btn-outline btn-sm" onclick="estimAjout(\'lots\')">+ Corps d’état</button>' +
       '<span id="estim-somme" class="' + (okParts ? 'estim-ok' : 'estim-ko') + '">' + (okParts ? '✓ Total des parts : 100 %' : '⚠ Total des parts : ' + k.sommeParts.toLocaleString('fr-FR') + ' % (il faut 100 %)') + '</span></div></div>' +
     '<div class="estim-bloc"><div class="estim-h">2. Postes spécifiques hors ratio <span class="estim-aide">— chiffrés à part ; une ligne à 0 € n’apparaît pas sur le document</span></div>' +
       '<div class="estim-table">' + e.specifiques.map((s,i) =>
-        '<div class="estim-ligne"><input class="estim-nom" value="' + esc_dpgf(s.libelle) + '" oninput="estimSpe(' + i + ',\'libelle\',this.value)" aria-label="Poste">' +
+        '<div class="estim-ligne' + (s.auto && !(parseFloat(s.montant) > 0) ? ' estim-a-chiffrer' : '') + '"><input class="estim-nom" value="' + esc_dpgf(s.libelle) + '" oninput="estimSpe(' + i + ',\'libelle\',this.value)" aria-label="Poste"' + (s.auto ? ' title="Ajouté par une réponse au questionnaire"' : '') + '>' +
         '<span class="estim-pct estim-eur"><input type="number" min="0" step="100" value="' + (s.montant||0) + '" oninput="estimSpe(' + i + ',\'montant\',this.value)" aria-label="Montant HT"> € HT</span>' +
         '<button type="button" class="btn btn-outline btn-sm" onclick="estimSuppr(\'specifiques\',' + i + ')" aria-label="Retirer ce poste">✕</button></div>').join('') + '</div>' +
-      '<div class="estim-pied"><button type="button" class="btn btn-outline btn-sm" onclick="estimAjout(\'specifiques\')">+ Poste spécifique</button></div></div>' +
+      '<div class="estim-pied"><button type="button" class="btn btn-outline btn-sm" onclick="estimAjout(\'specifiques\')">+ Poste spécifique</button>' + (k.aChiffrer.length ? '<span class="estim-ko">⚠ ' + k.aChiffrer.length + ' poste' + (k.aChiffrer.length > 1 ? 's' : '') + ' issu' + (k.aChiffrer.length > 1 ? 's' : '') + ' des réponses à chiffrer</span>' : '') + '</div></div>' +
     '<div class="estim-bloc"><div class="estim-h">3. Aléas, TVA et fourchette</div><div class="estim-grille">' +
       '<label>Aléas (%)<input type="number" min="0" step="1" value="' + e.aleas + '" oninput="estimVal(\'aleas\',this.value)"></label>' +
       '<label>TVA (%)<select onchange="estimVal(\'tva\',this.value)">' + [20,10,5.5].map(t => '<option value="' + t + '"' + (parseFloat(e.tva) === t ? ' selected' : '') + '>' + String(t).replace('.',',') + ' %</option>').join('') + '</select></label>' +
@@ -7779,10 +7852,12 @@ function _estimTotauxHtml(k, e){
 }
 function _estimMaj(){   // mise à jour des montants sans reconstruire les champs (le curseur reste en place)
   const k = _estimCalcul(_estim), ok = Math.abs(k.sommeParts - 100) < 0.05;
-  k.lots.forEach((l,i) => { const s = document.querySelector('[data-estim-lot="' + i + '"]'); if (s) s.textContent = _estimEur(l.ht); });
+  k.lots.forEach((l,i) => { const s = document.querySelector('[data-estim-lot="' + i + '"]'); if (s) s.innerHTML = _estimEur(l.ht) + _estimCoefTxt(l.coef); });
   const so = document.getElementById('estim-somme'); if (so){ so.className = ok ? 'estim-ok' : 'estim-ko'; so.textContent = ok ? '✓ Total des parts : 100 %' : '⚠ Total des parts : ' + k.sommeParts.toLocaleString('fr-FR') + ' % (il faut 100 %)'; }
   const t = document.getElementById('estim-totaux'); if (t) t.innerHTML = _estimTotauxHtml(k, _estim);
 }
+function _estimCoefTxt(c){ return Math.abs(c - 1) < 0.005 ? '' : '<small class="estim-coef" title="Ajusté par les réponses">' + (c > 1 ? '▲ ' : '▼ ') + '×' + (Math.round(c*100)/100).toLocaleString('fr-FR') + '</small>'; }
+function estimNiveau(v){ _estim.niveau = v; _estimRendre(); }
 function estimVal(cle, v){ _estim[cle] = ['niveau','hypotheses','exclusions','statut'].includes(cle) ? v : (parseFloat(v)||0); _estimMaj(); }
 function estimLot(i, cle, v){ _estim.lots[i][cle] = cle === 'part' ? (parseFloat(v)||0) : v; _estimMaj(); }
 function estimSpe(i, cle, v){ _estim.specifiques[i][cle] = cle === 'montant' ? (parseFloat(v)||0) : v; _estimMaj(); }
@@ -7791,13 +7866,15 @@ function estimSuppr(liste, i){ _estim[liste].splice(i, 1); _estimRendre(); }
 function estimType(t){
   if (!confirm('Reprendre la répartition, les postes spécifiques et les hypothèses types de « ' + ESTIM_TYPES[t].label + ' » ?\n(La surface, le prix au m², les aléas, la TVA et les exclusions sont gardés.)')){ _estimRendre(); return; }
   const d = _estimDefaut(state.chantiers[_estimCi], t);
-  Object.assign(_estim, { type: t, lots: d.lots, specifiques: d.specifiques, hypotheses: d.hypotheses });
+  const garde = _estim.specifiques.filter(s => s.auto && (ESTIM_QUESTIONS.find(q => q.id === s.auto).types || [t]).includes(t));
+  Object.assign(_estim, { type: t, lots: d.lots, specifiques: d.specifiques.concat(garde), hypotheses: d.hypotheses });
   _estimRendre();
 }
 function _estimVerifier(){
   const k = _estimCalcul(_estim);
   if (!(_estim.surface > 0) || !(_estim.prixM2 > 0)){ showToast('⚠️ Indiquez la surface et le prix au m²'); return null; }
   if (Math.abs(k.sommeParts - 100) >= 0.05){ showToast('⚠️ Le total des parts doit faire 100 % (actuellement ' + k.sommeParts.toLocaleString('fr-FR') + ' %)'); return null; }
+  if (k.aChiffrer.length && !confirm('Ces postes issus des réponses ne sont pas encore chiffrés et n’entreront pas dans le total :\n\n• ' + k.aChiffrer.map(s => s.libelle).join('\n• ') + '\n\nContinuer quand même ?')) return null;
   return k;
 }
 function estimEnregistrer(toast){
@@ -7821,7 +7898,7 @@ function estimCreerLots(){
   const poste = (n, q, u, client) => { const achat = Math.round(client / (1 + marge) * 100) / 100; return { n, q, u, puArtisan: achat, puClient: client, pu: client }; };
   const tva = parseFloat(_estim.tva)||20, desc = 'estimation au m² (' + _estim.surface + ' m² × ' + _estim.prixM2 + ' € HT)';
   const ajoute = (nom, postes) => c.lots.push({ num: 'LOT ' + String(c.lots.length + 1).padStart(2,'0'), nom, postes, tva, statut: 'Chiffrage', prestation: 'std', source: 'ia', marge: Math.round(marge*100), notes: 'Généré par analyse IA — ' + desc });
-  k.lots.filter(l => l.ht > 0).forEach(l => ajoute(l.nom, [poste('Ensemble des travaux du lot — ' + l.part.toLocaleString('fr-FR') + ' % du prix au m²', _estim.surface, 'm²', Math.round(l.ht / _estim.surface * 100) / 100)]));
+  k.lots.filter(l => l.ht > 0).forEach(l => ajoute(l.nom, [poste('Ensemble des travaux du lot — ' + l.part.toLocaleString('fr-FR') + ' % du prix au m²' + (Math.abs(l.coef - 1) >= 0.005 ? ', ajusté ×' + (Math.round(l.coef*100)/100).toLocaleString('fr-FR') : ''), _estim.surface, 'm²', Math.round(l.ht / _estim.surface * 100) / 100)]));
   if (k.spe.length) ajoute('Postes spécifiques', k.spe.map(s => poste(s.libelle, 1, 'ens', parseFloat(s.montant)||0)));
   if (k.aleas > 0) ajoute('Aléas et imprévus', [poste('Provision pour aléas — ' + _estim.aleas + ' %', 1, 'ens', Math.round(k.aleas * 100) / 100)]);
   c._nomChiffrageActif = 'Estimation au m² du ' + new Date().toLocaleDateString('fr-FR'); c._dateChiffrageActif = new Date().toISOString().slice(0,10);
@@ -7851,9 +7928,9 @@ async function estimPDF(){
   px.ligne('Surface concernée :', e.surface.toLocaleString('fr-FR') + ' m2');   // « ² » absent de la police du PDF
   px.ligne('Niveau de prestation :', e.niveau);
   px.section('Décomposition par corps d’état', 40);
-  px.texte('Base de calcul : ' + e.surface.toLocaleString('fr-FR') + ' m2 × ' + _estimEur(e.prixM2) + ' HT/m2, répartis entre les corps d’état selon la nature du projet.');
+  px.texte('Base de calcul : ' + e.surface.toLocaleString('fr-FR') + ' m2 × ' + _estimEur(e.prixM2) + ' HT/m2, répartis entre les corps d’état selon la nature du projet' + (Object.keys(e.reponses||{}).length || e.niveau !== 'Standard' ? ', puis ajustés selon l’état de l’existant, les équipements et le niveau de prestation retenus.' : '.'));
   px.tableau({ colonnes: [{ titre:'Corps d’état', x:17, w:118 }, { titre:'Part', x:158, align:'right' }, { titre:'Montant HT', x:193, align:'right' }],
-    lignes: k.lots.filter(l => l.ht > 0).map(l => [l.nom, pct(l.part), _estimEur(l.ht)]),
+    lignes: k.lots.filter(l => l.ht > 0).map(l => [l.nom, pct(k.htRatio ? l.ht / k.htRatio * 100 : 0), _estimEur(l.ht)]),   // part réelle après ajustements
     total: ['Sous-total travaux au ratio', '', _estimEur(k.htRatio)] });
   if (k.spe.length){
     px.section('Postes spécifiques au projet', 30);
@@ -7866,13 +7943,16 @@ async function estimPDF(){
     [{ libelle:'Aléas ' + pct(e.aleas), valeur:_estimEur(k.aleas) }, { libelle:'Total HT', valeur:_estimEur(k.ht) },
      { libelle:'TVA ' + pct(e.tva), valeur:_estimEur(k.tva) }, { libelle:'TOTAL TTC estimé', valeur:_estimEur(k.ttc), fort:true }]));
   px.texte('**Fourchette :** de ' + _estimEur(k.bas) + ' à ' + _estimEur(k.haut) + ' TTC (± ' + e.fourchette + ' %), soit environ ' + _estimEur(k.m2Ttc) + ' TTC par m2.');
+  const choix = _estimQuestions(e).filter(q => (e.reponses||{})[q.id] != null).map(q => '**' + q.q + ' :** ' + q.rep[e.reponses[q.id]].t);
+  if (choix.length){ px.section('Choix et contraintes pris en compte', 24); px.puces(choix); }
   if (lignes(e.hypotheses).length){ px.section('Hypothèses retenues', 24); px.puces(lignes(e.hypotheses)); }
-  if (lignes(e.exclusions).length){ px.section('Non compris dans cette estimation', 24); px.puces(lignes(e.exclusions)); }
+  const exclQ = _estimQuestions(e).map(q => { const r = q.rep[(e.reponses||{})[q.id]]; return r && r.exclusion; }).filter(Boolean);
+  if (lignes(e.exclusions).length || exclQ.length){ px.section('Non compris dans cette estimation', 24); px.puces(lignes(e.exclusions).concat(exclQ)); }
   if (String(e.statut||'').trim()){ px.section('À propos de ce document', 22); px.texte(e.statut.trim()); }
   px.enregistrer(('Estimation_' + (c.nom || 'projet') + '_' + ref).replace(/[^\wÀ-ÿ\-]+/g,'_') + '.pdf');
   showToast('📄 Estimation enregistrée en PDF');
 }
-Object.assign(window, { estimationM2, estimFermer, estimVal, estimLot, estimSpe, estimAjout, estimSuppr, estimType, estimEnregistrer, estimCreerLots, estimPDF });
+Object.assign(window, { estimRepondre, estimNiveau, estimationM2, estimFermer, estimVal, estimLot, estimSpe, estimAjout, estimSuppr, estimType, estimEnregistrer, estimCreerLots, estimPDF });
 
 
 /* [DPGF depuis les plans 10/12/2026] Maxime : « que je charge un plan et qu'il me produise un DPGF direct dans le chiffrage »,
