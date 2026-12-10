@@ -7,6 +7,8 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 10/12/2026 — [DPGF projet complet] le même bouton chiffre aussi les corps d'état sans plan dédié (démolition en comparant EXISTANT et PROJET,
+   maçonnerie, sols, faïence, peinture, façades…) : un PDF de projet complet donne tous les DPGF et le chiffrage associé, rangés par pièce.
  10/12/2026 — [DPGF depuis les plans] menuiseries ajoutées : pages MENUISERIES / FENÊTRES, ou à défaut le plan PROJET général → lots Menuiseries
    extérieures et intérieures (chaque menuiserie avec ses dimensions « L x H » lues sur le plan, pièce par pièce).
  10/12/2026 — [DPGF depuis les plans] un seul bouton « DPGF depuis les plans » dans Lots & Chiffrage (pas un bouton par DPGF) : on charge le PDF
@@ -721,7 +723,7 @@ if (window.parent !== window) {
         <button class="btn btn-primary" onclick="openNewLotModal()"><i class="ti ti-plus" aria-hidden="true"></i>Nouveau lot</button>
         <button class="btn btn-outline" onclick="reorganiserParCorps()" title="L’IA range chaque poste dans son corps d’état (Démolition, Maçonnerie, Charpente, Menuiseries, Électricité, Plomberie…) ; vous validez avant"><i class="ti ti-layout-list" aria-hidden="true"></i>Ranger par corps d’état</button>
         <button class="btn btn-primary" onclick="chiffrageRenoIA()" style="background:linear-gradient(135deg,#6C3483,#2A5298);border-color:#c896e0" title="Estimation IA à partir du dossier PDF (existant, démoli, projet), rangée dans ce projet"><i class="ti ti-robot" aria-hidden="true"></i>Rénovation IA</button>
-        <button class="btn btn-primary" onclick="dpgfDepuisPlans()" style="background:linear-gradient(135deg,#2A5298,#1B3A6B);border-color:#d4b26a" title="Chargez le PDF des plans : chaque page est reconnue par son titre (ELEC, FLUIDES, CLOISON, MENUISERIES ou plan PROJET) et l’IA crée le DPGF de chaque lot, rangé par pièce, dans ce projet"><i class="ti ti-file-analytics" aria-hidden="true"></i>DPGF depuis les plans</button>
+        <button class="btn btn-primary" onclick="dpgfDepuisPlans()" style="background:linear-gradient(135deg,#2A5298,#1B3A6B);border-color:#d4b26a" title="Chargez le PDF des plans : chaque page est reconnue par son titre (ELEC, FLUIDES, CLOISON, MENUISERIES ou plan PROJET) et l’IA crée le DPGF de chaque lot, rangé par pièce, dans ce projet"><i class="ti ti-file-analytics" aria-hidden="true"></i>DPGF et chiffrage depuis les plans</button>
           <button class="btn btn-outline" onclick="exportPDF(true)" style="border-color:#4A9CC7;color:#4A9CC7"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>Devis client PDF</button>
           <button class="btn btn-outline" onclick="exportPDF(false)" style="border-color:#4A9CC7;color:#4A9CC7"><i class="ti ti-list-details" aria-hidden="true"></i>Devis client PDF (synthèse)</button>
           <button class="btn btn-outline" onclick="devisAccepteBouton()" title="Le client a signé le devis : son montant devient le montant des travaux du contrat"><i class="ti ti-circle-check" aria-hidden="true"></i>Devis accepté → contrat</button>
@@ -7665,6 +7667,7 @@ function _dpgfTypesPage(items){
   titres.forEach(i => DPGF_TYPES.forEach(T => { if (T.re.test(i.t)) (out[T.id] = out[T.id] || []).push(i.t); }));
   // plan projet général (ex. « PLAN RDC PROJET ») : sert aux menuiseries quand le dossier n'a pas de plan de menuiseries dédié
   if (!Object.keys(out).length){ const g = titres.filter(i => /PROJET/i.test(i.t) && !/EXISTANT|D[ÉE]MOLI/i.test(i.t)).map(i => i.t); if (g.length) out._projet = g; }
+  if (!Object.keys(out).length){ const e = titres.filter(i => /EXISTANT|D[ÉE]MOLI/i.test(i.t)).map(i => i.t); if (e.length) out._existant = e; }
   return Object.keys(out).map(id => ({ id, titres: out[id] }));   // une planche peut porter deux plans (ex. « SOUS-SOL PROJET ELEC » et « … FLUIDE »)
 }
 function dpgfDepuisPlans(){
@@ -7733,9 +7736,11 @@ async function _dpgfLancer(f, ci){
     if (_phxEstHeic(f)) f = await phxHeicEnJpeg(f);
     showToast('📐 Lecture des plans…');
     const travaux = [];   // [{ T, contenu, releve }]
+    window.__dpgfParType = null;
     if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)){
       const parType = await _dpgfPagesParType(f);
-      if (!parType.menuiseries && parType._projet) parType.menuiseries = parType._projet;   // pas de plan de menuiseries : le plan projet général
+      if (!parType.menuiseries && parType._projet) parType.menuiseries = parType._projet;
+      window.__dpgfParType = parType;   // pas de plan de menuiseries : le plan projet général
       for (const T of DPGF_TYPES){
         const pages = (parType[T.id] || []).slice(0, 4); if (!pages.length) continue;
         const contenu = []; let releve = '';
@@ -7756,6 +7761,27 @@ async function _dpgfLancer(f, ci){
       const T = DPGF_TYPES.find(t => t.re.test(nomF)) || DPGF_TYPES[0];
       travaux.push({ T, releve: '', pages: [], contenu: [{ type: 'image', source: { type: 'base64', media_type: f.type || 'image/jpeg', data: url.split(',')[1] } },
         { type: 'text', text: 'Établis le DPGF à partir de ce plan, au format JSON demandé.' }] });
+    }
+    // [DPGF projet complet 10/12/2026] « quand je charge un projet dans son ensemble, qu'il me sorte tous les DPGF et les chiffrages associés » :
+    // les corps d'état sans plan dédié sont chiffrés à partir des plans PROJET (et EXISTANT pour la démolition).
+    if (window.__dpgfParType){
+      const P = window.__dpgfParType, base = [].concat(P._existant || [], P._projet || []).slice(0, 4);
+      if (base.length){
+        const couverts = travaux.map(w => w.T.lots).join(', ');
+        const T = { id: 'complement', lib: 'Autres corps d’état', lots: 'un lot par corps d’état concerné, parmi : "Démolition", "Maçonnerie / Gros œuvre", "Charpente / Couverture", "Isolation", "Revêtements de sols", "Faïence", "Peinture", "Façades", "Divers / Nettoyage" — uniquement ceux qui ont des travaux',
+          regles: `Chiffrage des corps d'état qui n'ont pas de plan dédié. NE PRODUIS PAS les lots déjà traités par ailleurs : ${couverts || 'aucun'}.
+- Démolition : compare le plan EXISTANT et le plan PROJET (cloisons, menuiseries, équipements supprimés) ; métrés en m², ml ou u.
+- Maçonnerie : ouvertures créées dans les murs porteurs, dalles, reprises ; Charpente / Couverture et Façades seulement si les plans le montrent.
+- Revêtements de sols, faïence, peinture : surfaces pièce par pièce (surfaces lues sur le plan ; murs = périmètre × hauteur 2,50 m − ouvertures ; faïence des pièces d'eau).
+Prix Auvergne 2025, fourniture et pose HT : démolition de cloison 18 €/m² ; dépose de menuiserie 60 €/u ; évacuation des gravats 450 € ; ouverture dans mur porteur avec linteau 1800 €/u ; dalle béton 130 €/m² ; chape 30 €/m² ; carrelage sol 70 €/m² ; parquet 48 €/m² ; faïence 75 €/m² ; peinture murs 20 €/m² ; peinture plafonds 22 €/m² ; isolation combles 40 €/m² ; enduit de façade 38 €/m² ; nettoyage de fin de chantier 350 €.` };
+        const contenu = [];
+        for (const x of base){
+          contenu.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await _dpgfImagePage(x) } });
+          contenu.push({ type: 'text', text: 'PAGE ' + x.p + ' — plan « ' + x.titres.join(' », « ') + ' »\nTexte de la page avec position :\n' + x.items.map(i => i.t + ' @' + i.x + ',' + i.y).join('\n') });
+        }
+        contenu.push({ type: 'text', text: 'Établis le DPGF des autres corps d’état à partir de ces plans, au format JSON demandé.' });
+        travaux.push({ T, contenu, releve: '', pages: base.map(x => x.p) });
+      }
     }
     showToast('🤖 Plans reconnus : ' + travaux.map(w => w.T.lib + (w.pages.length ? ' (p. ' + w.pages.join(', ') + ')' : '')).join(' · ') + ' — l’IA compte et mesure…');
     const resultats = await Promise.allSettled(travaux.map(w => _dpgfDemanderIA(w.T, w.contenu)));
