@@ -7,6 +7,8 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 10/12/2026 — [DPGF lot] « Export PDF pour artisan » d'un lot : le document s'appelle « DPGF » avec « Lot », le numéro et le nom du lot
+   (titre du PDF et nom du fichier, ex. « DPGF - Lot 06 - Électricité.pdf ») au lieu de « Demande de prix ».
  10/12/2026 — [DPGF projet complet] le même bouton chiffre aussi les corps d'état sans plan dédié (démolition en comparant EXISTANT et PROJET,
    maçonnerie, sols, faïence, peinture, façades…) : un PDF de projet complet donne tous les DPGF et le chiffrage associé, rangés par pièce.
  10/12/2026 — [DPGF depuis les plans] menuiseries ajoutées : pages MENUISERIES / FENÊTRES, ou à défaut le plan PROJET général → lots Menuiseries
@@ -6692,7 +6694,10 @@ async function exportLotPDF(){
   try { await _centChargerPdf(); } catch(e) {}
   if (!(window.jspdf && window.PhenixPDF)) { showToast('⚠️ Bibliothèque PDF non chargée (connexion ?)'); return; }
   const titreLot = (lot.num ? lot.num + ' — ' : '') + (lot.nom || '');
-  const px = PhenixPDF.create({ titre: 'Demande de prix', sousTitre: 'Réf. ' + ref + ' · ' + date + ' · ' + titreLot, reference: ref });
+  // [DPGF lot 10/12/2026] Maxime : la désignation du document = « DPGF », « Lot », le numéro et le nom du lot (titre et nom du fichier)
+  const numLot = String(lot.num || '').replace(/^\s*lot\s*/i, '').trim();
+  const designation = 'DPGF - Lot ' + (numLot ? numLot + ' - ' : '') + (lot.nom || '');
+  const px = PhenixPDF.create({ titre: 'DPGF', sousTitre: 'Lot ' + (numLot ? numLot + ' — ' : '') + (lot.nom || '') + ' · Réf. ' + ref + ' · ' + date, reference: ref });
   px.cadres([{ titre:'Chantier', lignes:['**' + (c.nom || '—') + '**'].concat(c.adresse ? [c.adresse] : []) },
              { titre:'Entreprise', lignes: entNom ? ['**' + entNom + '**'] : ['________________________', 'À compléter par vos soins'] }]);
   px.texte('Merci de vérifier les quantités ci-dessous, de renseigner vos prix unitaires et totaux HT, puis de nous retourner ce document signé.');
@@ -6702,8 +6707,8 @@ async function exportLotPDF(){
   px.totaux([{ libelle: 'TOTAL HT proposé', valeur: ' ', fort: true }]);
   px.zoneLibre('Remarques ou corrections de l’entreprise', 22);
   px.signatures([{ titre: 'Établi par', qualite: 'Maxime Suchet — Phénix-Architecture' }, { titre: 'L’entreprise', qualite: entNom || '' }]);
-  px.enregistrer(('Demande_de_prix_' + (c.nom || 'projet') + '_' + (lot.nom || 'lot')).replace(/[^\wÀ-ÿ\-]+/g, '_') + '.pdf');
-  showToast('📄 Demande de prix enregistrée en PDF');
+  px.enregistrer(designation.replace(/[\\/:*?"<>|#&'’]+/g, ' ').replace(/\s+/g, ' ').trim() + '.pdf');
+  showToast('📄 ' + designation + ' enregistré en PDF');
 }
 
 function closeModal(id){document.getElementById(id).classList.remove('open');}
