@@ -7,6 +7,8 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 11/12/2026 — [DPGF multi-lots] « Export PDF pour artisan » ouvre une liste des lots : le lot ouvert et ceux de la même entreprise sont cochés ;
+   un seul DPGF regroupe tous les lots cochés (un bandeau et un total HT à remplir par lot, puis le total général).
  11/12/2026 — [CCTP — audit APSV] modèles du CCTP général et du CCTP de lot enrichis d'après le CCTP APSV (pièces qui se complètent, avenant pour toute
    modification, produits non traditionnels et règle de l'assureur, refus écrit de l'entreprise, A+, carte BTP, DT-DICT, réception des supports, réservations
    et saignées, protection, déchets, DOE sous 3 semaines) ; consignes IA : clauses fragiles interdites (modif. sans indemnité, travaux sans prix, MOE seul
@@ -2182,6 +2184,18 @@ if (window.parent !== window) {
 </div>
 <!-- MODAL CONTRATS PAR ENTREPRISE (liste) -->
 <!-- [CCTP par lot 03/12/2026] même logique que les contrats d'engagement : liste des lots, état, rédiger / modifier, PDF -->
+<!-- [DPGF multi-lots 11/12/2026] un seul DPGF pour un artisan qui prend plusieurs lots -->
+<div class="modal-overlay" id="modal-dpgf-lots">
+  <div class="modal" style="max-width:560px;width:96%;max-height:92vh;overflow-y:auto">
+    <div class="modal-title">DPGF pour l'artisan</div>
+    <div style="font-size:12.5px;color:var(--text2);margin-bottom:8px">Coche les lots à mettre dans le même document. Les lots confiés à la même entreprise sont déjà cochés.</div>
+    <div id="dpgf-multi-liste" style="display:flex;flex-direction:column;gap:2px;border:1px solid var(--border);border-radius:6px;padding:8px;background:var(--surface2);color:var(--text)"></div>
+    <div class="modal-actions" style="flex-wrap:wrap">
+      <button class="btn btn-outline" onclick="closeModal('modal-dpgf-lots')">Annuler</button>
+      <button class="btn btn-primary" onclick="dpgfMultiGenerer()"><i class="ti ti-file-export" aria-hidden="true"></i>Générer le DPGF</button>
+    </div>
+  </div>
+</div>
 <div class="modal-overlay" id="modal-cctpl">
   <div class="modal" style="max-width:860px;width:96%;max-height:92vh;overflow-y:auto">
     <div class="modal-title">CCTP par lot</div>
@@ -6745,32 +6759,62 @@ async function exportDPGF(){
 }
 
 // ── Export PDF d'un lot pour confirmation par l'artisan (prix ACHAT, pas prix client) ──
-async function exportLotPDF(){
+// [DPGF multi-lots 11/12/2026] « Export PDF pour artisan » : on choisit les lots (celui ouvert + ceux de la même entreprise cochés d'office),
+// puis un seul DPGF regroupe tous les lots cochés (un bandeau par lot, un total HT par lot à remplir, puis le total général).
+function exportLotPDF(){
   const ci=state.currentChantier, li=state.currentLot;
   if(ci===null||li===null){alert('Ouvrez d\'abord un lot.');return;}
-  const c=state.chantiers[ci];
-  const lot=c.lots[li];
+  const c=state.chantiers[ci], lot=c.lots[li];
   if(!lot){alert('Lot introuvable.');return;}
+  const ent=lotEntrepriseNom(lot).toLowerCase();
+  const el=document.getElementById('dpgf-multi-liste');
+  el.innerHTML=(c.lots||[]).map((l,i)=>{
+    if(l.exclu && i!==li) return '';
+    const e=lotEntrepriseNom(l), coche = i===li || (ent && e.toLowerCase()===ent);
+    return '<label style="display:flex;align-items:center;gap:10px;min-height:36px;font-size:13px;cursor:pointer">'
+      +'<input type="checkbox" class="dpgf-multi-chk" value="'+i+'"'+(coche?' checked':'')+' style="width:18px;height:18px">'
+      +'<span>'+esc_dpgf((l.num?l.num+' — ':'')+(l.nom||'Lot'))+(e?' <span style="color:var(--text3)">· '+esc_dpgf(e)+'</span>':'')+'</span></label>';
+  }).join('');
+  document.getElementById('modal-dpgf-lots').classList.add('open');
+}
+function dpgfMultiGenerer(){
+  const idx=[...document.querySelectorAll('.dpgf-multi-chk')].filter(x=>x.checked).map(x=>parseInt(x.value));
+  if(!idx.length){ showToast('⚠️ Coche au moins un lot'); return; }
+  closeModal('modal-dpgf-lots');
+  exportLotsPDF(idx);
+}
+async function exportLotsPDF(idx){
+  const ci=state.currentChantier; const c=state.chantiers[ci]; if(!c) return;
+  const lots=idx.map(i=>c.lots[i]).filter(Boolean);
+  if(!lots.length) return;
   const date=new Date().toLocaleDateString('fr-FR');
-  const ref='LOT-'+new Date().toISOString().slice(0,10).replace(/-/g,'')+'-'+(lot.num||'').replace(/\D/g,'').padStart(2,'0');
-  function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
-
-  // [PDF] 16/11/2026 — demande de prix d'un lot en vrai PDF à la charte commune (PU / Total à remplir par l'entreprise)
-  const entNom=lotEntrepriseNom(lot);
+  const nums=lots.map(l=>String(l.num||'').replace(/^\s*lot\s*/i,'').trim());
+  const ref='LOT-'+new Date().toISOString().slice(0,10).replace(/-/g,'')+'-'+(nums.map(n=>n.replace(/\D/g,'').padStart(2,'0')).join('-')||'00');
+  // une entreprise commune aux lots cochés, sinon cadre à compléter
+  const ents=[...new Set(lots.map(l=>lotEntrepriseNom(l)).filter(Boolean))];
+  const entNom=ents.length===1?ents[0]:'';
   try { await _centChargerPdf(); } catch(e) {}
   if (!(window.jspdf && window.PhenixPDF)) { showToast('⚠️ Bibliothèque PDF non chargée (connexion ?)'); return; }
-  const titreLot = (lot.num ? lot.num + ' — ' : '') + (lot.nom || '');
-  // [DPGF lot 10/12/2026] Maxime : la désignation du document = « DPGF », « Lot », le numéro et le nom du lot (titre et nom du fichier)
-  const numLot = String(lot.num || '').replace(/^\s*lot\s*/i, '').trim();
-  const designation = 'DPGF - Lot ' + (numLot ? numLot + ' - ' : '') + (lot.nom || '');
-  const px = PhenixPDF.create({ titre: 'DPGF', sousTitre: 'Lot ' + (numLot ? numLot + ' — ' : '') + (lot.nom || '') + ' · Réf. ' + ref + ' · ' + date, reference: ref });
+  // [DPGF lot 10/12/2026] un seul lot : « DPGF - Lot n° - nom » ; plusieurs : « DPGF - Lots n°, n° - entreprise ou chantier »
+  let designation, sous;
+  if(lots.length===1){
+    const l=lots[0], n=nums[0];
+    designation='DPGF - Lot '+(n?n+' - ':'')+(l.nom||'');
+    sous='Lot '+(n?n+' — ':'')+(l.nom||'');
+  } else {
+    const liste=nums.filter(Boolean).join(', ');
+    designation='DPGF - Lots '+(liste||lots.length)+' - '+(entNom||c.nom||'projet');
+    sous='Lots '+lots.map((l,k)=>(nums[k]?nums[k]+' ':'')+(l.nom||'')).join(' · ');
+  }
+  const px = PhenixPDF.create({ titre: 'DPGF', sousTitre: sous + ' · Réf. ' + ref + ' · ' + date, reference: ref });
   px.cadres([{ titre:'Chantier', lignes:['**' + (c.nom || '—') + '**'].concat(c.adresse ? [c.adresse] : []) },
              { titre:'Entreprise', lignes: entNom ? ['**' + entNom + '**'] : ['________________________', 'À compléter par vos soins'] }]);
   px.texte('Merci de vérifier les quantités ci-dessous, de renseigner vos prix unitaires et totaux HT, puis de nous retourner ce document signé.');
-  px.section('Lot concerné', 40);
-  px.tableauLots({ lots: [{ titre: titreLot, postes: lignesPDF(lot.postes, p => ({ qte: (String(parseFloat(p.q) || 0).replace('.', ',') + ' ' + (p.u || 'u')).trim() })) }],
-    prix: true, aRemplir: true, titres: { pu: 'PU HT', total: 'Total HT' }, reserveFin: 20 });
-  px.totaux([{ libelle: 'TOTAL HT proposé', valeur: ' ', fort: true }]);
+  px.section(lots.length>1?'Lots concernés':'Lot concerné', 40);
+  px.tableauLots({ lots: lots.map(l=>({ titre:(l.num ? l.num + ' — ' : '') + (l.nom || ''), postes: lignesPDF(l.postes, p => ({ qte: (String(parseFloat(p.q) || 0).replace('.', ',') + ' ' + (p.u || 'u')).trim() })) })),
+    prix: true, aRemplir: true, titres: { pu: 'PU HT', total: 'Total HT' }, reserveFin: 20 + (lots.length>1 ? lots.length*7 : 0) });
+  px.totaux((lots.length>1 ? lots.map(l=>({ libelle: 'Total HT — ' + (l.num ? l.num + ' ' : '') + (l.nom || ''), valeur: ' ' })) : [])
+    .concat([{ libelle: lots.length>1 ? 'TOTAL HT proposé (tous lots)' : 'TOTAL HT proposé', valeur: ' ', fort: true }]));
   px.zoneLibre('Remarques ou corrections de l’entreprise', 22);
   px.signatures([{ titre: 'Établi par', qualite: 'Maxime Suchet — Phénix-Architecture' }, { titre: 'L’entreprise', qualite: entNom || '' }]);
   px.enregistrer(designation.replace(/[\\/:*?"<>|#&'’]+/g, ' ').replace(/\s+/g, ' ').trim() + '.pdf');
