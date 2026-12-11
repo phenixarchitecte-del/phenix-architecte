@@ -5,6 +5,8 @@
 <!--
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_dossier.html
+ 11/12/2026 — [Sans choix de matières] Espace client › onglet « Visite 3D et maquette » : plus de cases « Carnet ouvert » / « Carnet validé »
+   (elles publiaient « Vos choix de matières » / « Vos choix sont reçus » alors que le client n'avait rien choisi) ; on dépose seulement la visite.
  08/12/2026 — [Visites client] onglet Historique d'un projet : ligne repliée « Visites du client dans son espace » (connexions, carnet,
    visite, messages), lue dans phenix_historique seulement quand on la déplie.
 ──────────────────────────────────────────────────────────────────────
@@ -5890,7 +5892,7 @@ function _ecDessiner(p) {
         <a class="btn btn-sm" href="${esc(EC_URL_CLIENT())}?apercu=${encodeURIComponent(p.id)}" target="_blank" rel="noopener"><i class="ti ti-eye"></i> Voir comme le client</a></div>
     </div>
     <div role="tablist" aria-label="Centre client" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:14px;border-bottom:1px solid var(--border);padding-bottom:8px">
-      ${[['statut','Statut et accès'],['suivi','Suivi affiché'],['messages','Échanges' + (_ecNonLus() ? ' (' + _ecNonLus() + ')' : '')],['documents','Documents'],['carnet','Carnet et maquette']].map(([k, l]) => `<button class="btn btn-sm${_EC.sous === k ? ' btn-primary' : ''}" role="tab" aria-selected="${_EC.sous === k}" data-ec-sous="${k}">${esc(l)}</button>`).join('')}
+      ${[['statut','Statut et accès'],['suivi','Suivi affiché'],['messages','Échanges' + (_ecNonLus() ? ' (' + _ecNonLus() + ')' : '')],['documents','Documents'],['carnet','Visite 3D et maquette']].map(([k, l]) => `<button class="btn btn-sm${_EC.sous === k ? ' btn-primary' : ''}" role="tab" aria-selected="${_EC.sous === k}" data-ec-sous="${k}">${esc(l)}</button>`).join('')}
     </div>
     ${_EC.sous === 'messages' ? _ecHtmlMessages(p) : ''}
     ${_EC.sous === 'suivi' ? _ecHtmlSuivi(p, d) : ''}
@@ -5936,12 +5938,9 @@ function _ecDessiner(p) {
        ${champ('Description courte', `<input id="ec-ddesc" placeholder="Rez-de-chaussée et étage, version 3">`)}
        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${champ('Fichiers (PDF ou images, plusieurs possibles)', `<input id="ec-dfich" type="file" accept=".pdf,image/*" multiple>`)}${champ('ou lien (Dropbox en lecture seule…)', `<input id="ec-durl" type="url" placeholder="https://…">`)}</div>
        <div style="margin-top:10px"><button class="btn" id="ec-dajout"><i class="ti ti-file-plus"></i> Ajouter le document</button></div>`)}
-    ${_EC.sous !== 'carnet' ? '' : sec('Carnet de projet et visite 3D', 'Le carnet s’ouvre dans l’espace du client (bouton doré), avec la même connexion. Une fois validé, le bouton doré ouvre la visite 3D.',
-      `<label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px"><input type="checkbox" id="ec-couv" ${(d.carnetOuvert || d.carnetUrl) ? 'checked' : ''} style="width:18px;height:18px"> Carnet ouvert au client (choix des matières)</label>` +
-      _ecReponsesCarnet(p) +
-      `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><a class="btn btn-sm" href="${esc(EC_URL_CLIENT())}?apercu=${encodeURIComponent(p.id)}&carnet=1" target="_blank" rel="noopener"><i class="ti ti-eye"></i> Voir le carnet comme le client</a>` +
-      `</div>` +
-      `<label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13px"><input type="checkbox" id="ec-cval" ${d.carnetValide ? 'checked' : ''} style="width:18px;height:18px"> Carnet rempli et validé par Phénix</label>` +
+    ${_EC.sous !== 'carnet' ? '' : sec('Visite 3D', 'Dès qu’une visite est déposée, le client a le bouton doré « Ouvrir ma visite 3D » dans son espace et reçoit un message. Plus de choix de matières par le client.',
+      // [Sans choix de matières 11/12/2026] cases « Carnet ouvert » et « Carnet validé » retirées
+      (d.visiteUrl ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><a class="btn btn-sm" href="${esc(EC_URL_CLIENT())}?apercu=${encodeURIComponent(p.id)}&carnet=1" target="_blank" rel="noopener"><i class="ti ti-eye"></i> Voir la visite comme le client</a></div>` : '') +
       champ('Lien de la visite 3D (vide tant qu’elle n’existe pas)', `<input id="ec-visite" type="url" value="${esc(d.visiteUrl || '')}">`) +
       // [Visite 3D 01/12/2026] dépôt direct du .zip de la visite (iso → descentes → Twinmotion) : plus besoin de passer par GitHub
       `<div style="display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end">${champ('ou déposer la visite (fichier .zip préparé par Claude)', `<input id="ec-vzip" type="file" accept=".zip,application/zip">`)}<button class="btn" id="ec-vdepot" style="margin-bottom:2px"><i class="ti ti-upload"></i> Déposer la visite</button></div>` +
@@ -6284,17 +6283,14 @@ function _ecBrancher(p, candidats) {
   }));
   // Carnet et visite 3D (A5 à l'ouverture du carnet, A6 à sa validation)
   on('ec-cok', ev => verrou(ev.currentTarget, async () => {
-    const couv = document.getElementById('ec-couv').checked, vu = document.getElementById('ec-visite').value.trim(), val = document.getElementById('ec-cval').checked;
+    const vu = document.getElementById('ec-visite').value.trim();   // [Sans choix de matières 11/12/2026] plus de cases carnet
     if (vu && !/^https?:\/\//.test(vu)) { toast_d('⚠️ Le lien de la visite doit commencer par https://'); return; }
     _ecLireBrouillon(); const d = (await _ecLire(p.id)) || _ecBase(p);
-    const cu = couv ? 'interne' : '';   // [Carnet 25/11] le carnet s'ouvre dans l'espace client (plus de lien externe)
-    let patch = { carnetOuvert: couv, carnetUrl: cu, carnetValide: val, visiteUrl: vu }, fil = (d.fil || []).slice();
-    const etape = (code) => { const st = _ecRemplir(code); if (!st || _ecRang(d.code) > _ecRang(code)) return; Object.assign(patch, st, { statutAuto: true }); fil.push(_ecLigneFil('Statut', st.titre, _ecPremPhrase(st.texte), Number(st.phase) !== Number(d.phase || 0))); };
-    if (couv && !(d.carnetOuvert || d.carnetUrl) && !val) { etape('A5'); fil.push(_ecLigneFil('Étape', 'Votre carnet de projet est ouvert', 'Choisissez vos matières depuis le bouton doré de votre espace.', true)); }
-    if (val && !d.carnetValide) { etape('A6'); fil.push(_ecLigneFil('Étape', 'Carnet validé', 'Vos choix sont validés. Merci pour votre confiance !', true)); }
+    let patch = { visiteUrl: vu }, fil = (d.fil || []).slice();
+    // [Sans choix de matières 11/12/2026] plus de statuts automatiques « Vos choix de matières » / « Vos choix sont reçus »
     if (vu && !d.visiteUrl) fil.push(_ecLigneFil('Étape', 'Votre visite 3D est prête', 'Ouvrez-la depuis le bouton doré de votre espace.', true));
     patch.fil = fil.slice(-120);
-    if (await _ecEcrire(p, patch, 'Carnet et visite')) { toast_d('✅ Carnet et visite enregistrés'); await recharger(); }
+    if (await _ecEcrire(p, patch, 'Carnet et visite')) { toast_d('✅ Visite enregistrée'); await recharger(); }
   }));
 }
 

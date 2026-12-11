@@ -20,6 +20,8 @@
  PHÉNIX — ESPACE CLIENT (phenix_client.html)
 ──────────────────────────────────────────────────────────────────────
  HISTORIQUE DES MODIFICATIONS
+ 11/12/2026 — [Sans choix de matières] Maxime retire le principe des choix sur la maquette : plus de bouton « Ouvrir mon carnet de projet »
+   ni d'onglet Carnet ; le bouton doré « Ouvrir ma visite 3D » apparaît dès qu'une visite est déposée (même si un ancien carnet existe).
  08/12/2026 — [Visites client] chaque visite d'un client (au plus une toutes les 30 min par appareil) écrit « s'est connecté(e) » dans phenix_historique,
    avec le dossier (projetId, projetNom) ; ouvertures du carnet, de la visite et messages aussi rattachés au dossier. L'aperçu de Phénix n'est pas compté.
    Lecture : Journal d'activité (module Espace client) et fiche du dossier (« Visites du client »).
@@ -511,8 +513,8 @@ function rendreClient() {
 const carnetDispo = d => !!(d && (d.carnetOuvert || d.carnetUrl));
 function boutonOr(d) {
   // [Visite 3D 01/12/2026] la visite s'ouvre aussi pour un dossier sans carnet (rénovation, extension…)
-  if (d.visiteUrl && (d.carnetValide || !carnetDispo(d))) return { lib: 'Ouvrir ma visite 3D', url: d.visiteUrl, ic: IC.orbite };
-  if (!d.carnetValide && carnetDispo(d)) return { lib: 'Ouvrir mon carnet de projet', carnet: true, ic: IC.maison };
+  // [Sans choix de matières 11/12/2026] plus de carnet de choix : seule la visite 3D a un bouton doré, dès qu'elle est déposée
+  if (d.visiteUrl) return { lib: 'Ouvrir ma visite 3D', url: d.visiteUrl, ic: IC.orbite };
   return null;
 }
 const htmlBoutonOr = (b, style) => b.carnet ? `<button class="btn-or" data-carnet ${style ? `style="${style}"` : ''}>${b.ic}${esc(b.lib)}</button>`
@@ -884,7 +886,7 @@ function htmlFil(d) {
 function htmlNav(d) {
   const b = boutonOr(d), o = S.onglet;
   const t = (id, lib, ic) => `<button class="tab" data-ong="${id}" ${o === id ? 'aria-current="page"' : ''}>${ic}${lib}</button>`;
-  const carnetTab = d.carnetValide && carnetDispo(d) ? `<button class="tab" data-carnet>${IC.car}Carnet</button>` : '';
+  const carnetTab = '';   // [Sans choix de matières 11/12/2026] plus d'onglet Carnet
   const gold = o !== 'avancement' && b && !d.pause ? htmlBoutonOr(b) : '';
   return `<nav class="nav" aria-label="Navigation">${gold}<div class="tabs">${t('avancement', 'Avancement', IC.av)}${t('documents', 'Documents', IC.doc)}${carnetTab}${t('fil', 'Le fil', IC.fil)}</div></nav>`;
 }
@@ -911,7 +913,7 @@ function brancherClient(d) {
   const fm = document.getElementById('f-msg');
   if (fm) fm.onsubmit = async ev => { ev.preventDefault(); const ta = document.getElementById('msg-tx'), t = ta.value.trim(); if (!t) return; const b = fm.querySelector('button'); b.disabled = true;
     if (await envoyerAPhenix(t)) { ta.value = ''; toast('Message envoyé à Phénix. Vous aurez la réponse ici.'); } b.disabled = false; };
-  if (S.ouvrirCarnetAuto && carnetDispo(d)) { S.ouvrirCarnetAuto = false; ouvrirCarnet(); }
+  if (S.ouvrirCarnetAuto && d.visiteUrl) { S.ouvrirCarnetAuto = false; ouvrirVisite(d.visiteUrl); }   // [Sans choix de matières] ?carnet=1 ouvre la visite
 }
 
 // ═════════ CÔTÉ PHÉNIX : APERÇU SEULEMENT ═════════
