@@ -13,6 +13,8 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
 ──────────────────────────────────────────────────────────────────────
+ 16/12/2026 (6) — [Modèle SMS v2] le nouveau texte s'applique à toutes les consultations (une fois), même si l'ancien SMS avait été retouché ;
+   bouton « ↺ Remettre le SMS type » à l'étape Envoi.
  16/12/2026 (5) — [Modèle SMS] nouveau texte des SMS (demande et relance) donné par Maxime : « Phénix-Architecture teste un système de recherche
    d’artisan (ce n’est pas une pub…) », avec le 04 73 73 00 59 et la signature ; remplace l'ancien texte dans les consultations qui ne l'avaient pas modifié.
  16/12/2026 (4) — [Non contactés] Les entreprises sans mail ni mobile (fixe seulement, ou aucune coordonnée) et pas encore sollicitées sont
@@ -280,6 +282,9 @@ const ANCIENS_SMS = { sms: 'Bonjour, Maxime Suchet de Phénix-Architecture. Je c
 function modelesDe(c){
   const m = Object.assign({}, MODELES, c.modeles || {});
   for (const k in ANCIENS_SMS) if (m[k] === ANCIENS_SMS[k]) m[k] = MODELES[k];
+  // [Modèle SMS v2 16/12/2026] une seule fois par consultation : les SMS passent au texte de Maxime même si l'ancien avait été retouché
+  // (il ne l'était pas mot pour mot, d'où aucun SMS changé). Après ce passage, une retouche faite à l'étape Envoi est gardée.
+  if ((m.smsV || 0) < 2) { m.sms = MODELES.sms; m.smsRelance = MODELES.smsRelance; m.smsV = 2; if (c.modeles) { c.modeles.sms = m.sms; c.modeles.smsRelance = m.smsRelance; c.modeles.smsV = 2; sauver(c); } }
   return m;
 }
 const MODELES = {
@@ -912,6 +917,7 @@ function etapeEnvoi(z){
       <label class="f">Objet du mail<input type="text" id="m-sujet" value="${esc(M.sujet)}"></label>
       <label class="f">Mail<textarea id="m-mail" rows="12">${esc(M.mail)}</textarea></label>
       <label class="f">SMS (aux numéros de mobile)<textarea id="m-sms" rows="9">${esc(M.sms)}</textarea></label>
+      <div class="rang"><button class="btn sm" id="b-sms-type" type="button">↺ Remettre le SMS type</button><span class="min">Le texte « Phénix-Architecture teste un système de recherche d’artisan… »</span></div>
       ${ex ? `<details><summary class="min" style="cursor:pointer">Aperçu pour ${esc(file[0].a.nom)}</summary><div class="carte" style="margin-top:8px;white-space:pre-line;font-size:13.5px"><b>${esc(remplir(M.sujet, ex))}</b>\n\n${esc(remplir(M.mail, ex))}</div></details>` : ''}
       <div class="rang"><button class="btn sm" id="b-apercu">👁 Voir la fiche artisan (aperçu)</button><span class="min" id="ap-etat"></span></div></div>
     <div class="carte pile"><h2>À envoyer</h2>
@@ -924,6 +930,7 @@ function etapeEnvoi(z){
     <div id="sms-zone"></div></div>`;
   ['sujet', 'mail', 'sms'].forEach((k) => { $('m-' + k).onchange = (e) => { M[k] = e.target.value; sauver(c); }; });
   $('b-apercu').onclick = apercu;
+  $('b-sms-type').onclick = () => { M.sms = MODELES.sms; M.smsRelance = MODELES.smsRelance; sauver(c); rendreEtape(); toast('SMS type remis'); };
   if ($('b-envoyer')) $('b-envoyer').onclick = () => envoyer(file.filter((x) => x.mail || x.mobile), false);
   rendreSms();
 }
