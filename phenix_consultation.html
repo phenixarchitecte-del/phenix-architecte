@@ -13,6 +13,9 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
 ──────────────────────────────────────────────────────────────────────
+ 16/12/2026 (2) — [SMS restants] La liste « SMS à envoyer » ne disparaît plus après l'envoi des mails : elle est recalculée depuis les envois
+   (mobile, SMS pas encore ouvert depuis le dernier envoi ou la dernière relance), sur les étapes Envoi et Réponses, même après un rechargement.
+   Étape Réponses : chaque artisan a aussi ses boutons 💬 SMS et 📞 Appeler.
  16/12/2026 — [SMS Windows] Étape Réponses / Envoi et contact rapide : sur ordinateur, « 💬 Ouvrir le SMS » ouvre directement l'appli
    « Lien avec Windows » (lien sms: au format +33, socle PhenixMsg) avec le numéro et le texte prêts ; avant, le bouton ne faisait que copier le texte.
  09/12/2026 — [Pièces] un poste rangé dans une pièce de Chiffrage arrive chez l'artisan sous la forme « Pièce — poste ».
@@ -953,7 +956,7 @@ async function envoyer(file, relance){
     } catch (er) { console.warn(er); ko++; }
   }
   await sauver(c);
-  S.smsFile = sms;
+  S.smsFile = [];   // [SMS restants] la liste est recalculée depuis les envois (smsEnAttente)
   if (st) st.textContent = (ok ? '✓ ' + ok + ' envoi' + (ok > 1 ? 's' : '') + ' confié' + (ok > 1 ? 's' : '') + ' au serveur' : '') + (ko ? ' · ⚠ ' + ko + ' en échec' : '') + (sms.length ? ' · reste ' + sms.length + ' SMS à ouvrir ci-dessous' : '');
   toast(ok + (relance ? ' relance' : ' demande') + (ok > 1 ? 's' : '') + ' envoyée' + (ok > 1 ? 's' : ''));
   verifierLivraison(c);
@@ -967,19 +970,36 @@ async function verifierLivraison(c){
   }
   await sauver(c); if (S.etape === 'reponses') rendreEtape();
 }
+/* [SMS restants 16/12/2026] SMS pas encore ouverts, recalculés depuis les envois (et non plus gardés seulement en mémoire) :
+   la liste reste visible après l'envoi des mails, quand on change d'étape ou qu'on recharge la page. */
+function smsDe(c, j, e){
+  const l = (c.lots || []).find((x) => x.key === e.lotKey) || { key: e.lotKey, nom: e.lotNom || '' }, a = ((c.artisans || {})[e.lotKey] || []).find((x) => x.id === e.artisanId) || { nom: e.nom, tel: e.tel };
+  const tel = e.tel || a.tel, M = Object.assign({}, MODELES, c.modeles || {}), relance = (e.relances || []).length > 0;
+  return { jeton: j, nom: e.nom || a.nom, tel: estMobile(tel) ? normTel(tel) : '', texte: remplir(relance ? M.smsRelance : M.sms, varsDe(c, l, a, j)) };
+}
+function smsEnAttente(c){
+  if (c.ferme) return [];
+  return Object.entries(c.envois || {}).filter(([, e]) => {
+    const derniere = Math.max(e.envoyeLe || 0, ...(e.relances || []));
+    return estMobile(e.tel) && !(e.smsLe && e.smsLe >= derniere) && !(e.statutManuel === 'stop');
+  }).map(([j, e]) => smsDe(c, j, e)).filter((x) => x.tel);
+}
+function marquerSms(j){ const c = C(), e = (c.envois || {})[j]; if (e) { e.smsLe = Date.now(); sauver(c); } }
 function rendreSms(){
   const z = $('sms-zone'); if (!z) return;
-  const f = S.smsFile || []; if (!f.length) { z.innerHTML = ''; return; }
-  const reste = f.filter((x) => !x.fait).length;
+  const c = C(), attente = smsEnAttente(c), faits = (S.smsFile || []).filter((x) => x.fait && !attente.some((y) => y.jeton === x.jeton) && (c.envois || {})[x.jeton]);
+  const f = attente.concat(faits); if (!f.length) { z.innerHTML = ''; return; }
+  const reste = attente.length;
   z.innerHTML = `<div class="carte pile" style="border-color:var(--or)"><h2>SMS à envoyer (${reste} restant${reste > 1 ? 's' : ''})</h2>
     <div class="min">${surTel ? 'Chaque bouton ouvre le SMS prêt à partir dans votre application de messages.' : 'Chaque bouton ouvre le SMS prêt (numéro et texte) dans Lien avec Windows : il ne reste qu’à appuyer sur Envoyer.'}</div>
-    ${f.map((x, i) => `<div class="rang" style="border-top:1px solid var(--border);padding-top:8px"><div class="esp"><div class="nom">${x.fait ? '✓ ' : ''}${esc(x.nom)}</div><div class="min">${esc(x.tel)}</div></div>
-      <button class="btn sm${x.fait ? '' : ' or'}" data-sms="${i}">${x.fait ? 'Rouvrir' : '💬 Ouvrir le SMS'}</button></div>`).join('')}</div>`;
+    ${f.map((x, i) => `<div class="rang" style="border-top:1px solid var(--border);padding-top:8px"><div class="esp"><div class="nom">${x.fait ? '✓ ' : ''}${esc(x.nom)}</div><div class="min">${esc(x.tel)}${x.fait ? ' · SMS ouvert' : ''}</div></div>
+      <a class="btn sm" href="tel:${esc(String(x.tel).replace(/\s/g, ''))}" title="Appeler">📞 Appeler</a>
+      <button class="btn sm${x.fait ? '' : ' or'}" data-sms="${i}">${x.fait ? '↻ Rouvrir le SMS' : '💬 Ouvrir le SMS'}</button></div>`).join('')}</div>`;
   z.querySelectorAll('[data-sms]').forEach((b) => b.onclick = () => {
     const x = f[+b.dataset.sms];
     if (!ouvrirSms(x.tel, x.texte)) { toast('⚠ Numéro introuvable : ' + x.tel); return; }   // [SMS Windows] Lien avec Windows sur ordinateur
     if (!surTel) toast('💬 SMS prêt pour ' + x.nom + ' dans Lien avec Windows');
-    x.fait = true; const c = C(), e = c.envois[x.jeton]; if (e) { e.smsLe = Date.now(); sauver(c); }
+    x.fait = true; S.smsFile = (S.smsFile || []).filter((y) => y.jeton !== x.jeton).concat([x]); marquerSms(x.jeton);
     rendreSms();
   });
 }
@@ -1052,6 +1072,7 @@ function etapeReponses(z){
             <div class="min" style="color:${L && L.importeLe ? 'var(--ok)' : 'var(--text4)'}">${L && L.importeLe ? '↪ Dans Chiffrage › Offres reçues' : '⏳ En route vers Chiffrage'}</div>${r.message ? `<div class="min" style="font-style:italic">« ${esc(r.message)} »</div>` : ''}` : '<span class="min">—</span>'}</td>
           <td><div class="rang">${r.statut === 'devis' && (r.lignes || []).length ? `<button class="btn sm" data-dpgf="${esc(j)}">▦ DPGF</button>` : ''}${r.statut === 'devis' && r.devis ? `<button class="btn sm" data-voir="${esc(j)}">📄 Devis</button>` : ''}${r.statut === 'devis' && !e.retenu ? `<button class="btn sm or" data-retenir="${esc(j)}">★ Retenir</button>` : ''}
             ${e.retenu ? `<button class="btn sm" data-acces="${esc(j)}">${L && L.acces && L.acces.chantier ? '🔑 Espace chantier ouvert ✓' : '🔑 Ouvrir l\'espace chantier'}</button>` : ''}
+            ${estMobile(e.tel) ? `<button class="btn sm" data-smsr="${esc(j)}" title="SMS pré-rempli (Lien avec Windows sur ordinateur)">💬 SMS</button>` : ''}${e.tel ? `<a class="btn sm" href="tel:${esc(String(e.tel).replace(/\s/g, ''))}" title="Appeler">📞 Appeler</a>` : ''}
             <button class="btn sm" data-copier="${esc(j)}" title="Copier le lien personnel">⧉ Lien</button></div></td></tr>`;
       }).join('')}</tbody></table></div>`;
   }).join('');
@@ -1073,6 +1094,11 @@ function etapeReponses(z){
   z.querySelectorAll('[data-retenir]').forEach((b) => b.onclick = () => retenir(b.dataset.retenir, b));
   z.querySelectorAll('[data-dpgf]').forEach((b) => b.onclick = () => voirDpgf(b.dataset.dpgf));
   z.querySelectorAll('[data-acces]').forEach((b) => b.onclick = () => basculerAcces(b.dataset.acces));
+  z.querySelectorAll('[data-smsr]').forEach((b) => b.onclick = () => {   // [SMS restants] SMS direct depuis la ligne de l'artisan
+    const j = b.dataset.smsr, x = smsDe(c, j, c.envois[j]);
+    if (!ouvrirSms(x.tel, x.texte)) { toast('⚠ Numéro introuvable'); return; }
+    if (!surTel) toast('💬 SMS prêt pour ' + x.nom + ' dans Lien avec Windows');
+    marquerSms(j); rendreSms(); });
   z.querySelectorAll('[data-copier]').forEach((b) => b.onclick = () => { const u = urlFiche(b.dataset.copier); try { navigator.clipboard.writeText(u); toast('Lien copié'); } catch (e) { prompt('Lien personnel', u); } });
   rendreSms();
 }
