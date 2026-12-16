@@ -13,6 +13,9 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
 ──────────────────────────────────────────────────────────────────────
+ 16/12/2026 (4) — [Non contactés] Les entreprises sans mail ni mobile (fixe seulement, ou aucune coordonnée) et pas encore sollicitées sont
+   en rouge avec « ⚠ Non contacté » sur leur ligne (étape Artisans) ; celles qui étaient cochées sont listées en rouge en tête des étapes Envoi
+   et Réponses, avec 📞 Appeler, pour voir tout de suite ce qui n'est pas parti.
  16/12/2026 (3) — [Plans] ajouter, retirer ou réattribuer un plan met à jour tout de suite les fiches déjà envoyées (chaque fiche reçoit les plans de son lot) ;
    idem à l'ouverture depuis Chiffrage. Avant, la liste des plans était figée au moment de l'envoi.
  16/12/2026 (2) — [SMS restants] La liste « SMS à envoyer » ne disparaît plus après l'envoi des mails : elle est recalculée depuis les envois
@@ -146,6 +149,7 @@ input[type=checkbox]{width:20px;height:20px;accent-color:#d4b26a;flex:0 0 auto}
 #login{position:fixed;inset:0;z-index:80;background:var(--bg);display:none;align-items:center;justify-content:center;padding:20px}
 #login .carte{width:100%;max-width:380px;display:flex;flex-direction:column;gap:10px}
 .alerte-txt{color:var(--red)}
+tr.non-contacte td{background:rgba(255,157,133,.10)}tr.non-contacte td:first-child{box-shadow:inset 4px 0 0 var(--red)}
 .cache{display:none!important}
 @media (max-width:640px){
   #app{padding:12px 12px 80px} h1{font-size:30px}
@@ -754,10 +758,12 @@ function etapeArtisans(z){
     const lignes = liste.map((a, i) => {
       const env = Object.values(c.envois || {}).find((e) => e.lotKey === l.key && e.artisanId === a.id);
       const joignable = a.email || estMobile(a.tel);
-      return `<tr><td><input type="checkbox" data-coche="${esc(l.key)}|${i}"${a.coche ? ' checked' : ''}${env ? ' disabled' : ''} aria-label="Solliciter ${esc(a.nom)}"></td>
+      const nonCont = !env && !joignable;   // [Non contactés] fixe seulement ou aucune coordonnée
+      return `<tr${nonCont ? ' class="non-contacte"' : ''}><td><input type="checkbox" data-coche="${esc(l.key)}|${i}"${a.coche ? ' checked' : ''}${env ? ' disabled' : ''} aria-label="Solliciter ${esc(a.nom)}"></td>
         <td><div class="nom">${a.fav ? '★ ' : ''}${esc(a.nom)}</div>${(a.autresNoms || []).length || a.dirigeant ? `<div class="min">${a.dirigeant ? 'Dirigeant : ' + esc(a.dirigeant) : ''}${a.dirigeant && (a.autresNoms || []).length ? ' · ' : ''}${(a.autresNoms || []).length ? 'aussi : ' + esc(a.autresNoms.slice(0, 3).join(', ')) : ''}</div>` : ''}<div class="min">${esc(a.ville || '')}${a.distKm != null ? ' · ' + a.distKm + ' km' : ''} · ${a.src === 'annuaire' ? 'Annuaire' : a.src === 'google' ? 'Google' : a.src === 'web' ? 'Internet' : 'ajouté à la main'}${(a.srcs || []).length ? ' + ' + a.srcs.map((x) => x === 'google' ? 'Google' : x === 'web' ? 'Internet' : 'Annuaire').join(' + ') : ''}</div>
           ${a.noteG || a.syntheseAvis ? `<div class="min">${a.noteG ? '<b>★ ' + String(a.noteG).replace('.', ',') + '/5</b> (' + (a.avisG || 0) + ' avis Google)' : 'Avis Google'}${a.syntheseAvis ? ' — <i>« ' + esc(a.syntheseAvis) + ' »</i>' : a.pid && !a.avisVu && !S.iaErreur ? ' — <i>synthèse en cours…</i>' : ''}</div>` : ''}
-          ${env ? `<div class="min" style="color:var(--or2)">✉ Déjà sollicité le ${esc(dateFr(env.envoyeLe))}</div>` : ''}</td>
+          ${env ? `<div class="min" style="color:var(--or2)">✉ Déjà sollicité le ${esc(dateFr(env.envoyeLe))}</div>` : ''}
+          ${nonCont ? `<div class="min alerte-txt"><b>⚠ Non contacté</b> — ${a.tel ? 'fixe seulement, ni mail ni mobile : à appeler' : 'ni téléphone ni mail'}</div>` : ''}</td>
         <td><input type="tel" data-tel="${esc(l.key)}|${i}" value="${esc(a.tel || '')}" placeholder="Téléphone" style="min-width:130px"><div class="min">${a.tel ? (estMobile(a.tel) ? '📱 mobile : SMS possible' : '☎ fixe : pas de SMS') : ''}</div></td>
         <td><input type="email" data-mail="${esc(l.key)}|${i}" value="${esc(a.email || '')}" placeholder="Mail" style="min-width:180px">
           <div class="min">${a.emailSrc ? '✨ trouvé sur ' + (/^https?:/.test(a.emailSrc) ? `<a href="${esc(a.emailSrc)}" target="_blank" rel="noopener">la source</a>` : esc(a.emailSrc)) + ' : à vérifier' : ''}</div></td>
@@ -891,6 +897,7 @@ function etapeEnvoi(z){
   const incomplets = (c.lots || []).filter((l) => file.some((x) => x.l.key === l.key) && manquants(c, l).length);
   const ex = file[0] ? varsDe(c, file[0].l, file[0].a, 'EXEMPLE') : null;
   z.innerHTML = `<div class="pile">
+    ${carteNonContactes(c)}
     ${incomplets.length ? `<div class="carte" style="border-color:var(--red)"><b class="alerte-txt">⚠ Dossier incomplet</b><div class="min">${incomplets.map((l) => esc(l.nom) + ' : ' + esc(manquants(c, l).join(', '))).join('<br>')}</div><div class="min">Vous pouvez envoyer quand même : les artisans pourront demander une visite ou vous appeler.</div></div>` : ''}
     <div class="carte pile"><h2>Le message</h2><div class="min">Variables : {lot} {commune} {distance} {periode} {limite} {lien}. Le lien est personnel : chaque artisan arrive sur la fiche de SON lot. Votre signature Outlook est ajoutée au mail.</div>
       <label class="f">Objet du mail<input type="text" id="m-sujet" value="${esc(M.sujet)}"></label>
@@ -917,6 +924,23 @@ async function majPlansEnvoyes(c){
     const plans = (c.plans || []).filter((p) => (p.lots || []).includes(e.lotKey)).map((p) => ({ nom: p.nom, url: p.url }));
     try { await window._fbc.maj(COL_L, j, { 'lot.plans': plans }); } catch (er) { console.warn('plans', er); }
   }
+}
+/* [Non contactés 16/12/2026] entreprises cochées qui ne peuvent pas recevoir la demande (ni mail ni mobile) et pas encore sollicitées. */
+function nonContactes(c){
+  const out = [];
+  (c.lots || []).forEach((l) => ((c.artisans || {})[l.key] || []).forEach((a) => {
+    if (!a.coche || a.email || estMobile(a.tel)) return;
+    if (Object.values(c.envois || {}).some((e) => e.lotKey === l.key && e.artisanId === a.id)) return;
+    out.push({ l, a });
+  }));
+  return out;
+}
+function carteNonContactes(c){
+  const n = nonContactes(c); if (!n.length) return '';
+  return `<div class="carte pile" style="border-color:var(--red);border-width:2px"><h2 class="alerte-txt">⚠ ${n.length} entreprise${n.length > 1 ? 's' : ''} non contactée${n.length > 1 ? 's' : ''}</h2>
+    <div class="min">Cochées mais sans mail ni mobile : la demande n'est pas partie. Appelez-les, ou ajoutez un mail ou un mobile à l'étape Artisans.</div>
+    ${n.map(({ l, a }) => `<div class="rang" style="border-top:1px solid var(--border);padding-top:8px"><div class="esp"><div class="nom alerte-txt">⚠ ${esc(a.nom)}</div><div class="min">${esc(l.nom)} · ${a.tel ? '☎ fixe ' + esc(a.tel) : 'aucun téléphone'}</div></div>
+      ${a.tel ? `<a class="btn sm" href="tel:${esc(String(a.tel).replace(/\s/g, ''))}">📞 Appeler</a>` : `<a class="btn sm" href="https://www.google.com/search?q=${encodeURIComponent(a.nom + ' ' + (a.ville || '') + ' contact')}" target="_blank" rel="noopener">🔎 Chercher</a>`}</div>`).join('')}</div>`;
 }
 function lienDoc(c, l, a){
   const plans = (c.plans || []).filter((p) => (p.lots || []).includes(l.key)).map((p) => ({ nom: p.nom, url: p.url }));
@@ -1089,6 +1113,7 @@ function etapeReponses(z){
   z.innerHTML = `<div class="pile"><div class="carte"><div class="rang"><div class="esp"><h2>Réponses</h2><div class="sous">${env.length} sollicitation${env.length > 1 ? 's' : ''} · ${nbDevis} devis reçu${nbDevis > 1 ? 's' : ''}${nbVisite ? ' · ' + nbVisite + ' visite' + (nbVisite > 1 ? 's' : '') + ' demandée' + (nbVisite > 1 ? 's' : '') : ''}</div></div>
       ${relancer.length ? `<button class="btn or" id="b-relancer">↻ Relancer ${relancer.length} sans réponse</button>` : `<span class="min">Relance proposée ${RELANCE_JOURS} jours après l'envoi, si l'artisan n'a pas répondu.</span>`}
       <button class="btn" id="b-ferme">${c.ferme ? 'Rouvrir la consultation' : '◼ Clore la consultation'}</button></div><div class="min" id="env-etat" role="status"></div></div>
+    ${carteNonContactes(c)}
     <div id="sms-zone"></div>
     ${blocs || '<div class="carte vide">Aucune demande envoyée pour l\'instant (étape 3).</div>'}</div>`;
   if ($('b-relancer')) $('b-relancer').onclick = () => {
