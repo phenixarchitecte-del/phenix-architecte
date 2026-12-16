@@ -13,6 +13,8 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
 ──────────────────────────────────────────────────────────────────────
+ 16/12/2026 — [SMS Windows] Étape Réponses / Envoi et contact rapide : sur ordinateur, « 💬 Ouvrir le SMS » ouvre directement l'appli
+   « Lien avec Windows » (lien sms: au format +33, socle PhenixMsg) avec le numéro et le texte prêts ; avant, le bouton ne faisait que copier le texte.
  09/12/2026 — [Pièces] un poste rangé dans une pièce de Chiffrage arrive chez l'artisan sous la forme « Pièce — poste ».
  09/12/2026 — [Avis Google] une fiche Google n'est rattachée que si elle est à moins de (rayon + 20 km) du chantier (homonymes éloignés refusés :
    ex. « Eco Chauff' » à 345 km, « ABC Rénov'E » à 212 km).
@@ -211,6 +213,14 @@ const estMobile = (t) => window.PhenixMsg ? PhenixMsg.estMobile(t) : /^(\+33|0)[
 const normTel = (t) => window.PhenixMsg ? PhenixMsg.normTel(t) : String(t || '').trim();
 const normMail = (m) => window.PhenixMsg ? PhenixMsg.normMail(m) : (/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(String(m || '').trim()) ? String(m).trim().toLowerCase() : '');
 const surTel = /Android|iPhone|iPad/i.test(navigator.userAgent);
+// [SMS Windows 16/12/2026] ouvre le SMS prêt : appli Messages sur téléphone, « Lien avec Windows » sur ordinateur (même lien sms:+33…).
+// À appeler directement dans le clic (avant toute attente), sinon le navigateur bloque l'ouverture de l'appli.
+function ouvrirSms(tel, texte){
+  if (window.PhenixMsg && PhenixMsg.ouvrirSms(tel, { sms: texte })) return true;
+  const n = String(tel || '').replace(/[^\d+]/g, '').replace(/^0/, '+33'); if (!n) return false;
+  const a = document.createElement('a'); a.href = 'sms:' + n + (/iPhone|iPad/i.test(navigator.userAgent) ? '?&body=' : '?body=') + encodeURIComponent(texte.replace(/\n/g, '\r\n'));
+  a.style.display = 'none'; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 500); return true;
+}
 function toast(t, ms){ const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast._t); toast._t = setTimeout(() => el.style.display = 'none', ms || 3200); }
 function distKm(a, b, c, d){ const R = 6371, r = (x) => x * Math.PI / 180, x = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); }
 
@@ -793,9 +803,10 @@ function contactRapide(lk, i, canal){
   modal(`<h2>${canal === 'mail' ? '✉ Mail' : '💬 SMS'} à ${esc(a.nom)}</h2><div class="min">${esc(l.nom)} · ${esc(dest)}${ex ? ' · déjà sollicité le ' + esc(dateFr(ex[1].envoyeLe)) : ''}</div>
     ${canal === 'mail' ? `<label class="f">Objet<input type="text" id="r-sujet" value="${esc(remplir(M.sujet, v))}"></label>` : ''}
     <label class="f">Message<textarea id="r-texte" rows="${canal === 'mail' ? 12 : 5}">${esc(remplir(canal === 'mail' ? M.mail : M.sms, v))}</textarea></label>
-    <div class="rang"><span class="esp"></span><button class="btn" data-ferme>Annuler</button><button class="btn or" id="r-ok">${canal === 'mail' ? '✉ Envoyer depuis contact@' : surTel ? '💬 Ouvrir le SMS' : '💬 Copier le SMS'}</button></div>`);
+    <div class="rang"><span class="esp"></span><button class="btn" data-ferme>Annuler</button><button class="btn or" id="r-ok">${canal === 'mail' ? '✉ Envoyer depuis contact@' : '💬 Ouvrir le SMS'}</button></div>`);
   $('r-ok').onclick = async () => {
     const b = $('r-ok'); b.disabled = true; const texte = $('r-texte').value, sujet = canal === 'mail' ? $('r-sujet').value : '';
+    if (canal !== 'mail' && !ouvrirSms(dest, texte)) { b.disabled = false; toast('⚠ Numéro introuvable'); return; }   // [SMS Windows] ouvert tout de suite, dans le clic
     try {
       const F = window._fbc;
       if (!ex) { await F.ecrire(COL_L, jeton, lienDoc(c, l, a));
@@ -806,14 +817,12 @@ function contactRapide(lk, i, canal){
         await F.ecrire('mail', id, { to: [dest], message: { subject: sujet, text: texte, html: mailHtml(texte, await signature()) }, origine: 'phenix-artisans', creeLe: new Date().toISOString() });
         e.mailId = id; e.mailLe = Date.now(); delete e.mailEtat;
       } else {
-        if (surTel) location.href = 'sms:' + String(dest).replace(/\s/g, '') + (/iPhone|iPad/i.test(navigator.userAgent) ? '&' : '?') + 'body=' + encodeURIComponent(texte);
-        else { try { await navigator.clipboard.writeText(texte); } catch (er) { prompt('Texte du SMS pour ' + dest, texte); } }
         e.smsLe = Date.now();
       }
       if (!ex) await versAnnuaire(c, l, a);
       a.coche = true;
       await sauver(c); fermerModal();
-      toast(canal === 'mail' ? '✉ Mail envoyé à ' + a.nom : surTel ? '💬 SMS prêt pour ' + a.nom : '💬 SMS copié : collez-le au ' + dest, 4000);
+      toast(canal === 'mail' ? '✉ Mail envoyé à ' + a.nom : '💬 SMS prêt pour ' + a.nom + (surTel ? '' : ' dans Lien avec Windows — appuyez sur Envoyer'), 4000);
       if (canal === 'mail') verifierLivraison(c);
       rendreEtape();
     } catch (er) { console.warn(er); b.disabled = false; toast('⚠ Envoi impossible : ' + (er.code || er.message)); }
@@ -963,13 +972,13 @@ function rendreSms(){
   const f = S.smsFile || []; if (!f.length) { z.innerHTML = ''; return; }
   const reste = f.filter((x) => !x.fait).length;
   z.innerHTML = `<div class="carte pile" style="border-color:var(--or)"><h2>SMS à envoyer (${reste} restant${reste > 1 ? 's' : ''})</h2>
-    <div class="min">${surTel ? 'Chaque bouton ouvre le SMS prêt à partir dans votre application de messages.' : 'Sur ordinateur, le bouton copie le texte : collez-le dans un SMS au numéro indiqué (ou ouvrez cette page sur votre téléphone).'}</div>
+    <div class="min">${surTel ? 'Chaque bouton ouvre le SMS prêt à partir dans votre application de messages.' : 'Chaque bouton ouvre le SMS prêt (numéro et texte) dans Lien avec Windows : il ne reste qu’à appuyer sur Envoyer.'}</div>
     ${f.map((x, i) => `<div class="rang" style="border-top:1px solid var(--border);padding-top:8px"><div class="esp"><div class="nom">${x.fait ? '✓ ' : ''}${esc(x.nom)}</div><div class="min">${esc(x.tel)}</div></div>
-      <button class="btn sm${x.fait ? '' : ' or'}" data-sms="${i}">${x.fait ? 'Rouvrir' : '💬 ' + (surTel ? 'Ouvrir le SMS' : 'Copier le SMS')}</button></div>`).join('')}</div>`;
+      <button class="btn sm${x.fait ? '' : ' or'}" data-sms="${i}">${x.fait ? 'Rouvrir' : '💬 Ouvrir le SMS'}</button></div>`).join('')}</div>`;
   z.querySelectorAll('[data-sms]').forEach((b) => b.onclick = () => {
     const x = f[+b.dataset.sms];
-    if (surTel) location.href = 'sms:' + x.tel.replace(/\s/g, '') + (/iPhone|iPad/i.test(navigator.userAgent) ? '&' : '?') + 'body=' + encodeURIComponent(x.texte);
-    else { try { navigator.clipboard.writeText(x.texte); toast('SMS copié pour ' + x.tel); } catch (e) { prompt('Texte du SMS pour ' + x.tel, x.texte); } }
+    if (!ouvrirSms(x.tel, x.texte)) { toast('⚠ Numéro introuvable : ' + x.tel); return; }   // [SMS Windows] Lien avec Windows sur ordinateur
+    if (!surTel) toast('💬 SMS prêt pour ' + x.nom + ' dans Lien avec Windows');
     x.fait = true; const c = C(), e = c.envois[x.jeton]; if (e) { e.smsLe = Date.now(); sauver(c); }
     rendreSms();
   });
