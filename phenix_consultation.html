@@ -13,6 +13,8 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
 ──────────────────────────────────────────────────────────────────────
+ 16/12/2026 (3) — [Plans] ajouter, retirer ou réattribuer un plan met à jour tout de suite les fiches déjà envoyées (chaque fiche reçoit les plans de son lot) ;
+   idem à l'ouverture depuis Chiffrage. Avant, la liste des plans était figée au moment de l'envoi.
  16/12/2026 (2) — [SMS restants] La liste « SMS à envoyer » ne disparaît plus après l'envoi des mails : elle est recalculée depuis les envois
    (mobile, SMS pas encore ouvert depuis le dernier envoi ou la dernière relance), sur les étapes Envoi et Réponses, même après un rechargement.
    Étape Réponses : chaque artisan a aussi ses boutons 💬 SMS et 📞 Appeler.
@@ -332,6 +334,7 @@ async function consulterDepuisChiffrage(ch){
     const l = c.lots.find((x) => x.key === e.lotKey), L = S.liens.find((x) => x._id === j);
     if (l && !(L && L.reponse)) try { await window._fbc.maj(COL_L, j, { 'lot.postes': l.postes }); } catch (er) {}
   }
+  majPlansEnvoyes(c);   // [Plans 16/12/2026]
   S.cid = c._id; S.vue = 'consult'; S.etape = 'artisans'; rendre(); window.scrollTo(0, 0);
   toast('Projet « ' + (c.titre || '') + ' » : recherche des artisans pour ' + c.lots.length + ' lot' + (c.lots.length > 1 ? 's' : '') + '…', 4000);
   // [Phénix Artisans v2.3] listes faites avant la correction du rayon (hors rayon possibles) : refaites si rien n'est encore parti pour ce lot
@@ -465,8 +468,8 @@ function etapeChantier(z){
   $('b-lot').onclick = () => { const nom = prompt('Nom du lot (ex. Électricité)'); if (!nom) return; c.lots.push(lotDepuisChiffrage({ nom }, c.lots.length)); sauver(c); rendreEtape(); };
   $('b-plans').onclick = () => $('f-plans').click();
   $('f-plans').onchange = (e) => ajouterPlans([...e.target.files]);
-  z.querySelectorAll('[data-plan]').forEach((b) => b.onclick = () => { const p = c.plans[+b.dataset.plan], k = b.dataset.lk; p.lots = p.lots || []; const j = p.lots.indexOf(k); if (j >= 0) p.lots.splice(j, 1); else p.lots.push(k); sauver(c); rendreEtape(); });
-  z.querySelectorAll('[data-suppr-plan]').forEach((b) => b.onclick = () => { c.plans.splice(+b.dataset.supprPlan, 1); sauver(c); rendreEtape(); });
+  z.querySelectorAll('[data-plan]').forEach((b) => b.onclick = () => { const p = c.plans[+b.dataset.plan], k = b.dataset.lk; p.lots = p.lots || []; const j = p.lots.indexOf(k); if (j >= 0) p.lots.splice(j, 1); else p.lots.push(k); majPlansEnvoyes(c); sauver(c); rendreEtape(); });
+  z.querySelectorAll('[data-suppr-plan]').forEach((b) => b.onclick = () => { c.plans.splice(+b.dataset.supprPlan, 1); sauver(c); majPlansEnvoyes(c); rendreEtape(); });
   $('b-suite').onclick = () => { S.etape = 'artisans'; rendreConsult(); window.scrollTo(0, 0); };
 }
 function lireDataUrl(f){ return new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = ko; r.readAsDataURL(f); }); }
@@ -488,7 +491,7 @@ async function ajouterPlans(files){
       await sauver(c);
     } catch (e) { console.warn(e); toast('⚠ ' + f.name + ' : mise en ligne impossible'); }
   }
-  st.textContent = ''; rendreEtape();
+  st.textContent = ''; majPlansEnvoyes(c); rendreEtape();
 }
 
 /* ② Artisans : détection */
@@ -907,6 +910,13 @@ function etapeEnvoi(z){
   $('b-apercu').onclick = apercu;
   if ($('b-envoyer')) $('b-envoyer').onclick = () => envoyer(file.filter((x) => x.mail || x.mobile), false);
   rendreSms();
+}
+/* [Plans 16/12/2026] fiches déjà envoyées : la liste des plans de leur lot suit la consultation. */
+async function majPlansEnvoyes(c){
+  for (const [j, e] of Object.entries(c.envois || {})) {
+    const plans = (c.plans || []).filter((p) => (p.lots || []).includes(e.lotKey)).map((p) => ({ nom: p.nom, url: p.url }));
+    try { await window._fbc.maj(COL_L, j, { 'lot.plans': plans }); } catch (er) { console.warn('plans', er); }
+  }
 }
 function lienDoc(c, l, a){
   const plans = (c.plans || []).filter((p) => (p.lots || []).includes(l.key)).map((p) => ({ nom: p.nom, url: p.url }));
