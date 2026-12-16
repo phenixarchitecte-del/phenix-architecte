@@ -17,6 +17,8 @@
    escalier, isolation, chauffage, pièces d'eau, réseaux, assainissement, liaison, accès, diagnostics ; selon le type de projet) : chaque réponse
    ajuste les corps d'état concernés (×coef affiché) ou ajoute un poste spécifique à chiffrer ; le niveau de prestation joue sur les lots de finition ;
    le PDF liste les choix retenus ; alerte si un poste issu des réponses n'est pas chiffré.
+ 16/12/2026 — [Sélection souris] Estimation au m² (et fenêtres « Choix du client » / carnet IA) : sélectionner du texte à la souris et relâcher
+   sur le fond sombre ne ferme plus la fenêtre (l'estimation repartait au départ). Fermeture seulement si le clic commence ET finit sur le fond.
  10/12/2026 — [Estimation m²] bouton « Estimation au m² » dans Lots & Chiffrage : estimation prévisionnelle à remettre au client à partir d'un
    prix au m² — répartition par corps d'état selon le type de projet (neuf, extension, volume existant type grange, rénovation lourde ou intérieure ;
    parts modifiables, total contrôlé à 100 %), postes spécifiques hors ratio, aléas, TVA, fourchette, hypothèses, exclusions et statut du document.
@@ -5066,9 +5068,10 @@ async function voirChoixCarnet(){
   const ov=document.createElement('div');
   ov.className='modal-overlay open';
   ov.innerHTML='<div class="modal" style="max-width:760px;max-height:88vh;overflow:auto"><div class="modal-title"><i class="ti ti-palette" style="color:#E8833A;margin-right:8px" aria-hidden="true"></i>Choix du client — '+esc2(c.nom||'')+'</div><p style="margin:0 0 10px">'+conf+' choix confirmés sur '+items.length+' · '+esc2(st)+'</p><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th style="text-align:left;padding:6px 8px">Poste</th><th style="text-align:left;padding:6px 8px">Choix</th><th style="text-align:right;padding:6px 8px">Impact budget</th><th style="text-align:left;padding:6px 8px">Remarque</th></tr></thead><tbody>'+rows+'</tbody></table><p style="font-size:12px;color:#8a94a6;margin:10px 0 0">Les pourcentages sont indicatifs (estimation du Carnet) : chiffrez avec vos devis d\'artisans.</p><div class="modal-actions" style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px"><button class="btn btn-outline" data-x="close">Fermer</button><button class="btn" data-x="notes">Ajouter aux notes du projet</button></div></div>';
+  let _downFond=false; ov.addEventListener('mousedown',function(e){ _downFond=e.target===ov; });   // [Sélection souris 16/12/2026]
   ov.addEventListener('click',function(e){
     const b=e.target.closest('[data-x]');
-    if(e.target===ov||(b&&b.dataset.x==='close')){ ov.remove(); return; }
+    if((e.target===ov&&_downFond)||(b&&b.dataset.x==='close')){ ov.remove(); return; }
     if(b&&b.dataset.x==='notes'){
       const txt='Choix du client (Carnet) — '+conf+'/'+items.length+' confirmés\n'+items.map(i=>'- '+i.titre+' : '+i.libelle+(i.epaisseurMm?' '+i.epaisseurMm+' mm':'')+(i.confirme?'':' (proposition)')+(i.note?' · '+i.note:'')).join('\n');
       c.notes=((c.notes?c.notes+'\n\n':'')+txt);
@@ -5173,9 +5176,10 @@ async function carnetChiffrerModal(){
     '<h4 style="margin:14px 0 6px;font-size:13px">4. Plans (facultatif)</h4><label class="btn btn-outline btn-sm" style="cursor:pointer"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>Joindre le dossier PDF<input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" multiple style="display:none" onchange="carnetPlans(this.files)"></label> <span id="carnet-plans-n" style="font-size:12px;color:var(--text2)">'+(neufPages.length?neufPages.length+' page(s) déjà chargée(s) (Neuf IA)':'aucun plan')+'</span>'+
     '<h4 style="margin:14px 0 6px;font-size:13px">5. Consigne (facultatif)</h4><textarea id="carnet-consigne" class="reno-prompt-textarea" rows="3" placeholder="Ex : vide sanitaire, mur de soutènement côté talus, accès camion difficile, garder la PAC existante du garage…"></textarea>'+
     '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn btn-outline" data-x="close">Annuler</button><button class="btn btn-primary" data-x="go" style="background:linear-gradient(135deg,#E8833A,#2A5298);border-color:#E8833A"><i class="ti ti-robot" aria-hidden="true"></i>Lancer le chiffrage IA</button></div></div>';
+  let _downFond=false; ov.addEventListener('mousedown',function(ev){ _downFond=ev.target===ov; });   // [Sélection souris 16/12/2026]
   ov.addEventListener('click',function(ev){
     const b=ev.target.closest('[data-x]');
-    if(ev.target===ov||(b&&b.dataset.x==='close')){ ov.remove(); return; }
+    if((ev.target===ov&&_downFond)||(b&&b.dataset.x==='close')){ ov.remove(); return; }
     if(b&&b.dataset.x==='go'){ const cons=(document.getElementById('carnet-consigne')||{}).value||''; ov.remove(); carnetLancerIA(cons); }
   });
   document.body.appendChild(ov);
@@ -7862,7 +7866,11 @@ function estimationM2(){
   m.style.cssText = 'position:fixed;inset:0;z-index:9998;background:rgba(5,12,28,.65);display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow:auto';
   m.innerHTML = '<div role="dialog" aria-modal="true" aria-labelledby="estim-t" class="estim-box"></div>';
   document.body.appendChild(m);
-  m.addEventListener('click', ev => { if (ev.target === m) estimFermer(); });
+  // [Sélection souris 16/12/2026] ne ferme que si le clic COMMENCE et FINIT sur le fond : sélectionner du texte dans un champ
+  // et relâcher la souris sur le fond ne ferme plus l'estimation (elle repartait de zéro).
+  let _downFond = false;
+  m.addEventListener('mousedown', ev => { _downFond = ev.target === m; });
+  m.addEventListener('click', ev => { if (ev.target === m && _downFond) estimFermer(); _downFond = false; });
   _estimRendre();
 }
 function estimFermer(){ const m = document.getElementById('estim-modal'); if (m) m.remove(); }
