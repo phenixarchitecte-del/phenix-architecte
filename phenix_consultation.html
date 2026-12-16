@@ -13,6 +13,9 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
 ──────────────────────────────────────────────────────────────────────
+ 16/12/2026 (8) — [Une fiche par artisan] une entreprise sur plusieurs lots n'a plus qu'UN lien : sa page montre un onglet par lot
+   (chaque lot garde son DPGF, son devis et sa réponse). Les fiches d'une même entreprise sont reliées (champ freres) à l'envoi, au contact
+   rapide et à l'ouverture de la consultation (rattrape les envois déjà faits).
  16/12/2026 (7) — [Plusieurs lots] une entreprise retenue pour plusieurs lots reçoit UN mail (par adresse) et UN SMS (par mobile) qui citent tous
    ses lots (« les lots A et B »), avec le lien de la fiche de chaque lot ; idem pour les relances, le contact rapide (✉ / 💬 d'une ligne :
    les autres lots cochés pour la même entreprise sont repris) et le 💬 SMS de l'étape Réponses. Toujours une fiche par lot.
@@ -422,7 +425,7 @@ function communeDe(adr){ const m = String(adr || '').match(/\b\d{5}\s+([^,]+)/);
 /* ── Écran d'une consultation ── */
 function rendreConsult(){
   const c = C();
-  if (!S.ecoutLiens) S.ecoutLiens = window._fbc.ecouterLiens(c._id, (l) => { S.liens = l; traiterReponses(); synchroChiffrage(); if (S.etape === 'reponses') rendreEtape(); }, (e) => console.warn('liens', e));
+  if (!S.ecoutLiens) S.ecoutLiens = window._fbc.ecouterLiens(c._id, (l) => { S.liens = l; if (!(S.freresVus || (S.freresVus = {}))[c._id]) { S.freresVus[c._id] = 1; majFreres(c); } traiterReponses(); synchroChiffrage(); if (S.etape === 'reponses') rendreEtape(); }, (e) => console.warn('liens', e));
   const env = Object.keys(c.envois || {}).length;
   const et = [['chantier', 'Chantier et lots'], ['artisans', 'Artisans'], ['envoi', 'Envoi'], ['reponses', 'Réponses' + (env ? ' (' + env + ')' : '')]];
   $('app').innerHTML = `<div class="tete"><div><button class="btn sm" id="b-retour">‹ Toutes les consultations</button>
@@ -849,6 +852,7 @@ function contactRapide(lk, i, canal){
       const F = window._fbc;
       for (const x of items) if (!x.ex) { await F.ecrire(COL_L, x.jeton, lienDoc(c, x.l, x.a));
         c.envois = c.envois || {}; c.envois[x.jeton] = { lotKey: x.l.key, lotNom: x.l.nom, artisanId: x.a.id, nom: x.a.nom, email: normMail(x.a.email) || '', tel: x.a.tel || '', annId: x.a.annId || '', envoyeLe: Date.now(), relances: [] }; }
+      await majFreres(c);   // [Une fiche par artisan]
       if (canal === 'mail') {
         const id = 'phx-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
         await F.ecrire('mail', id, { to: [dest], message: { subject: sujet, text: texte, html: mailHtml(texte, await signature()) }, origine: 'phenix-artisans', creeLe: new Date().toISOString() });
@@ -906,11 +910,27 @@ function texteGroupe(tpl, c, items){
   const v = varsDe(c, items[0].l, items[0].a, items[0].jeton);
   if (items.length < 2) return remplir(tpl, v);
   v.lot = listeFr(items.map((x) => x.l.nom));
-  v.lien = '\n' + items.map((x) => '• ' + x.l.nom + ' : ' + urlFiche(x.jeton)).join('\n');
+  v.lien = urlFiche(items[0].jeton);   // [Une fiche par artisan] un seul lien : la page montre tous ses lots (onglets)
   const t = String(tpl || '').replace(/votre devis pour le lot \{lot\}/g, 'vos devis pour les lots {lot}').replace(/\ble lot \{lot\}/g, 'les lots {lot}')
-    .replace(/\(lot \{lot\}\)/g, '(lots {lot})').replace(/, lot \{lot\}/g, ', lots {lot}').replace(/Fiche du chantier et dépôt du devis/g, 'Fiches du chantier (une par lot) et dépôt des devis')
-    .replace(/sur une fiche simple/g, 'sur une fiche simple par lot').replace(/déposer votre devis/g, 'déposer vos devis').replace(/ : \{lien\}/g, ' :{lien}');
+    .replace(/\(lot \{lot\}\)/g, '(lots {lot})').replace(/, lot \{lot\}/g, ', lots {lot}').replace(/Fiche du chantier et dépôt du devis/g, 'Fiche du chantier et dépôt des devis (tous vos lots sur la même page)')
+    .replace(/sur une fiche simple/g, 'sur une seule fiche (tous vos lots)').replace(/déposer votre devis/g, 'déposer vos devis, lot par lot,');
   return remplir(t, v);
+}
+/* [Une fiche par artisan 16/12/2026] les fiches (une par lot) d'une même entreprise se connaissent : la page de l'artisan
+   affiche un onglet par lot. Écrit sur chaque fiche : freres = [{ t, lot }]. */
+function groupesEnvois(c){
+  const E = Object.entries(c.envois || {}), g = [];
+  E.forEach(([j, e]) => { const a = { id: e.artisanId, annId: e.annId, email: e.email, tel: e.tel };
+    const grp = g.find((x) => x.some(([, f]) => memeArtisan(a, { id: f.artisanId, annId: f.annId, email: f.email, tel: f.tel }))); if (grp) grp.push([j, e]); else g.push([[j, e]]); });
+  return g;
+}
+async function majFreres(c){
+  for (const grp of groupesEnvois(c)) {
+    if (grp.length < 2) continue;
+    const fr = grp.map(([j, e]) => ({ t: j, lot: e.lotNom || '' })), k = JSON.stringify(fr);
+    for (const [j] of grp) { const L = lienDe(j); if (L && JSON.stringify(L.freres || []) === k) continue;
+      try { await window._fbc.maj(COL_L, j, { freres: fr }); } catch (er) { console.warn('freres', er); } }
+  }
 }
 /* même entreprise d'un lot à l'autre : même fiche (id, Annuaire), même mail ou même mobile */
 function memeArtisan(a, b){
@@ -1029,6 +1049,7 @@ async function envoyer(file, relance){
       prets.push(Object.assign({}, x, { jeton })); ok++;
     } catch (er) { console.warn(er); ko++; }
   }
+  await majFreres(c);   // [Une fiche par artisan]
   // ② [Plusieurs lots] un seul mail par adresse, qui cite tous les lots de l'entreprise
   const parMail = new Map(); prets.filter((x) => x.mail).forEach((x) => { if (!parMail.has(x.mail)) parMail.set(x.mail, []); parMail.get(x.mail).push(x); });
   let nbMails = 0;

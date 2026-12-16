@@ -11,6 +11,8 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_devis.html (fiche chantier envoyée aux artisans)
 ══════════════════════════════════════════════════════════════════
+ 16/12/2026 (2) — [Une fiche par artisan] une entreprise sollicitée pour plusieurs lots a UNE seule page : en haut, « Vos lots sur ce chantier »
+   avec un onglet par lot (✓ devis déposé / ✗ pas disponible / à chiffrer) ; chaque lot garde son DPGF, son devis et sa réponse (même lien, on passe d'un lot à l'autre).
  16/12/2026 — [Plans] chaque plan a son bouton « ⬇ » qui l'enregistre sur l'appareil (s'il ne peut pas, le plan s'ouvre dans un onglet,
    d'où on l'enregistre) ; cliquer sur le nom l'ouvre comme avant.
  08/12/2026 — [Phénix Artisans v2.2] Le DPGF, c'est le lot de Chiffrage : « ⬇ Télécharger » en fait un PDF à la charte Phénix (phenix_pdf.js,
@@ -57,6 +59,8 @@ button,input,textarea{font-family:inherit}
 .h2{margin:0;font:400 24px/1.15 'Italiana',serif;color:var(--t1)}
 .sous{font-size:14.5px;color:var(--t3)}
 .reperes{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.lots-tabs{display:flex;flex-wrap:wrap;gap:8px}.lot-tab{display:inline-flex;flex-direction:column;gap:2px;min-height:44px;padding:8px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.05);color:var(--t1);text-decoration:none;font-size:14px}
+.lot-tab[aria-current]{border:2px solid var(--or);background:rgba(212,178,106,.14);font-weight:600}.lot-tab .st{font-size:12px;font-weight:400;opacity:.9}
 .rep{display:inline-flex;gap:6px;align-items:center;padding:5px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.35);background:rgba(11,31,74,.45);font-size:13px;color:var(--t1)}
 .rep b{font-weight:500;color:var(--or2)}
 .txtl{font-size:15px;line-height:1.6;color:var(--t3);white-space:pre-line}
@@ -183,6 +187,7 @@ async function charger() {
 }
 const postes = () => ((D.lot || {}).postes || []);
 
+function statutCourt(R){ return R.statut === 'devis' ? '✓ devis déposé' : R.statut === 'pasdispo' ? '✗ pas disponible' : '○ à chiffrer'; }
 /* ── La fiche : l'essentiel, rien de plus ── */
 function fiche() {
   const L = D.lot || {}, C = D.chantier || {}, A = D.artisan || {}, R = D.reponse || {}, ferme = D.ferme === true;
@@ -193,6 +198,9 @@ function fiche() {
     <span class="eyebrow">${esc(C.type || 'Chantier')}</span><h1 class="h1">${esc(L.nom || 'Travaux')}</h1>
     <div class="sous">📍 ${esc(C.commune || '')}${esc(dist)}</div>
     <div class="reperes"><span class="rep">Démarrage <b>${esc(C.periode || 'à convenir')}</b></span><span class="rep">Réponse avant <b>${esc(D.dateLimite ? dateFr(D.dateLimite) : 'dès que possible')}</b></span></div></div></div>`;
+  // [Une fiche par artisan 16/12/2026] plusieurs lots pour la même entreprise : un onglet par lot, sur la même page
+  const fr = Array.isArray(D.freres) && D.freres.length > 1 ? D.freres : null;
+  if (fr) h += `<div class="verre bloc"><span class="eyebrow">Vos ${fr.length} lots sur ce chantier</span><div class="lots-tabs">${fr.map((f) => `<a class="lot-tab" href="?t=${encodeURIComponent(f.t)}"${f.t === tok ? ' aria-current="page"' : ''} data-frere="${esc(f.t)}"><span>${f.t === tok ? '● ' : ''}${esc(f.lot || 'Lot')}</span><span class="st" data-st="${esc(f.t)}">${f.t === tok ? statutCourt(R) : '…'}</span></a>`).join('')}</div><div class="aide">Un devis par lot : choisissez le lot, puis répondez.</div></div>`;
   h += etat(R, ferme);
   if (L.description || C.description) h += `<div class="verre bloc">${L.description ? `<div class="txtl">${esc(L.description)}</div>` : ''}${C.description ? `<details${L.description ? '' : ' open'}><summary>Le projet ›</summary><div class="txtl" style="margin-top:6px">${esc(C.description)}</div></details>` : ''}</div>`;
   const P = postes();
@@ -206,6 +214,7 @@ function fiche() {
     ${R.statut ? '' : '<button class="btn vr sm" type="button" id="b-non">Pas disponible</button>'}</div>`;
   h += `<div class="c aide" style="padding:6px 0">Chantier préparé · plans fournis · règlements 30 / 40 / 30 suivant le planning<br>Maxime Suchet · Phénix-Architecture · <a href="${TEL_LIEN}">${TEL}</a></div>`;
   main.innerHTML = h;
+  if (fr) fr.filter((f) => f.t !== tok).forEach((f) => FB.lire(f.t).then((d) => { const e = main.querySelector('[data-st="' + f.t + '"]'); if (e) e.textContent = statutCourt((d && d.reponse) || {}); }).catch(() => {}));
   $('barre').classList.toggle('cache', ferme);
   $('b-repondre').textContent = R.statut === 'devis' ? 'Modifier ma réponse' : 'Répondre';
   if ($('b-dpgf')) $('b-dpgf').onclick = vueReponse;
@@ -327,7 +336,8 @@ async function envoyer() {
 }
 function merci(titre, texte) {
   main.innerHTML = `<div class="verre bloc c" style="padding:30px 22px"><div style="font-size:42px;color:var(--or)">✓</div><div class="h2">${esc(titre)}</div><div class="txtl">${esc(texte)}</div>
-    <button class="btn vr" type="button" id="b-fiche">Revoir la fiche</button></div>`;
+    ${Array.isArray(D.freres) && D.freres.length > 1 ? `<div class="txtl" style="margin-top:8px">Vos autres lots sur ce chantier :</div>${D.freres.filter((f) => f.t !== tok).map((f) => `<a class="btn vr" href="?t=${encodeURIComponent(f.t)}">${esc(f.lot || 'Lot')} ›</a>`).join('')}` : ''}
+    <button class="btn vr" type="button" id="b-fiche">Revoir la fiche</button></div>`;   // [Une fiche par artisan] passer au lot suivant
   $('barre').classList.add('cache'); window.scrollTo(0, 0); $('b-fiche').onclick = retour;
 }
 /* [Plans 16/12/2026] enregistre le plan sur l'appareil ; si le serveur de fichiers refuse la copie, le plan s'ouvre dans un onglet. */
