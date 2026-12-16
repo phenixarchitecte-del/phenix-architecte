@@ -13,6 +13,8 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
 ──────────────────────────────────────────────────────────────────────
+ 16/12/2026 (5) — [Modèle SMS] nouveau texte des SMS (demande et relance) donné par Maxime : « Phénix-Architecture teste un système de recherche
+   d’artisan (ce n’est pas une pub…) », avec le 04 73 73 00 59 et la signature ; remplace l'ancien texte dans les consultations qui ne l'avaient pas modifié.
  16/12/2026 (4) — [Non contactés] Les entreprises sans mail ni mobile (fixe seulement, ou aucune coordonnée) et pas encore sollicitées sont
    en rouge avec « ⚠ Non contacté » sur leur ligne (étape Artisans) ; celles qui étaient cochées sont listées en rouge en tête des étapes Envoi
    et Réponses, avec 📞 Appeler, pour voir tout de suite ce qui n'est pas parti.
@@ -273,13 +275,20 @@ const CHECK = {
 const CHECK_DEFAUT = ['Description des travaux', 'Quantités principales'];
 
 /* ── Modèles de messages (esprit Phénix : vouvoiement, simple, pas de « Cordialement » ni de signature : Outlook l'ajoute) ── */
+/* [Modèle SMS 16/12/2026] ancien texte des SMS : remplacé par le nouveau dans les consultations qui l'avaient gardé tel quel. */
+const ANCIENS_SMS = { sms: 'Bonjour, Maxime Suchet de Phénix-Architecture. Je cherche une entreprise pour le lot {lot} sur un chantier à {commune}, démarrage {periode}. Fiche du chantier et dépôt du devis : {lien} Merci !', smsRelance: 'Bonjour, petit rappel de Maxime (Phénix-Architecture) pour le chantier à {commune}, lot {lot}. La fiche et le dépôt du devis : {lien} Merci !' };
+function modelesDe(c){
+  const m = Object.assign({}, MODELES, c.modeles || {});
+  for (const k in ANCIENS_SMS) if (m[k] === ANCIENS_SMS[k]) m[k] = MODELES[k];
+  return m;
+}
 const MODELES = {
   sujet: 'Chantier à {commune} : votre devis pour le lot {lot} ?',
   mail: 'Bonjour,\n\nJe prépare un chantier à {commune}{distance} et je cherche une entreprise de confiance pour le lot {lot}, avec un démarrage souhaité {periode}.\n\nTout est réuni sur une fiche simple : le projet, les travaux attendus, les quantités et les plans. Vous pouvez y déposer votre devis en deux minutes, sans créer de compte, ou demander une visite du chantier :\n{lien}\n\nRéponse souhaitée avant le {limite}. Si ce n\'est pas le bon moment, un clic sur « Pas disponible » suffit.\n\nChez Phénix, les chantiers sont préparés en amont, les plans sont fournis et les règlements suivent le planning (30 % au démarrage, 40 % en cours, 30 % à la réception).\n\nMerci d\'avance pour votre retour.',
-  sms: 'Bonjour, Maxime Suchet de Phénix-Architecture. Je cherche une entreprise pour le lot {lot} sur un chantier à {commune}, démarrage {periode}. Fiche du chantier et dépôt du devis : {lien} Merci !',
+  sms: 'Bonjour,\n\nPhénix-Architecture teste un système de recherche d’artisan (ce n’est pas une pub, appelez-nous si nécessaire au 04 73 73 00 59).\n\nNous recherchons une entreprise pour le lot {lot} sur un chantier à {commune}, démarrage {periode}.\n\nFiche du chantier et dépôt du devis : {lien}\n\nMerci par avance.\n\nPhénix-Architecture',
   sujetRelance: 'Rappel : chantier à {commune}, lot {lot}',
   mailRelance: 'Bonjour,\n\nJe me permets de revenir vers vous au sujet du chantier à {commune} (lot {lot}). La fiche est toujours en ligne, avec les plans et les quantités :\n{lien}\n\nVous pouvez y déposer votre devis, demander une visite, ou simplement indiquer que vous n\'êtes pas disponible. Réponse souhaitée avant le {limite}.\n\nMerci beaucoup.',
-  smsRelance: 'Bonjour, petit rappel de Maxime (Phénix-Architecture) pour le chantier à {commune}, lot {lot}. La fiche et le dépôt du devis : {lien} Merci !'
+  smsRelance: 'Bonjour,\n\nPetit rappel de Phénix-Architecture (ce n’est pas une pub, appelez-nous si nécessaire au 04 73 73 00 59) : nous recherchons toujours une entreprise pour le lot {lot} sur un chantier à {commune}, démarrage {periode}.\n\nFiche du chantier et dépôt du devis : {lien}\n\nMerci par avance.\n\nPhénix-Architecture'
 };
 
 /* ── État ── */
@@ -808,13 +817,13 @@ function ajoutManuel(lk){
    le lien personnel vers la fiche du lot est créé au moment de l'envoi, comme à l'étape Envoi. */
 function contactRapide(lk, i, canal){
   const c = C(), l = (c.lots || []).find((x) => x.key === lk), a = ((c.artisans || {})[lk] || [])[i]; if (!l || !a) return;
-  const M = Object.assign({}, MODELES, c.modeles || {});
+  const M = modelesDe(c);
   const ex = Object.entries(c.envois || {}).find(([, e]) => e.lotKey === lk && e.artisanId === a.id);
   const jeton = ex ? ex[0] : nouveauJeton(), v = varsDe(c, l, a, jeton);
   const dest = canal === 'mail' ? normMail(a.email) : normTel(a.tel) || a.tel;
   modal(`<h2>${canal === 'mail' ? '✉ Mail' : '💬 SMS'} à ${esc(a.nom)}</h2><div class="min">${esc(l.nom)} · ${esc(dest)}${ex ? ' · déjà sollicité le ' + esc(dateFr(ex[1].envoyeLe)) : ''}</div>
     ${canal === 'mail' ? `<label class="f">Objet<input type="text" id="r-sujet" value="${esc(remplir(M.sujet, v))}"></label>` : ''}
-    <label class="f">Message<textarea id="r-texte" rows="${canal === 'mail' ? 12 : 5}">${esc(remplir(canal === 'mail' ? M.mail : M.sms, v))}</textarea></label>
+    <label class="f">Message<textarea id="r-texte" rows="${canal === 'mail' ? 12 : 10}">${esc(remplir(canal === 'mail' ? M.mail : M.sms, v))}</textarea></label>
     <div class="rang"><span class="esp"></span><button class="btn" data-ferme>Annuler</button><button class="btn or" id="r-ok">${canal === 'mail' ? '✉ Envoyer depuis contact@' : '💬 Ouvrir le SMS'}</button></div>`);
   $('r-ok').onclick = async () => {
     const b = $('r-ok'); b.disabled = true; const texte = $('r-texte').value, sujet = canal === 'mail' ? $('r-sujet').value : '';
@@ -892,7 +901,7 @@ function aEnvoyer(c){
   return out;
 }
 function etapeEnvoi(z){
-  const c = C(), M = c.modeles = Object.assign({}, MODELES, c.modeles || {}), file = aEnvoyer(c);
+  const c = C(), M = c.modeles = modelesDe(c), file = aEnvoyer(c);
   const nbMail = file.filter((x) => x.mail).length, nbSms = file.filter((x) => x.mobile).length, sans = file.filter((x) => !x.mail && !x.mobile);
   const incomplets = (c.lots || []).filter((l) => file.some((x) => x.l.key === l.key) && manquants(c, l).length);
   const ex = file[0] ? varsDe(c, file[0].l, file[0].a, 'EXEMPLE') : null;
@@ -902,7 +911,7 @@ function etapeEnvoi(z){
     <div class="carte pile"><h2>Le message</h2><div class="min">Variables : {lot} {commune} {distance} {periode} {limite} {lien}. Le lien est personnel : chaque artisan arrive sur la fiche de SON lot. Votre signature Outlook est ajoutée au mail.</div>
       <label class="f">Objet du mail<input type="text" id="m-sujet" value="${esc(M.sujet)}"></label>
       <label class="f">Mail<textarea id="m-mail" rows="12">${esc(M.mail)}</textarea></label>
-      <label class="f">SMS (aux numéros de mobile)<textarea id="m-sms" rows="3">${esc(M.sms)}</textarea></label>
+      <label class="f">SMS (aux numéros de mobile)<textarea id="m-sms" rows="9">${esc(M.sms)}</textarea></label>
       ${ex ? `<details><summary class="min" style="cursor:pointer">Aperçu pour ${esc(file[0].a.nom)}</summary><div class="carte" style="margin-top:8px;white-space:pre-line;font-size:13.5px"><b>${esc(remplir(M.sujet, ex))}</b>\n\n${esc(remplir(M.mail, ex))}</div></details>` : ''}
       <div class="rang"><button class="btn sm" id="b-apercu">👁 Voir la fiche artisan (aperçu)</button><span class="min" id="ap-etat"></span></div></div>
     <div class="carte pile"><h2>À envoyer</h2>
@@ -967,7 +976,7 @@ function mailHtml(corps, sig){
   return '<div style="font-family:Aptos,Calibri,Helvetica,sans-serif;font-size:12pt;color:#1b1b1b;line-height:1.45">' + String(corps || '').split(/\n{2,}/).map((b) => '<p style="margin:0 0 12px">' + b.split('\n').map(lien).join('<br>') + '</p>').join('') + '</div>' + (sig || '');
 }
 async function envoyer(file, relance){
-  const c = C(), M = Object.assign({}, MODELES, c.modeles || {}), F = window._fbc, st = $('env-etat'), b = $('b-envoyer') || $('b-relancer');
+  const c = C(), M = modelesDe(c), F = window._fbc, st = $('env-etat'), b = $('b-envoyer') || $('b-relancer');
   if (b) b.disabled = true;
   const sig = await signature(), sms = [];
   let ok = 0, ko = 0, i = 0;
@@ -1008,7 +1017,7 @@ async function verifierLivraison(c){
    la liste reste visible après l'envoi des mails, quand on change d'étape ou qu'on recharge la page. */
 function smsDe(c, j, e){
   const l = (c.lots || []).find((x) => x.key === e.lotKey) || { key: e.lotKey, nom: e.lotNom || '' }, a = ((c.artisans || {})[e.lotKey] || []).find((x) => x.id === e.artisanId) || { nom: e.nom, tel: e.tel };
-  const tel = e.tel || a.tel, M = Object.assign({}, MODELES, c.modeles || {}), relance = (e.relances || []).length > 0;
+  const tel = e.tel || a.tel, M = modelesDe(c), relance = (e.relances || []).length > 0;
   return { jeton: j, nom: e.nom || a.nom, tel: estMobile(tel) ? normTel(tel) : '', texte: remplir(relance ? M.smsRelance : M.sms, varsDe(c, l, a, j)) };
 }
 function smsEnAttente(c){
