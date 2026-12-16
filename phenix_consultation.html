@@ -13,6 +13,9 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
 ──────────────────────────────────────────────────────────────────────
+ 16/12/2026 (7) — [Plusieurs lots] une entreprise retenue pour plusieurs lots reçoit UN mail (par adresse) et UN SMS (par mobile) qui citent tous
+   ses lots (« les lots A et B »), avec le lien de la fiche de chaque lot ; idem pour les relances, le contact rapide (✉ / 💬 d'une ligne :
+   les autres lots cochés pour la même entreprise sont repris) et le 💬 SMS de l'étape Réponses. Toujours une fiche par lot.
  16/12/2026 (6) — [Modèle SMS v2] le nouveau texte s'applique à toutes les consultations (une fois), même si l'ancien SMS avait été retouché ;
    bouton « ↺ Remettre le SMS type » à l'étape Envoi.
  16/12/2026 (5) — [Modèle SMS] nouveau texte des SMS (demande et relance) donné par Maxime : « Phénix-Architecture teste un système de recherche
@@ -823,32 +826,37 @@ function ajoutManuel(lk){
 function contactRapide(lk, i, canal){
   const c = C(), l = (c.lots || []).find((x) => x.key === lk), a = ((c.artisans || {})[lk] || [])[i]; if (!l || !a) return;
   const M = modelesDe(c);
-  const ex = Object.entries(c.envois || {}).find(([, e]) => e.lotKey === lk && e.artisanId === a.id);
-  const jeton = ex ? ex[0] : nouveauJeton(), v = varsDe(c, l, a, jeton);
+  // [Plusieurs lots 16/12/2026] la même entreprise cochée sur d'autres lots : un seul message qui les cite tous
+  const items = [];
+  (c.lots || []).forEach((L) => ((c.artisans || {})[L.key] || []).forEach((b) => {
+    if (L.key === lk ? b !== a : !(b.coche && memeArtisan(a, b))) return;
+    const ex = Object.entries(c.envois || {}).find(([, e]) => e.lotKey === L.key && e.artisanId === b.id);
+    if (L.key !== lk && ex) return;   // autre lot déjà sollicité : pas repris
+    items.push({ l: L, a: b, ex, jeton: ex ? ex[0] : nouveauJeton() });
+  }));
+  items.sort((x, y) => (x.l.key !== lk) - (y.l.key !== lk));
+  const ex = items[0].ex;
   const dest = canal === 'mail' ? normMail(a.email) : normTel(a.tel) || a.tel;
-  modal(`<h2>${canal === 'mail' ? '✉ Mail' : '💬 SMS'} à ${esc(a.nom)}</h2><div class="min">${esc(l.nom)} · ${esc(dest)}${ex ? ' · déjà sollicité le ' + esc(dateFr(ex[1].envoyeLe)) : ''}</div>
-    ${canal === 'mail' ? `<label class="f">Objet<input type="text" id="r-sujet" value="${esc(remplir(M.sujet, v))}"></label>` : ''}
-    <label class="f">Message<textarea id="r-texte" rows="${canal === 'mail' ? 12 : 10}">${esc(remplir(canal === 'mail' ? M.mail : M.sms, v))}</textarea></label>
+  modal(`<h2>${canal === 'mail' ? '✉ Mail' : '💬 SMS'} à ${esc(a.nom)}</h2><div class="min">${esc(listeFr(items.map((x) => x.l.nom)))} · ${esc(dest)}${ex ? ' · déjà sollicité le ' + esc(dateFr(ex[1].envoyeLe)) : ''}</div>
+    ${items.length > 1 ? `<div class="min" style="color:var(--or2)">★ Retenue pour ${items.length} lots : un seul message qui les cite tous, avec la fiche de chaque lot.</div>` : ''}
+    ${canal === 'mail' ? `<label class="f">Objet<input type="text" id="r-sujet" value="${esc(texteGroupe(M.sujet, c, items))}"></label>` : ''}
+    <label class="f">Message<textarea id="r-texte" rows="${canal === 'mail' ? 12 : 10}">${esc(texteGroupe(canal === 'mail' ? M.mail : M.sms, c, items))}</textarea></label>
     <div class="rang"><span class="esp"></span><button class="btn" data-ferme>Annuler</button><button class="btn or" id="r-ok">${canal === 'mail' ? '✉ Envoyer depuis contact@' : '💬 Ouvrir le SMS'}</button></div>`);
   $('r-ok').onclick = async () => {
     const b = $('r-ok'); b.disabled = true; const texte = $('r-texte').value, sujet = canal === 'mail' ? $('r-sujet').value : '';
     if (canal !== 'mail' && !ouvrirSms(dest, texte)) { b.disabled = false; toast('⚠ Numéro introuvable'); return; }   // [SMS Windows] ouvert tout de suite, dans le clic
     try {
       const F = window._fbc;
-      if (!ex) { await F.ecrire(COL_L, jeton, lienDoc(c, l, a));
-        c.envois = c.envois || {}; c.envois[jeton] = { lotKey: l.key, lotNom: l.nom, artisanId: a.id, nom: a.nom, email: normMail(a.email) || '', tel: a.tel || '', annId: a.annId || '', envoyeLe: Date.now(), relances: [] }; }
-      const e = c.envois[jeton];
+      for (const x of items) if (!x.ex) { await F.ecrire(COL_L, x.jeton, lienDoc(c, x.l, x.a));
+        c.envois = c.envois || {}; c.envois[x.jeton] = { lotKey: x.l.key, lotNom: x.l.nom, artisanId: x.a.id, nom: x.a.nom, email: normMail(x.a.email) || '', tel: x.a.tel || '', annId: x.a.annId || '', envoyeLe: Date.now(), relances: [] }; }
       if (canal === 'mail') {
         const id = 'phx-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
         await F.ecrire('mail', id, { to: [dest], message: { subject: sujet, text: texte, html: mailHtml(texte, await signature()) }, origine: 'phenix-artisans', creeLe: new Date().toISOString() });
-        e.mailId = id; e.mailLe = Date.now(); delete e.mailEtat;
-      } else {
-        e.smsLe = Date.now();
-      }
-      if (!ex) await versAnnuaire(c, l, a);
-      a.coche = true;
+        items.forEach((x) => { const e = c.envois[x.jeton]; e.mailId = id; e.mailLe = Date.now(); delete e.mailEtat; });
+      } else items.forEach((x) => { c.envois[x.jeton].smsLe = Date.now(); });
+      for (const x of items) { if (!x.ex) await versAnnuaire(c, x.l, x.a); x.a.coche = true; }
       await sauver(c); fermerModal();
-      toast(canal === 'mail' ? '✉ Mail envoyé à ' + a.nom : '💬 SMS prêt pour ' + a.nom + (surTel ? '' : ' dans Lien avec Windows — appuyez sur Envoyer'), 4000);
+      toast((canal === 'mail' ? '✉ Mail envoyé à ' + a.nom : '💬 SMS prêt pour ' + a.nom + (surTel ? '' : ' dans Lien avec Windows — appuyez sur Envoyer')) + (items.length > 1 ? ' (' + items.length + ' lots)' : ''), 4000);
       if (canal === 'mail') verifierLivraison(c);
       rendreEtape();
     } catch (er) { console.warn(er); b.disabled = false; toast('⚠ Envoi impossible : ' + (er.code || er.message)); }
@@ -891,6 +899,26 @@ async function trouverMail(a, b){
 
 /* ③ Envoi */
 function remplir(t, v){ return String(t || '').replace(/\{(\w+)\}/g, (m, k) => v[k] != null ? v[k] : m); }
+/* [Plusieurs lots 16/12/2026] une même entreprise retenue pour plusieurs lots reçoit UN mail et UN SMS qui citent tous ses lots,
+   avec le lien de la fiche de chaque lot (une fiche par lot, comme avant). items = [{ l, a, jeton }]. */
+function listeFr(t){ return t.length < 2 ? (t[0] || '') : t.slice(0, -1).join(', ') + ' et ' + t[t.length - 1]; }
+function texteGroupe(tpl, c, items){
+  const v = varsDe(c, items[0].l, items[0].a, items[0].jeton);
+  if (items.length < 2) return remplir(tpl, v);
+  v.lot = listeFr(items.map((x) => x.l.nom));
+  v.lien = '\n' + items.map((x) => '• ' + x.l.nom + ' : ' + urlFiche(x.jeton)).join('\n');
+  const t = String(tpl || '').replace(/votre devis pour le lot \{lot\}/g, 'vos devis pour les lots {lot}').replace(/\ble lot \{lot\}/g, 'les lots {lot}')
+    .replace(/\(lot \{lot\}\)/g, '(lots {lot})').replace(/, lot \{lot\}/g, ', lots {lot}').replace(/Fiche du chantier et dépôt du devis/g, 'Fiches du chantier (une par lot) et dépôt des devis')
+    .replace(/sur une fiche simple/g, 'sur une fiche simple par lot').replace(/déposer votre devis/g, 'déposer vos devis').replace(/ : \{lien\}/g, ' :{lien}');
+  return remplir(t, v);
+}
+/* même entreprise d'un lot à l'autre : même fiche (id, Annuaire), même mail ou même mobile */
+function memeArtisan(a, b){
+  if (a === b || (a.id && a.id === b.id) || (a.annId && a.annId === b.annId)) return true;
+  const ma = normMail(a.email), mb = normMail(b.email); if (ma && ma === mb) return true;
+  const ta = estMobile(a.tel) ? normTel(a.tel).replace(/\s/g, '') : '', tb = estMobile(b.tel) ? normTel(b.tel).replace(/\s/g, '') : '';
+  return !!(ta && ta === tb);
+}
 function varsDe(c, l, a, jeton){
   return { commune: c.commune || 'chez vous', lot: l.nom, periode: c.periode ? (/^(en|à|a|dès|des|courant|fin|début|debut|mi)\b/i.test(c.periode) ? c.periode : 'en ' + c.periode) : 'à convenir',
     limite: c.dateLimite ? dateLong(c.dateLimite) : 'dès que possible', distance: a.distKm != null ? ' (à ' + a.distKm + ' km de chez vous)' : '', lien: urlFiche(jeton), nom: a.nom };
@@ -907,7 +935,8 @@ function aEnvoyer(c){
 }
 function etapeEnvoi(z){
   const c = C(), M = c.modeles = modelesDe(c), file = aEnvoyer(c);
-  const nbMail = file.filter((x) => x.mail).length, nbSms = file.filter((x) => x.mobile).length, sans = file.filter((x) => !x.mail && !x.mobile);
+  const nbMail = new Set(file.filter((x) => x.mail).map((x) => x.mail)).size, nbSms = new Set(file.filter((x) => x.mobile).map((x) => x.mobile.replace(/\s/g, ''))).size,   // [Plusieurs lots] un message par entreprise
+    sans = file.filter((x) => !x.mail && !x.mobile);
   const incomplets = (c.lots || []).filter((l) => file.some((x) => x.l.key === l.key) && manquants(c, l).length);
   const ex = file[0] ? varsDe(c, file[0].l, file[0].a, 'EXEMPLE') : null;
   z.innerHTML = `<div class="pile">
@@ -985,29 +1014,35 @@ function mailHtml(corps, sig){
 async function envoyer(file, relance){
   const c = C(), M = modelesDe(c), F = window._fbc, st = $('env-etat'), b = $('b-envoyer') || $('b-relancer');
   if (b) b.disabled = true;
-  const sig = await signature(), sms = [];
+  const sig = await signature(), prets = [];
   let ok = 0, ko = 0, i = 0;
+  // ① une fiche (lien personnel) par lot et par entreprise, comme avant
   for (const x of file) {
     i++; if (st) st.textContent = '⏳ ' + i + ' / ' + file.length + ' — ' + x.a.nom;
     try {
       let jeton = x.jeton;
       if (!jeton) { jeton = nouveauJeton(); await F.ecrire(COL_L, jeton, lienDoc(c, x.l, x.a));
         c.envois = c.envois || {}; c.envois[jeton] = { lotKey: x.l.key, lotNom: x.l.nom, artisanId: x.a.id, nom: x.a.nom, email: x.mail || '', tel: x.a.tel || '', annId: x.a.annId || '', envoyeLe: Date.now(), relances: [] }; }
-      const v = varsDe(c, x.l, x.a, jeton), e = c.envois[jeton];
+      const e = c.envois[jeton];
       if (relance) e.relances = (e.relances || []).concat([Date.now()]);
-      if (x.mail) {
-        const su = remplir(relance ? M.sujetRelance : M.sujet, v), co = remplir(relance ? M.mailRelance : M.mail, v), id = 'phx-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
-        await F.ecrire('mail', id, { to: [x.mail], message: { subject: su, text: co, html: mailHtml(co, sig) }, origine: 'phenix-artisans', creeLe: new Date().toISOString() });
-        e.mailId = id; e.mailLe = Date.now();
-      }
-      if (x.mobile) sms.push({ jeton, tel: x.mobile, nom: x.a.nom, texte: remplir(relance ? M.smsRelance : M.sms, v), fait: false });
       if (!relance) await versAnnuaire(c, x.l, x.a);
-      ok++;
+      prets.push(Object.assign({}, x, { jeton })); ok++;
+    } catch (er) { console.warn(er); ko++; }
+  }
+  // ② [Plusieurs lots] un seul mail par adresse, qui cite tous les lots de l'entreprise
+  const parMail = new Map(); prets.filter((x) => x.mail).forEach((x) => { if (!parMail.has(x.mail)) parMail.set(x.mail, []); parMail.get(x.mail).push(x); });
+  let nbMails = 0;
+  for (const [mail, items] of parMail) {
+    try {
+      const su = texteGroupe(relance ? M.sujetRelance : M.sujet, c, items), co = texteGroupe(relance ? M.mailRelance : M.mail, c, items), id = 'phx-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+      await F.ecrire('mail', id, { to: [mail], message: { subject: su, text: co, html: mailHtml(co, sig) }, origine: 'phenix-artisans', creeLe: new Date().toISOString() });
+      items.forEach((x) => { const e = c.envois[x.jeton]; e.mailId = id; e.mailLe = Date.now(); delete e.mailEtat; }); nbMails++;
     } catch (er) { console.warn(er); ko++; }
   }
   await sauver(c);
-  S.smsFile = [];   // [SMS restants] la liste est recalculée depuis les envois (smsEnAttente)
-  if (st) st.textContent = (ok ? '✓ ' + ok + ' envoi' + (ok > 1 ? 's' : '') + ' confié' + (ok > 1 ? 's' : '') + ' au serveur' : '') + (ko ? ' · ⚠ ' + ko + ' en échec' : '') + (sms.length ? ' · reste ' + sms.length + ' SMS à ouvrir ci-dessous' : '');
+  S.smsFile = [];   // [SMS restants] la liste est recalculée depuis les envois (smsEnAttente), un SMS par numéro
+  const nbSms = new Set(prets.filter((x) => x.mobile).map((x) => x.mobile.replace(/\s/g, ''))).size;
+  if (st) st.textContent = (ok ? '✓ ' + ok + ' fiche' + (ok > 1 ? 's' : '') + ' · ' + nbMails + ' mail' + (nbMails > 1 ? 's' : '') + ' confié' + (nbMails > 1 ? 's' : '') + ' au serveur' : '') + (ko ? ' · ⚠ ' + ko + ' en échec' : '') + (nbSms ? ' · reste ' + nbSms + ' SMS à ouvrir ci-dessous' : '');
   toast(ok + (relance ? ' relance' : ' demande') + (ok > 1 ? 's' : '') + ' envoyée' + (ok > 1 ? 's' : ''));
   verifierLivraison(c);
   if (S.etape === 'envoi') etapeEnvoi($('etape')); else rendreEtape();
@@ -1022,34 +1057,46 @@ async function verifierLivraison(c){
 }
 /* [SMS restants 16/12/2026] SMS pas encore ouverts, recalculés depuis les envois (et non plus gardés seulement en mémoire) :
    la liste reste visible après l'envoi des mails, quand on change d'étape ou qu'on recharge la page. */
-function smsDe(c, j, e){
+function itemDe(c, j, e){
   const l = (c.lots || []).find((x) => x.key === e.lotKey) || { key: e.lotKey, nom: e.lotNom || '' }, a = ((c.artisans || {})[e.lotKey] || []).find((x) => x.id === e.artisanId) || { nom: e.nom, tel: e.tel };
-  const tel = e.tel || a.tel, M = modelesDe(c), relance = (e.relances || []).length > 0;
-  return { jeton: j, nom: e.nom || a.nom, tel: estMobile(tel) ? normTel(tel) : '', texte: remplir(relance ? M.smsRelance : M.sms, varsDe(c, l, a, j)) };
+  return { l, a, jeton: j, e };
+}
+/* [Plusieurs lots] un SMS par numéro de mobile, qui cite tous les lots de cette entreprise */
+function smsGroupe(c, entrees){
+  const items = entrees.map(([j, e]) => itemDe(c, j, e)), M = modelesDe(c), relance = entrees.some(([, e]) => (e.relances || []).length > 0);
+  const tel = entrees[0][1].tel || items[0].a.tel;
+  return { jeton: entrees[0][0], jetons: entrees.map(([j]) => j), nom: entrees[0][1].nom || items[0].a.nom, lots: items.map((x) => x.l.nom), tel: estMobile(tel) ? normTel(tel) : '', texte: texteGroupe(relance ? M.smsRelance : M.sms, c, items) };
+}
+function cleTel(t){ return estMobile(t) ? normTel(t).replace(/\s/g, '') : ''; }
+function grouperParTel(entrees){ const g = new Map(); entrees.forEach((x) => { const k = cleTel(x[1].tel); if (!k) return; if (!g.has(k)) g.set(k, []); g.get(k).push(x); }); return [...g.values()]; }
+function smsDe(c, j, e){   // tous les lots de cette entreprise (même mobile)
+  const k = cleTel(e.tel), entrees = k ? Object.entries(c.envois || {}).filter(([, x]) => cleTel(x.tel) === k) : [[j, e]];
+  return smsGroupe(c, entrees.length ? entrees : [[j, e]]);
 }
 function smsEnAttente(c){
   if (c.ferme) return [];
-  return Object.entries(c.envois || {}).filter(([, e]) => {
+  const att = Object.entries(c.envois || {}).filter(([, e]) => {
     const derniere = Math.max(e.envoyeLe || 0, ...(e.relances || []));
     return estMobile(e.tel) && !(e.smsLe && e.smsLe >= derniere) && !(e.statutManuel === 'stop');
-  }).map(([j, e]) => smsDe(c, j, e)).filter((x) => x.tel);
+  });
+  return grouperParTel(att).map((g) => smsGroupe(c, g)).filter((x) => x.tel);
 }
-function marquerSms(j){ const c = C(), e = (c.envois || {})[j]; if (e) { e.smsLe = Date.now(); sauver(c); } }
+function marquerSms(j){ const c = C(); [].concat(j).forEach((k) => { const e = (c.envois || {})[k]; if (e) e.smsLe = Date.now(); }); sauver(c); }
 function rendreSms(){
   const z = $('sms-zone'); if (!z) return;
-  const c = C(), attente = smsEnAttente(c), faits = (S.smsFile || []).filter((x) => x.fait && !attente.some((y) => y.jeton === x.jeton) && (c.envois || {})[x.jeton]);
+  const c = C(), attente = smsEnAttente(c), faits = (S.smsFile || []).filter((x) => x.fait && !attente.some((y) => y.jetons.some((k) => (x.jetons || [x.jeton]).includes(k))) && (c.envois || {})[x.jeton]);
   const f = attente.concat(faits); if (!f.length) { z.innerHTML = ''; return; }
   const reste = attente.length;
   z.innerHTML = `<div class="carte pile" style="border-color:var(--or)"><h2>SMS à envoyer (${reste} restant${reste > 1 ? 's' : ''})</h2>
     <div class="min">${surTel ? 'Chaque bouton ouvre le SMS prêt à partir dans votre application de messages.' : 'Chaque bouton ouvre le SMS prêt (numéro et texte) dans Lien avec Windows : il ne reste qu’à appuyer sur Envoyer.'}</div>
-    ${f.map((x, i) => `<div class="rang" style="border-top:1px solid var(--border);padding-top:8px"><div class="esp"><div class="nom">${x.fait ? '✓ ' : ''}${esc(x.nom)}</div><div class="min">${esc(x.tel)}${x.fait ? ' · SMS ouvert' : ''}</div></div>
+    ${f.map((x, i) => `<div class="rang" style="border-top:1px solid var(--border);padding-top:8px"><div class="esp"><div class="nom">${x.fait ? '✓ ' : ''}${esc(x.nom)}</div><div class="min">${esc(x.tel)}${(x.lots || []).length > 1 ? ' · lots ' + esc(listeFr(x.lots)) : ''}${x.fait ? ' · SMS ouvert' : ''}</div></div>
       <a class="btn sm" href="tel:${esc(String(x.tel).replace(/\s/g, ''))}" title="Appeler">📞 Appeler</a>
       <button class="btn sm${x.fait ? '' : ' or'}" data-sms="${i}">${x.fait ? '↻ Rouvrir le SMS' : '💬 Ouvrir le SMS'}</button></div>`).join('')}</div>`;
   z.querySelectorAll('[data-sms]').forEach((b) => b.onclick = () => {
     const x = f[+b.dataset.sms];
     if (!ouvrirSms(x.tel, x.texte)) { toast('⚠ Numéro introuvable : ' + x.tel); return; }   // [SMS Windows] Lien avec Windows sur ordinateur
     if (!surTel) toast('💬 SMS prêt pour ' + x.nom + ' dans Lien avec Windows');
-    x.fait = true; S.smsFile = (S.smsFile || []).filter((y) => y.jeton !== x.jeton).concat([x]); marquerSms(x.jeton);
+    x.fait = true; S.smsFile = (S.smsFile || []).filter((y) => y.jeton !== x.jeton).concat([x]); marquerSms(x.jetons || x.jeton);
     rendreSms();
   });
 }
@@ -1146,10 +1193,10 @@ function etapeReponses(z){
   z.querySelectorAll('[data-dpgf]').forEach((b) => b.onclick = () => voirDpgf(b.dataset.dpgf));
   z.querySelectorAll('[data-acces]').forEach((b) => b.onclick = () => basculerAcces(b.dataset.acces));
   z.querySelectorAll('[data-smsr]').forEach((b) => b.onclick = () => {   // [SMS restants] SMS direct depuis la ligne de l'artisan
-    const j = b.dataset.smsr, x = smsDe(c, j, c.envois[j]);
+    const j = b.dataset.smsr, x = smsDe(c, j, c.envois[j]);   // [Plusieurs lots] le SMS cite tous les lots de l'entreprise
     if (!ouvrirSms(x.tel, x.texte)) { toast('⚠ Numéro introuvable'); return; }
     if (!surTel) toast('💬 SMS prêt pour ' + x.nom + ' dans Lien avec Windows');
-    marquerSms(j); rendreSms(); });
+    marquerSms(x.jetons); rendreSms(); });
   z.querySelectorAll('[data-copier]').forEach((b) => b.onclick = () => { const u = urlFiche(b.dataset.copier); try { navigator.clipboard.writeText(u); toast('Lien copié'); } catch (e) { prompt('Lien personnel', u); } });
   rendreSms();
 }
