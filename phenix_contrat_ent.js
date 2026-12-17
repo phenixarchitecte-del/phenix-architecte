@@ -151,6 +151,7 @@
     if (!ent.email && !ent.tel) add('attention', 'Ni mail ni téléphone pour l’entreprise.');
     if (!ch.client) add('bloquant', 'Maître d’ouvrage (client) non renseigné sur le chantier.');
     if (!ch.adresse) add('bloquant', 'Adresse du chantier non renseignée.');
+    if (!ch.clientAdresse) add(d.mode === 'moe' ? 'bloquant' : 'attention', 'Adresse du maître d’ouvrage non renseignée (crayon du projet › « Adresse du maître d’ouvrage »).');
     if (!lots.length) add('bloquant', 'Aucun lot rattaché à ce contrat.');
     lots.forEach(function (l) {
       var nom = (l.num ? l.num + ' ' : '') + (l.nom || 'lot');
@@ -207,7 +208,8 @@
     };
     var cMo = {
       titre: 'Maître d’ouvrage',
-      lignes: ['**' + (ch.client || '…') + '**', ch.clientAdresse ? ch.clientAdresse : 'Adresse du chantier :', ch.adresse || '…']
+      // [Adresse MO 17/12/2026] Maxime : l'adresse du maître d'ouvrage figure sous son nom (le chantier a son propre cadre)
+      lignes: ['**' + (ch.client || '…') + '**', 'Adresse : ' + (ch.clientAdresse || '…')]
     };
     if (mode === 'cg') px.cadres([cPhenix, cEnt]); else px.cadres([cMo, cEnt]);
     if (mode === 'cg') px.cadres([cMo, { titre: 'Chantier', lignes: ['**' + (ch.nom || '…') + '**', ch.adresse || '…', ch.type ? ch.type : ''] }]);

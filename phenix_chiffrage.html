@@ -7,6 +7,11 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 17/12/2026 — [Adresse MO] champ « Adresse du maître d'ouvrage » (crayon du projet, ou « Même adresse que le chantier ») : repris sous le nom du
+   maître d'ouvrage dans le CCTP (PDF et consignes IA), le contrat d'engagement par lot et l'acte d'engagement par entreprise (point à vérifier s'il manque).
+ 17/12/2026 — [Documents édités] chaque PDF de CCTP, d'acte d'engagement (entreprise) ou de contrat d'engagement (lot) est téléchargé comme avant ET
+   rangé dans phenix_media (kind:'document') ; carte « 📁 Documents édités » sous les contrats : liste datée, filtre par type, recherche, ce projet ou
+   tous les projets, Ouvrir / Télécharger / Retirer. Fiches dans chantier.documentsEdites.
  11/12/2026 — [DPGF multi-lots] « Export PDF pour artisan » ouvre une liste des lots : le lot ouvert et ceux de la même entreprise sont cochés ;
    un seul DPGF regroupe tous les lots cochés (un bandeau et un total HT à remplir par lot, puis le total général).
  11/12/2026 — [CCTP — audit APSV] modèles du CCTP général et du CCTP de lot enrichis d'après le CCTP APSV (pièces qui se complètent, avenant pour toute
@@ -836,6 +841,17 @@ if (window.parent !== window) {
           <button class="btn btn-sm btn-outline" onclick="contratExportPDF('tous')"><i class="ti ti-file-export" aria-hidden="true"></i>Tous les contrats (PDF)</button>
           <button class="btn btn-sm btn-primary" onclick="marOuvrir()" title="Contrats d'engagement et CCTP : un lien personnel par partie et les brouillons de mail, d'une seule traite">📦 Envoyer le dossier marché</button>
         </div>
+      </div>
+    </div>
+
+    <!-- [Documents édités 17/12/2026] chaque CCTP, acte ou contrat d'engagement édité en PDF est rangé ici -->
+    <div id="docs-card" style="padding:12px 28px;background:var(--surface2);border-bottom:1px solid var(--border);color:var(--text)">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between">
+        <div>
+          <div style="font-size:13px;font-weight:700;color:var(--nav)">📁 Documents édités</div>
+          <div id="docs-card-sub" style="font-size:12px;color:var(--text3);margin-top:2px">Chaque CCTP et contrat édité en PDF est rangé ici automatiquement.</div>
+        </div>
+        <button class="btn btn-sm btn-primary" onclick="docsOuvrir()">📁 Voir les documents</button>
       </div>
     </div>
 
@@ -2124,6 +2140,10 @@ if (window.parent !== window) {
         </select>
       </div>
     </div>
+    <!-- [Adresse MO 17/12/2026] adresse du maître d'ouvrage : reprise dans les actes d'engagement, contrats et CCTP -->
+    <div class="form-group"><label for="f-client-adresse">Adresse du maître d'ouvrage</label><input type="text" id="f-client-adresse" placeholder="N°, rue, code postal, commune"
+      oninput="if(this.value.trim())document.getElementById('f-client-idem').checked=false">
+      <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2);margin-top:6px;cursor:pointer;min-height:36px"><input type="checkbox" id="f-client-idem" onchange="if(this.checked)document.getElementById('f-client-adresse').value=''"> Même adresse que le chantier</label></div>
     <div class="modal-actions">
       <button class="btn btn-outline" onclick="closeModal('modal-chantier')">Annuler</button>
       <button class="btn btn-primary" id="btn-save-chantier" onclick="saveNewChantier()">Créer le projet</button>
@@ -2196,6 +2216,21 @@ if (window.parent !== window) {
       <button class="btn btn-outline" onclick="closeModal('modal-dpgf-lots')">Annuler</button>
       <button class="btn btn-primary" onclick="dpgfMultiGenerer()"><i class="ti ti-file-export" aria-hidden="true"></i>Générer le DPGF</button>
     </div>
+  </div>
+</div>
+<div class="modal-overlay" id="modal-docs">
+  <div class="modal" style="max-width:860px;width:96%;max-height:92vh;overflow-y:auto">
+    <div class="modal-title">📁 Documents édités</div>
+    <div style="font-size:12.5px;color:var(--text2);margin-bottom:10px">Chaque CCTP, acte d'engagement et contrat d'engagement édité en PDF est rangé ici, avec sa date et son heure, du plus récent au plus ancien.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <select id="docs-portee" onchange="docsRender()" aria-label="Projets affichés" style="padding:7px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);min-height:36px">
+        <option value="projet">Ce projet</option><option value="tous">Tous les projets</option></select>
+      <select id="docs-type" onchange="docsRender()" aria-label="Type de document" style="padding:7px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);min-height:36px">
+        <option value="">Tous les documents</option><option value="cctp">CCTP</option><option value="acte">Actes d'engagement (par entreprise)</option><option value="contrat">Contrats d'engagement (par lot)</option></select>
+      <input type="search" id="docs-q" oninput="docsRender()" placeholder="Rechercher (entreprise, lot, projet…)" style="flex:1;min-width:180px;padding:7px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);min-height:36px">
+    </div>
+    <div id="docs-liste"></div>
+    <div class="modal-actions"><button class="btn btn-outline" onclick="closeModal('modal-docs')">Fermer</button></div>
   </div>
 </div>
 <div class="modal-overlay" id="modal-cctpl">
@@ -2766,6 +2801,25 @@ window.pxVignette = {
     for (let i = 0; i < (s.data().parts || 0); i++) { try { await deleteDoc(doc(db, 'phenix_media', id + '__' + i)); } catch (e) {} }
     await deleteDoc(doc(db, 'phenix_media', id));
   },
+};
+// [Documents édités 17/12/2026] chaque PDF édité (CCTP, actes et contrats d'engagement) est rangé dans phenix_media, même découpage
+//   phenix_media/{id}       : { kind:'document', name, type, titre, projet, projetId, parts, createdAt }
+//   phenix_media/{id}__{i}  : { d } morceaux du PDF (base64)
+window.pxDocMedia = {
+  async put(id, b64, meta){
+    const parts = [];
+    for (let i = 0; i < b64.length; i += VIG_MORCEAU) parts.push(b64.slice(i, i + VIG_MORCEAU));
+    for (let i = 0; i < parts.length; i++) await setDoc(doc(db, 'phenix_media', id + '__' + i), { d: parts[i] });
+    await setDoc(doc(db, 'phenix_media', id), Object.assign({ kind: 'document' }, meta || {}, { parts: parts.length, createdAt: new Date().toISOString() }));
+  },
+  async get(id){
+    const s = await getDoc(doc(db, 'phenix_media', id));
+    if (!s.exists()) return '';
+    let b = '';
+    for (let i = 0; i < (s.data().parts || 0); i++) { const c = await getDoc(doc(db, 'phenix_media', id + '__' + i)); if (c.exists()) b += c.data().d || ''; }
+    return b;
+  },
+  del(id){ return window.pxVignette.del(id); }
 };
 
 </script>
@@ -3496,7 +3550,7 @@ function cctpInfoTexte(info){
     info.type && 'Nature de l\'opération : ' + info.type,
     info.surface && 'Surface : ' + info.surface + ' m²',
     info.adresse && 'Adresse : ' + info.adresse,
-    info.client && 'Maître d\'ouvrage : ' + info.client,
+    info.client && 'Maître d\'ouvrage : ' + info.client + (info.clientAdresse ? ', ' + info.clientAdresse : ''),
     info.phase && 'Phase : ' + info.phase,
     info.notes && 'Notes : ' + info.notes
   ].filter(Boolean).join('\n');
@@ -3603,7 +3657,7 @@ async function cctpExportPDF(portee){
   if (!(window.jspdf && window.PhenixPDF)) { showToast('⚠️ Bibliothèque PDF non chargée (connexion ?)'); return; }
   const d = new Date().toLocaleDateString('fr-FR');
   const px = PhenixPDF.create({ titre: titreDoc, sousTitre: (c.nom || '') + ' · établi le ' + d });
-  px.cadres([{ titre:'Chantier', lignes:['**' + (c.nom || '—') + '**'].concat(c.adresse ? [c.adresse] : []) }, { titre:'Maître d’ouvrage', lignes:[c.client || '—'] }]);
+  px.cadres([{ titre:'Chantier', lignes:['**' + (c.nom || '—') + '**'].concat(c.adresse ? [c.adresse] : []) }, { titre:'Maître d’ouvrage', lignes:['**' + (c.client || '—') + '**', moAdresse(c) || 'Adresse : à compléter'] }]);
   // [Dates] 17/11/2026 — calendrier prévisionnel (CCTP complet) et délais d'exécution de chaque lot
   const datesLot = l => { const it = interLot(l); return it && !it.approx ? ctPeriode({ debutJour:it.debut, finJour:it.fin }) : it ? ctPeriode(l.contrat) : null; };
   const dates = lots.map((l, i) => ({ l, i, p:datesLot(l) })).filter(x => x.p);
@@ -3633,7 +3687,8 @@ async function cctpExportPDF(portee){
       { titre: ents.length > 1 ? 'Les Entreprises' : 'L’Entreprise', qualite: ents.length ? ents.join(', ') + (ents.length > 1 ? ' (une signature par entreprise)' : '') : 'titulaire du lot' }
     ]);
   }
-  px.enregistrer(('CCTP_' + (c.nom || 'projet') + (portee === 'tous' || Array.isArray(portee) ? '' : '_' + blocs[0].titre.replace(/^CCTP — /, ''))).replace(/[^\wÀ-ÿ\-]+/g, '_') + '.pdf');
+  await docEnregistrer(px, ('CCTP_' + (c.nom || 'projet') + (portee === 'tous' || Array.isArray(portee) ? '' : '_' + blocs[0].titre.replace(/^CCTP — /, ''))).replace(/[^\wÀ-ÿ\-]+/g, '_') + '.pdf',
+    c, 'cctp', portee === 'tous' ? 'complet (général + lots)' : Array.isArray(portee) ? 'général + ' + blocs.filter(b => b.li != null).map(b => b.titre.replace(/^CCTP — /, '')).join(', ') : blocs[0].titre.replace(/^CCTP — /, ''));   // [Documents édités]
   if (!Array.isArray(window.PhenixPDF.capture)) showToast('📄 CCTP enregistré en PDF');
 }
 
@@ -3842,7 +3897,78 @@ function _cctpRenderChantier(){
   const lots = c.lots || [], nb = lots.filter(l => l.cctp).length, gen = !!(c.cctp && c.cctp.general);
   document.getElementById('cctp-card-sub').textContent =
     (gen ? 'CCTP général rédigé' + (c.cctp.date ? ' le ' + c.cctp.date : '') : 'CCTP général non rédigé') + ' · ' + nb + '/' + lots.length + ' lot(s) avec CCTP';
+  try { docsRefreshCard(); } catch(e){}
 }
+
+// ── [Documents édités 17/12/2026] Maxime : « à chaque fois que je les édite, qu'ils soient stockés quelque part et que je
+//    puisse les retrouver très facilement ». Chaque PDF de CCTP, d'acte d'engagement (par entreprise) ou de contrat
+//    d'engagement (par lot) est téléchargé comme avant ET rangé dans phenix_media ; sa fiche va dans chantier.documentsEdites.
+const DOCS_TYPES = { cctp:'CCTP', acte:'Acte d’engagement', contrat:'Contrat d’engagement' };
+async function docEnregistrer(px, nomFichier, c, type, titre){
+  const capture = !!(window.PhenixPDF && Array.isArray(PhenixPDF.capture));   // dossier marché : rien à ranger ici
+  px.enregistrer(nomFichier);
+  if (capture || !c || !window.pxDocMedia) return;
+  try {
+    const b64 = px.doc.output('datauristring').split(',').pop();
+    const fichier = PhenixPDF._nomDate ? PhenixPDF._nomDate(nomFichier) : nomFichier;
+    const id = 'doc_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+    await window.pxDocMedia.put(id, b64, { name:fichier, type, titre:titre || '', projet:c.nom || '', projetId:String(c.projetId || '') });
+    c.documentsEdites = [{ id, type, titre:titre || '', fichier, date:new Date().toISOString(), ko:Math.round(b64.length * 0.75 / 1024) }].concat(c.documentsEdites || []).slice(0, 300);
+    saveState(); docsRefreshCard();
+    if (document.getElementById('modal-docs').classList.contains('open')) docsRender();
+  } catch(e){ console.error('Documents édités :', e); showToast('⚠️ PDF téléchargé, mais pas rangé dans « Documents édités » (connexion ?)'); }
+}
+function _docsDate(iso){ const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('fr-FR') + ' à ' + d.toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' }).replace(':', 'h'); }
+function docsRefreshCard(){
+  const c = _centC(), sub = document.getElementById('docs-card-sub'); if (!c || !sub) return;
+  const L = c.documentsEdites || [];
+  sub.textContent = L.length ? L.length + ' document' + (L.length > 1 ? 's' : '') + ' · dernier : ' + (DOCS_TYPES[L[0].type] || 'Document') + ', le ' + _docsDate(L[0].date)
+    : 'Aucun document pour l’instant : chaque CCTP et contrat édité en PDF sera rangé ici automatiquement.';
+}
+function docsOuvrir(){
+  document.getElementById('docs-portee').value = _centC() ? 'projet' : 'tous';
+  docsRender(); document.getElementById('modal-docs').classList.add('open');
+}
+function _docsListe(){
+  const tous = document.getElementById('docs-portee').value === 'tous', cur = _centC();
+  const t = document.getElementById('docs-type').value, q = cctpNormTxt(document.getElementById('docs-q').value);
+  const L = [];
+  (state.chantiers || []).forEach((c, ci) => { if (!c || (!tous && c !== cur)) return; (c.documentsEdites || []).forEach(d => L.push({ d, c, ci })); });
+  return L.filter(x => (!t || x.d.type === t) && (!q || cctpNormTxt([x.d.titre, x.d.fichier, x.c.nom, x.c.client, DOCS_TYPES[x.d.type]].join(' ')).indexOf(q) >= 0))
+    .sort((a, b) => String(b.d.date).localeCompare(String(a.d.date)));
+}
+function docsRender(){
+  const el = document.getElementById('docs-liste'); if (!el) return;
+  const tous = document.getElementById('docs-portee').value === 'tous', L = _docsListe();
+  if (!L.length){ el.innerHTML = '<div style="padding:14px;color:var(--text3)">Aucun document. Chaque CCTP, acte ou contrat d’engagement que vous éditez en PDF sera rangé ici automatiquement.</div>'; return; }
+  el.innerHTML = L.map(x => '<div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--surface);margin-bottom:8px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">' +
+    '<div style="min-width:0"><div style="font-weight:700;color:var(--nav)">' + _centEsc(DOCS_TYPES[x.d.type] || 'Document') + (x.d.titre ? ' — ' + _centEsc(x.d.titre) : '') + '</div>' +
+    '<div style="font-size:12px;color:var(--text3)">' + (tous ? _centEsc(x.c.nom || 'Projet') + ' · ' : '') + 'édité le ' + _docsDate(x.d.date) + (x.d.ko ? ' · ' + x.d.ko + ' Ko' : '') + '</div></div>' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-sm btn-primary" onclick="docsOuvrirPdf(' + x.ci + ',\'' + x.d.id + '\',false)">Ouvrir</button>' +
+    '<button class="btn btn-sm btn-outline" onclick="docsOuvrirPdf(' + x.ci + ',\'' + x.d.id + '\',true)"><i class="ti ti-download" aria-hidden="true"></i>Télécharger</button>' +
+    '<button class="btn btn-sm btn-outline" onclick="docsRetirer(' + x.ci + ',\'' + x.d.id + '\')" title="Retirer ce document de la liste">✖ Retirer</button></div></div>').join('');
+}
+async function docsOuvrirPdf(ci, id, telecharger){
+  const c = state.chantiers[ci], d = c && (c.documentsEdites || []).find(x => x.id === id); if (!d) return;
+  const w = telecharger ? null : window.open('', '_blank');   // ouverte tout de suite (sinon bloquée après l'attente)
+  showToast('Chargement du document…');
+  try {
+    const b64 = await window.pxDocMedia.get(id); if (!b64) throw new Error('introuvable');
+    const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([u], { type:'application/pdf' }));
+    if (w) w.location.href = url;
+    else { const a = document.createElement('a'); a.href = url; a.download = d.fichier || 'document.pdf'; document.body.appendChild(a); a.click(); a.remove(); }
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
+  } catch(e){ if (w) w.close(); showToast('⚠️ Document illisible ou introuvable (connexion ?)'); }
+}
+async function docsRetirer(ci, id){
+  const c = state.chantiers[ci]; if (!c) return;
+  if (!confirm('Retirer ce document de la liste ? Le PDF rangé sera supprimé (ceux déjà téléchargés restent sur votre appareil).')) return;
+  c.documentsEdites = (c.documentsEdites || []).filter(x => x.id !== id); saveState();
+  try { await window.pxDocMedia.del(id); } catch(e){}
+  docsRender(); docsRefreshCard(); showToast('Document retiré');
+}
+Object.assign(window, { docsOuvrir, docsRender, docsOuvrirPdf, docsRetirer });
 function cctpOuvrirGeneral(){
   const c = state.chantiers[state.currentChantier]; if (!c) return;
   document.getElementById('cctp-modal-ta').value = (c.cctp && c.cctp.general) || '';
@@ -3856,7 +3982,7 @@ function cctpGeneralSauver(){
   saveState(); _cctpRenderChantier();
 }
 function cctpGeneralFermer(){ cctpGeneralSauver(); closeModal('modal-cctp'); }
-function _cctpInfoChantier(c){ return { nom:c.nom, type:c.type, surface:c.surface, adresse:c.adresse, client:c.client, phase:c.phase, notes:c.notes }; }
+function _cctpInfoChantier(c){ return { nom:c.nom, type:c.type, surface:c.surface, adresse:c.adresse, client:c.client, clientAdresse:moAdresse(c), phase:c.phase, notes:c.notes }; }
 let _cctpBusy = false;
 async function _cctpLancer(opts, boutons, libelle){
   if (_cctpBusy){ showToast('⏳ Une rédaction est déjà en cours'); return null; }
@@ -4185,7 +4311,8 @@ function _ctSection(c, lot){
   <div><span>Le maître d'œuvre, contractant général</span><b>Phénix-Architecture</b>6 lieu-dit l'Étreille, 63780 Saint-Georges-de-Mons<br>SIRET 987 989 316 00011<br>Représenté par Maxime Suchet</div>
   <div><span>L'entreprise</span><b>${esc_dpgf(ct.entreprise || '')}</b>${ct.siret ? 'SIRET ' + esc_dpgf(ct.siret) + '<br>' : ''}${esc_dpgf(ct.contact || '')}</div>
 </div>
-<div class="chantier"><span>Chantier</span><b>${esc_dpgf(c.nom || '')}</b>${c.adresse ? esc_dpgf(c.adresse) : ''}${c.client ? ' · Maître d\'ouvrage : ' + esc_dpgf(c.client) : ''}</div>
+<div class="chantier-mo"><div class="chantier"><span>Chantier</span><b>${esc_dpgf(c.nom || '')}</b>${c.adresse ? esc_dpgf(c.adresse) : ''}</div>
+  <div class="mo"><span>Maître d'ouvrage</span><b>${esc_dpgf(c.client || '—')}</b>${esc_dpgf(moAdresse(c) || 'Adresse : à compléter')}</div></div>
 <h2>Article 1 — Esprit du contrat et résolution amiable des différends</h2>
 <p>Le présent contrat a pour but de sécuriser toutes les parties en fixant à l'avance deux points essentiels : le <b>prix engagé</b> et le <b>moment et la durée d'intervention</b>. Les parties l'exécutent de bonne foi (article 1104 du Code civil) et privilégient, en toutes circonstances, l'échange et le dialogue.</p>
 <p>En cas de difficulté (désaccord sur le prix, les quantités ou la nature des travaux, retard, imprévu de chantier, réserve sur la qualité d'exécution…), la partie concernée en informe l'autre <b>par écrit</b> (un courriel suffit), dès qu'elle en a connaissance, en exposant précisément l'objet de sa demande.</p>
@@ -4226,7 +4353,8 @@ async function contratExportPDF(portee){
   if (!(window.jspdf && window.PhenixPDF)) { showToast('⚠️ Bibliothèque PDF non chargée (connexion ?)'); return; }
   const px = PhenixPDF.create({ titre: 'Contrat d’engagement', sousTitre: (c.nom || '') + (lots.length === 1 ? ' · ' + (lots[0].num ? lots[0].num + ' — ' : '') + (lots[0].nom || '') : ' · ' + lots.length + ' lots') + ' · établi le ' + new Date().toLocaleDateString('fr-FR') });
   lots.forEach((l, i) => _ctPdf(px, c, l, i === 0));
-  px.enregistrer(('Contrat_engagement_' + (c.nom || 'projet') + (lots.length === 1 ? '_' + (lots[0].nom || '') : '')).replace(/[^\wÀ-ÿ\-]+/g, '_') + '.pdf');
+  await docEnregistrer(px, ('Contrat_engagement_' + (c.nom || 'projet') + (lots.length === 1 ? '_' + (lots[0].nom || '') : '')).replace(/[^\wÀ-ÿ\-]+/g, '_') + '.pdf',
+    c, 'contrat', lots.map(l => (l.num ? l.num + ' ' : '') + (l.nom || '') + (l.contrat && l.contrat.entreprise ? ' (' + l.contrat.entreprise + ')' : '')).join(', '));   // [Documents édités]
   showToast('📄 Contrat enregistré en PDF');
 }
 function _ctPdf(px, c, lot, premier){
@@ -4239,7 +4367,7 @@ function _ctPdf(px, c, lot, premier){
   const cadre = d => { const t = txt(d.querySelector('span')), b = txt(d.querySelector('b')); d.querySelector('span').remove(); d.querySelector('b').remove();
     return { titre: t, lignes: ['**' + b + '**'].concat(d.innerHTML.split(/<br\s*\/?>/i).map(x => x.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, '’').replace(/\s+/g, ' ').trim()).filter(Boolean)) }; };
   px.cadres([...sec.querySelectorAll('.parties > div')].map(cadre));
-  if (sec.querySelector('.chantier')) px.cadres([cadre(sec.querySelector('.chantier'))]);
+  if (sec.querySelector('.chantier')) px.cadres([cadre(sec.querySelector('.chantier'))].concat(sec.querySelector('.mo') ? [cadre(sec.querySelector('.mo'))] : []));   // [Adresse MO 17/12/2026]
   const corps = document.createElement('div');
   [...sec.children].forEach(el => { if (/^(H2|P|UL)$/.test(el.tagName)) corps.appendChild(el.cloneNode(true)); });
   px.html(corps);
@@ -4513,6 +4641,8 @@ function editChantier(i){
   document.getElementById('f-surface').value=c.surface||'';
   document.getElementById('f-adresse').value=c.adresse||'';
   document.getElementById('f-client').value=c.client||'';
+  document.getElementById('f-client-adresse').value=c.clientAdresseIdem?'':(c.clientAdresse||'');
+  document.getElementById('f-client-idem').checked=!!c.clientAdresseIdem;
   document.getElementById('f-phase').value=c.phase||'APS';
   document.getElementById('modal-chantier-title').textContent='Modifier le chantier';
   const btn=document.getElementById('btn-save-chantier'); if(btn) btn.textContent='Enregistrer les modifications';
@@ -4525,7 +4655,10 @@ function deleteChantier(i){
   else if(state.currentChantier>i)state.currentChantier--;
   saveState();renderChantierGrid();renderChantierSelects();showToast('Projet supprimé');
 }
-function clearChantierForm(){['f-nom','f-surface','f-adresse','f-client'].forEach(id=>document.getElementById(id).value='');}
+function clearChantierForm(){['f-nom','f-surface','f-adresse','f-client','f-client-adresse'].forEach(id=>document.getElementById(id).value='');document.getElementById('f-client-idem').checked=false;}
+/* [Adresse MO 17/12/2026] adresse du maître d'ouvrage : saisie, ou « même adresse que le chantier » */
+function moAdresse(c){ return c ? String(c.clientAdresseIdem ? (c.adresse || '') : (c.clientAdresse || '')).trim() : ''; }
+window.moAdresse = moAdresse;
 
 // ── Lien Phénix Dossier → Chiffrage ─────────────────────────
 async function loadProjetsFromDossier() {
@@ -4688,7 +4821,7 @@ function saveNewChantier(){
   const linkedProjetId = importSel?.dataset?.linkedProjetId || null;
   const linkedBudget = importSel?.dataset?.linkedBudget || '';
   const linkedHonoraires = importSel?.dataset?.linkedHonoraires || '';
-  const data={nom,type:document.getElementById('f-type').value,surface:document.getElementById('f-surface').value,adresse:document.getElementById('f-adresse').value,client:document.getElementById('f-client').value,phase:document.getElementById('f-phase').value,
+  const data={nom,type:document.getElementById('f-type').value,surface:document.getElementById('f-surface').value,adresse:document.getElementById('f-adresse').value,client:document.getElementById('f-client').value,clientAdresse:document.getElementById('f-client-adresse').value.trim(),clientAdresseIdem:document.getElementById('f-client-idem').checked,phase:document.getElementById('f-phase').value,
     projetId: linkedProjetId,
     budgetTravaux: linkedBudget,
     honoraires: linkedHonoraires,
@@ -9935,7 +10068,7 @@ function centDonnees(c, g){
     entreprise:{ nom: ce.nom || g.nom, forme: ce.forme || '', adresse: ce.adresse !== undefined ? ce.adresse : [a.adresse, a.ville].filter(Boolean).join(', '),
       siret: ce.siret !== undefined ? ce.siret : (a.siret || ''), representant: ce.representant !== undefined ? ce.representant : reprAnn, qualite: ce.qualite || '',
       tel: ce.tel !== undefined ? ce.tel : (a.tel || ''), email: ce.email !== undefined ? ce.email : (a.email || '') },
-    chantier:{ nom:c.nom, client:c.client, adresse:c.adresse, type:c.type, clientAdresse:c.clientAdresse || '' },
+    chantier:{ nom:c.nom, client:c.client, adresse:c.adresse, type:c.type, clientAdresse:moAdresse(c) },
     conditions:{ acomptePct: ce.acomptePct !== undefined ? ce.acomptePct : 30, delaiPaiement: ce.delaiPaiement || 30, retenuePct: ce.retenuePct || 0, penaliteJour: ce.penaliteJour || 0,
       garantiePaiement: ce.garantiePaiement || '', horsEtablissement: !!ce.horsEtablissement, variantes: ce.variantes || '', obs: ce.obs || '', groupement: ce.groupement || '' },
     assurance:{ recue: !!att, assureur: att && att.assureur || '', police: att && att.police || '', validite: att && att.dateFin ? PhenixMsg.dateFr(att.dateFin) : '', bloquants: bloq },
@@ -10078,7 +10211,7 @@ async function centExporter(key, silencieux){
   try { await _centChargerPdf(); } catch(e){ showToast('⚠️ Bibliothèque PDF non chargée (connexion ?)'); return false; }
   const d = centDonnees(c, g), ctrl = PhenixContratEnt.controler(d), bloq = ctrl.filter(x => x.niveau === 'bloquant');
   const px = PhenixContratEnt.generer(d, { brouillon:false });   // [03/12/2026] plus de filigrane « PROJET »
-  px.enregistrer(PhenixContratEnt.nomFichier(d));
+  await docEnregistrer(px, PhenixContratEnt.nomFichier(d), c, 'acte', (d.entreprise.nom || g.nom) + ' · ' + g.lots.map(x => (x.lot.num ? x.lot.num + ' ' : '') + (x.lot.nom || '')).join(', '));   // [Documents édités]
   if (!silencieux) showToast(ctrl.length ? '📄 Contrat généré (' + ctrl.length + ' point(s) à vérifier)' : '📄 Contrat généré');
   return true;
 }
