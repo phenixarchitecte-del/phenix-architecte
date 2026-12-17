@@ -13,6 +13,8 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
 ──────────────────────────────────────────────────────────────────────
+ 17/12/2026 — [Autres métiers] un artisan est aussi proposé pour les « autres métiers » cochés sur sa fiche Annuaire ; nouveau
+   métier « Revêtements de sol » (lots revêtements, sols souples, parquet, moquette), carreleurs toujours proposés pour ces lots.
  16/12/2026 (8) — [Une fiche par artisan] une entreprise sur plusieurs lots n'a plus qu'UN lien : sa page montre un onglet par lot
    (chaque lot garde son DPGF, son devis et sa réponse). Les fiches d'une même entreprise sont reliées (champ freres) à l'envoi, au contact
    rapide et à l'ouverture de la consultation (rattrape les envois déjà faits).
@@ -252,7 +254,8 @@ const METIERS = [
   [/couvert|toitur|zingu/, 'Couverture', 'couvreur'],
   [/etanch/, 'Étanchéité', 'étanchéité toiture terrasse'],
   [/menuis|fenetre|porte|volet/, 'Menuiserie', 'menuisier'],
-  [/carrel|faience|revetement|sols? souple|parquet/, 'Carrelage', 'carreleur'],
+  [/carrel|faience/, 'Carrelage', 'carreleur'],
+  [/revetement|sols? souple|parquet|moquette/, 'Revêtements de sol', 'poseur revêtement de sol'],
   [/peint|ravalement|facade/, 'Peinture', 'peintre en bâtiment'],
   [/platr|plaqu|cloison|doublage|faux plafond/, 'Plâtrerie', 'plâtrier plaquiste'],
   [/isol/, 'Isolation', 'isolation'],
@@ -714,7 +717,11 @@ async function detecter(lk){
   const res = [], mots = l.mots || metierDuLot(l.nom).mots, dans = (x) => x.distKm != null && x.distKm <= rayon;
   const ajouter = (x) => { const d = res.find((r) => memeEntreprise(r, x)); if (d) { ['pid', 'tel', 'email', 'site', 'lat', 'lng', 'noteG', 'avisG', 'ville'].forEach((k) => { if (!d[k] && x[k]) d[k] = x[k]; }); if (d.distKm == null) d.distKm = x.distKm; if (x.src !== d.src && !(d.srcs || []).includes(x.src)) d.srcs = (d.srcs || []).concat(x.src); } else res.push(x); };
   // 1. Annuaire : seulement ceux qu'on sait situer dans le rayon (coordonnées, sinon commune géocodée)
-  const ann = S.arts.filter((a) => a.metier === l.metier || (l.metier !== 'Autre' && norm((a.specialite || '') + ' ' + (a.metier || '')).includes(norm(mots.split(' ')[0]))));
+  // [Autres métiers 17/12/2026] un artisan est proposé pour son métier principal ET les autres métiers cochés sur sa fiche Annuaire ;
+  //   pour un lot revêtements de sol, les carreleurs restent proposés (ils posent souvent les sols)
+  const proches = l.metier === 'Revêtements de sol' ? ['Carrelage'] : [];
+  const ann = S.arts.filter((a) => { const mets = [a.metier].concat(a.autresMetiers || []);
+    return mets.includes(l.metier) || mets.some((m) => proches.includes(m)) || (l.metier !== 'Autre' && norm((a.specialite || '') + ' ' + mets.join(' ')).includes(norm(mots.split(' ')[0]))); });
   let horsAnn = 0;
   for (const a of ann) {
     const x = { id: 'a-' + a.id, annId: a.id, src: 'annuaire', nom: a.entreprise || a.nom, contact: a.entreprise && a.nom !== a.entreprise ? a.nom : '', ville: a.ville || '', tel: normTel(a.tel) || a.tel || '', email: normMail(a.email), fav: a.favori == 1, note: +a.note || 0, pid: a._pid || '' };
