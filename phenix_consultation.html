@@ -13,6 +13,9 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
 ──────────────────────────────────────────────────────────────────────
+ 17/12/2026 — [Aperçu] Réponses : bouton « 👁 Sa page » sur chaque sollicitation : la page de l'entreprise telle qu'elle la voit.
+ 17/12/2026 — [Lots renommés] en revenant de Chiffrage, un lot renommé est retrouvé (même métier ou mots communs) : ses lignes et les
+   fiches déjà envoyées sans réponse sont mises à jour au lieu de créer un lot en double.
  17/12/2026 — [DPGF artisans] le DPGF d'un lot reprend toutes les lignes du lot de Chiffrage (la limite de 80 est levée), chacune avec sa
    pièce ; en revenant de Chiffrage, les fiches envoyées sans réponse sont mises à jour.
  17/12/2026 — [Ajout depuis l'Annuaire] « ＋ À la main » : recherche dans les fiches de l'Annuaire (nom, entreprise, métier, commune),
@@ -356,8 +359,10 @@ async function consulterDepuisChiffrage(ch){
     S.consults.unshift(c);
   }
   // les lots du moment (le DPGF suit Chiffrage) ; un lot déjà présent garde ses réglages (description, checklist, plans)
+  const pris = new Set();
   lots.filter((l) => (l.nom || '').trim()).forEach((l, i) => {
-    const nl = lotDepuisChiffrage(l, (c.lots || []).length + i), ex = (c.lots || []).find((x) => norm(x.nom) === norm(nl.nom));
+    const nl = lotDepuisChiffrage(l, (c.lots || []).length + i), ex = lotCorrespondant(c, nl, pris);
+    if (ex) pris.add(ex.key);
     if (ex) { ex.postes = nl.postes; ex.num = nl.num; } else { c.lots = c.lots || []; c.lots.push(nl); }
   });
   await sauver(c);
@@ -371,6 +376,17 @@ async function consulterDepuisChiffrage(ch){
   // [Phénix Artisans v2.3] listes faites avant la correction du rayon (hors rayon possibles) : refaites si rien n'est encore parti pour ce lot
   const dejaEnvoye = (l) => Object.values(c.envois || {}).some((e) => e.lotKey === l.key);
   for (const l of c.lots) if (!((c.artisans || {})[l.key] || []).length || (l.horsRayon == null && !dejaEnvoye(l))) await detecter(l.key);
+}
+/* [DPGF artisans 17/12/2026] lot de la consultation qui correspond à un lot de Chiffrage renommé (ex. « Cloisons / Doublages / Plâtrerie »
+   devenu « LOT 01 Cloisons / Distribution / Isolation intérieure ») : même nom, sinon même métier, sinon le plus de mots en commun. */
+function lotCorrespondant(c, nl, pris){
+  const L = (c.lots || []).filter((x) => !pris.has(x.key)), mots = (s) => norm(s).split(' ').filter((w) => w.length > 3 && !/^(lots?|avec|pour|dans)$/.test(w));
+  const exact = L.find((x) => norm(x.nom) === norm(nl.nom)); if (exact) return exact;
+  const commun = (x) => { const a = new Set(mots(x.nom)); return mots(nl.nom).filter((w) => a.has(w)).length; };
+  const meme = L.filter((x) => (x.metier || metierDuLot(x.nom).metier) === nl.metier && nl.metier !== 'Autre');
+  if (meme.length === 1) return meme[0];
+  const best = (meme.length ? meme : L).map((x) => [x, commun(x)]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+  return best.length && (best.length === 1 || best[0][1] > best[1][1]) ? best[0][0] : null;
 }
 function erreurRegles(){
   $('app').innerHTML = '<div class="carte" style="max-width:640px;margin:40px auto"><h2>Accès refusé par la base</h2><p class="sous">Les règles Firestore de Phénix Artisans ne sont pas encore publiées (collections <b>phenix_consultations</b> et <b>phenix_consult_liens</b>). Collez les lignes fournies par Claude dans la console Firebase (Firestore › Règles › Publier), puis rechargez la page.</p></div>';
@@ -1226,7 +1242,7 @@ function etapeReponses(z){
           <td><div class="rang">${r.statut === 'devis' && (r.lignes || []).length ? `<button class="btn sm" data-dpgf="${esc(j)}">▦ DPGF</button>` : ''}${r.statut === 'devis' && r.devis ? `<button class="btn sm" data-voir="${esc(j)}">📄 Devis</button>` : ''}${r.statut === 'devis' && !e.retenu ? `<button class="btn sm or" data-retenir="${esc(j)}">★ Retenir</button>` : ''}
             ${e.retenu ? `<button class="btn sm" data-acces="${esc(j)}">${L && L.acces && L.acces.chantier ? '🔑 Espace chantier ouvert ✓' : '🔑 Ouvrir l\'espace chantier'}</button>` : ''}
             ${estMobile(e.tel) ? `<button class="btn sm" data-smsr="${esc(j)}" title="SMS pré-rempli (Lien avec Windows sur ordinateur)">💬 SMS</button>` : ''}${e.tel ? `<a class="btn sm" href="tel:${esc(String(e.tel).replace(/\s/g, ''))}" title="Appeler">📞 Appeler</a>` : ''}
-            <button class="btn sm" data-copier="${esc(j)}" title="Copier le lien personnel">⧉ Lien</button></div></td></tr>`;
+            <button class="btn sm" data-copier="${esc(j)}" title="Copier le lien personnel">⧉ Lien</button><a class="btn sm" href="${esc(urlFiche(j))}&apercu=1" target="_blank" rel="noopener" title="Voir la page exactement comme l'entreprise la voit (DPGF, plans), sans compter d'ouverture">👁 Sa page</a></div></td></tr>`;
       }).join('')}</tbody></table></div>`;
   }).join('');
   z.innerHTML = `<div class="pile"><div class="carte"><div class="rang"><div class="esp"><h2>Réponses</h2><div class="sous">${env.length} sollicitation${env.length > 1 ? 's' : ''} · ${nbDevis} devis reçu${nbDevis > 1 ? 's' : ''}${nbVisite ? ' · ' + nbVisite + ' visite' + (nbVisite > 1 ? 's' : '') + ' demandée' + (nbVisite > 1 ? 's' : '') : ''}</div></div>

@@ -11,6 +11,7 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_devis.html (fiche chantier envoyée aux artisans)
 ══════════════════════════════════════════════════════════════════
+ 17/12/2026 — [Aperçu] ?apercu=1 : la page telle que la voit l'artisan, bandeau « Aperçu », aucune ouverture comptée, aucune réponse possible.
  17/12/2026 — [DPGF artisans] le DPGF (en ligne et PDF) reprend les titres de pièce du lot de Chiffrage (salle de bain, buanderie…).
  16/12/2026 (2) — [Une fiche par artisan] une entreprise sollicitée pour plusieurs lots a UNE seule page : en haut, « Vos lots sur ce chantier »
    avec un onglet par lot (✓ devis déposé / ✗ pas disponible / à chiffrer) ; chaque lot garde son DPGF, son devis et sa réponse (même lien, on passe d'un lot à l'autre).
@@ -168,6 +169,8 @@ const MORCEAU = 900000, MAX_OCTETS = 9 * 1024 * 1024;
 const $ = (id) => document.getElementById(id), main = $('main');
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const tok = (new URLSearchParams(location.search).get('t') || location.hash.replace(/^#/, '') || '').trim();
+// [Aperçu 17/12/2026] ?apercu=1 : Maxime voit la page exactement comme l'artisan, sans compter d'ouverture et sans pouvoir répondre à sa place
+const APERCU = new URLSearchParams(location.search).get('apercu') === '1';
 const dateFr = (v) => { if (!v) return ''; const d = new Date(v); return isNaN(d) ? String(v) : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }); };
 const nb = (n) => (Math.round(n * 100) / 100).toLocaleString('fr-FR');
 const eur = (n) => (Math.round(n * 100) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
@@ -183,6 +186,8 @@ async function charger() {
     D = await FB.lire(tok);
     if (!D) return erreur('Lien introuvable', "Cette consultation n'est plus ouverte. Appelez-nous si vous voulez en parler.");
     fiche();
+    if (APERCU) { const b = document.createElement('div'); b.setAttribute('role', 'status'); b.style.cssText = 'position:sticky;top:0;z-index:50;background:#d4b26a;color:#0a1628;font-weight:700;text-align:center;padding:8px 10px;font-size:14px';
+      b.textContent = '👁 Aperçu : ce que voit ' + (((D.artisan || {}).nom) || "l'artisan") + '. Rien n\u2019est enregistré depuis cet aperçu.'; document.body.prepend(b); return; }
     const now = Date.now(), maj = { dernierLe: now, nb: (D.nb || 0) + 1 }; if (!D.ouvertLe) maj.ouvertLe = now;
     FB.maj(tok, maj).catch((e) => console.warn('suivi', e));
   } catch (e) { console.warn(e); erreur('Chargement impossible', "Vérifiez votre connexion puis rechargez la page."); }
@@ -202,7 +207,7 @@ function fiche() {
     <div class="reperes"><span class="rep">Démarrage <b>${esc(C.periode || 'à convenir')}</b></span><span class="rep">Réponse avant <b>${esc(D.dateLimite ? dateFr(D.dateLimite) : 'dès que possible')}</b></span></div></div></div>`;
   // [Une fiche par artisan 16/12/2026] plusieurs lots pour la même entreprise : un onglet par lot, sur la même page
   const fr = Array.isArray(D.freres) && D.freres.length > 1 ? D.freres : null;
-  if (fr) h += `<div class="verre bloc"><span class="eyebrow">Vos ${fr.length} lots sur ce chantier</span><div class="lots-tabs">${fr.map((f) => `<a class="lot-tab" href="?t=${encodeURIComponent(f.t)}"${f.t === tok ? ' aria-current="page"' : ''} data-frere="${esc(f.t)}"><span>${f.t === tok ? '● ' : ''}${esc(f.lot || 'Lot')}</span><span class="st" data-st="${esc(f.t)}">${f.t === tok ? statutCourt(R) : '…'}</span></a>`).join('')}</div><div class="aide">Un devis par lot : choisissez le lot, puis répondez.</div></div>`;
+  if (fr) h += `<div class="verre bloc"><span class="eyebrow">Vos ${fr.length} lots sur ce chantier</span><div class="lots-tabs">${fr.map((f) => `<a class="lot-tab" href="?t=${encodeURIComponent(f.t)}${APERCU ? '&apercu=1' : ''}"${f.t === tok ? ' aria-current="page"' : ''} data-frere="${esc(f.t)}"><span>${f.t === tok ? '● ' : ''}${esc(f.lot || 'Lot')}</span><span class="st" data-st="${esc(f.t)}">${f.t === tok ? statutCourt(R) : '…'}</span></a>`).join('')}</div><div class="aide">Un devis par lot : choisissez le lot, puis répondez.</div></div>`;
   h += etat(R, ferme);
   if (L.description || C.description) h += `<div class="verre bloc">${L.description ? `<div class="txtl">${esc(L.description)}</div>` : ''}${C.description ? `<details${L.description ? '' : ' open'}><summary>Le projet ›</summary><div class="txtl" style="margin-top:6px">${esc(C.description)}</div></details>` : ''}</div>`;
   const P = postes();
@@ -319,6 +324,7 @@ async function preparer(f) {
   return { nom: (f.name || 'devis').replace(/\.[^.]+$/, '') + '.jpg', type: 'image/jpeg', b64, octets: Math.round(b64.length * 0.75) };
 }
 async function envoyer() {
+  if (APERCU) { alert('Aperçu : l\u2019artisan peut faire cette action depuis son lien, pas vous depuis l\u2019aperçu.'); return; }
   const b = $('b-envoyer'), st = $('r-etat'), P = postes(), prix = lirePrix(), tt = totaliser();
   const montantSaisi = $('r-montant') ? num($('r-montant').value) : null;
   const aDevis = fichier || (D.reponse && D.reponse.devis);
@@ -357,6 +363,7 @@ async function telechargerPlan(p, b){
   b.disabled = false; b.textContent = lib;
 }
 function vueVisite() {
+  if (APERCU) { alert('Aperçu : l\u2019artisan peut faire cette action depuis son lien, pas vous depuis l\u2019aperçu.'); return; }
   const A = D.artisan || {};
   main.innerHTML = `<div class="verre bloc"><button class="lien" type="button" id="b-retour" style="align-self:flex-start;padding:0">‹ Retour</button>
     <div class="h2">Visiter le chantier</div><div class="aide">Je vous rappelle pour fixer le rendez-vous sur place.</div>
@@ -374,6 +381,7 @@ function vueVisite() {
   };
 }
 async function pasDispo() {
+  if (APERCU) { alert('Aperçu : l\u2019artisan peut faire cette action depuis son lien, pas vous depuis l\u2019aperçu.'); return; }
   if (!confirm('Pas disponible pour ce chantier ? Je ne vous relancerai pas pour celui-ci.')) return;
   try { const rep = { statut: 'pasdispo', le: Date.now() }; await FB.maj(tok, { reponse: rep }); D.reponse = rep; merci('Merci de votre réponse', 'Je penserai à vous pour un prochain chantier.'); }
   catch (e) { alert('La réponse n\'a pas pu être enregistrée. Réessayez.'); }
