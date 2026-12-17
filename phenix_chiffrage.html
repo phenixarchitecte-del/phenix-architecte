@@ -9,6 +9,8 @@
 ──────────────────────────────────────────────────────────────────
  17/12/2026 — [Adresse MO] champ « Adresse du maître d'ouvrage » (crayon du projet, ou « Même adresse que le chantier ») : repris sous le nom du
    maître d'ouvrage dans le CCTP (PDF et consignes IA), le contrat d'engagement par lot et l'acte d'engagement par entreprise (point à vérifier s'il manque).
+ 17/12/2026 — [Dossier marché] le client reçoit aussi l'échéancier de règlement et les attestations décennales des entreprises
+   (fiche Annuaire : PDF, ou lien si le fichier n'est pas lisible) ; ce qui manque est signalé après la mise en ligne.
  17/12/2026 — [Échéancier client] bouton « 🗓 Échéancier client » (carte des contrats) : 30 % ouverture du chantier (début du 1er lot),
    40 % début des cloisonnements (début du lot plâtrerie / cloisons / doublages), 30 % réception (fin du dernier lot) ; % et dates
    modifiables, montant = devis accepté (sinon chiffrage client), jamais les prix d'achat ; PDF à signer, rangé dans « Documents édités ».
@@ -4051,8 +4053,14 @@ async function echExporter(){
   if (Math.abs(som - 100) > 0.01){ showToast('⚠ Le total des échéances doit faire 100 %'); return; }
   c.echeancierClient = { pct:v.pct, dates:v.dates.map((d, i) => d && d !== v.auto[i] ? d : ''), delai:v.delai };   // une date restée « auto » suit le planning
   saveState();
+  if (await echPdf(c)){ closeModal('modal-ech'); showToast('📄 Échéancier client enregistré en PDF'); }
+}
+// PDF de l'échéancier à partir de chantier.echeancierClient (aussi appelé par le dossier marché, sans fenêtre)
+async function echPdf(c){
+  const k = echConfig(c), v = { pct:k.pct, dates:k.dates, delai:k.delai };
+  if (Math.abs(v.pct.reduce((a, b) => a + b, 0) - 100) > 0.01) return false;
   try { await _centChargerPdf(); } catch(e) {}
-  if (!(window.jspdf && window.PhenixPDF)) { showToast('⚠️ Bibliothèque PDF non chargée (connexion ?)'); return; }
+  if (!(window.jspdf && window.PhenixPDF)) { showToast('⚠️ Bibliothèque PDF non chargée (connexion ?)'); return false; }
   const t = echTotaux(c), cg = c.modeIntervention === 'cg';
   const px = PhenixPDF.create({ titre:'Échéancier de règlement des travaux', sousTitre:(c.nom || '') + ' · établi le ' + new Date().toLocaleDateString('fr-FR') });
   px.cadres([{ titre:'Chantier', lignes:['**' + (c.nom || '—') + '**'].concat(c.adresse ? [c.adresse] : []) },
@@ -4079,9 +4087,9 @@ async function echExporter(){
   }
   px.signatures([{ titre:'Phénix-Architecture', qualite:'Maxime Suchet' }, { titre:'Le Maître d’ouvrage', qualite:c.client || '', mention:'Lu et approuvé' }]);
   await docEnregistrer(px, ('Echeancier_client_' + (c.nom || 'projet')).replace(/[^\wÀ-ÿ\-]+/g, '_') + '.pdf', c, 'echeancier', _echEur(t.ttc) + ' TTC · ' + v.pct.join(' / ') + ' %');
-  closeModal('modal-ech'); showToast('📄 Échéancier client enregistré en PDF');
+  return true;
 }
-Object.assign(window, { echOuvrir, echMaj, echExporter });
+Object.assign(window, { echOuvrir, echMaj, echExporter, echPdf });
 function cctpOuvrirGeneral(){
   const c = state.chantiers[state.currentChantier]; if (!c) return;
   document.getElementById('cctp-modal-ta').value = (c.cctp && c.cctp.general) || '';
@@ -10583,7 +10591,7 @@ function marParties(c){
   c.marche = c.marche || {};
   const moe = c.modeIntervention === 'moe', m = k => c.marche[k] || {};
   const p = [{ key:'client', type:'client', nom:c.client || 'Maître d’ouvrage', email:m('client').email !== undefined ? m('client').email : (c.clientEmail || ''),
-    docs:'CCTP complet' + (moe ? ' et tous les contrats d’engagement' : '') }];
+    docs:'CCTP complet, échéancier de règlement' + (moe ? ', tous les contrats d’engagement' : '') + ' et attestations décennales des entreprises' }];
   centGroupes(c).forEach(g => {
     let mail = ''; try { mail = centDonnees(c, g).entreprise.email || ''; } catch(e){}
     p.push({ key:'e:' + g.key, type:'entreprise', g:g, nom:g.nom, email:m('e:' + g.key).email !== undefined ? m('e:' + g.key).email : mail,
@@ -10631,6 +10639,20 @@ async function _marCapture(fn){
   window.PhenixPDF.capture = [];
   try { await fn(); return window.PhenixPDF.capture; } finally { window.PhenixPDF.capture = null; }
 }
+// [Dossier marché 17/12/2026] attestation décennale de l'entreprise (fiche Annuaire) : le PDF lui-même si le navigateur peut le lire,
+// sinon un lien vers le fichier (phenix_marche.html propose alors « Ouvrir »). null si aucune attestation n'est jointe.
+async function _marDecennale(g){
+  const a = (typeof annTrouve === 'function' && annTrouve(g.nom)) || {};
+  if (!a.decennaleUrl) return null;
+  const titre = 'Attestation décennale · ' + g.nom, nom = ('Attestation_decennale_' + g.nom).replace(/[^\wÀ-ÿ\-]+/g, '_') + '.pdf';
+  try {
+    const rep = await fetch(a.decennaleUrl); if (!rep.ok) throw new Error(rep.status);
+    const typ = rep.headers.get('content-type') || '', buf = new Uint8Array(await rep.arrayBuffer());
+    let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    if (/pdf/i.test(typ) || bin.slice(0, 4) === '%PDF') return { titre, f:{ nom, b64:btoa(bin) } };
+    throw new Error('pas un PDF');
+  } catch(e){ return { titre, f:{ nom, b64:'', lien:a.decennaleUrl } }; }
+}
 async function marGenerer(){
   const c = _centC(); if (!c || _marBusy) return;
   const parts = marParties(c);
@@ -10646,14 +10668,17 @@ async function marGenerer(){
     saveState();
     const groupes = centGroupes(c), contrats = {};
     for (const g of groupes){ const cap = await _marCapture(() => centExporter(g.key, true)); if (cap[0]) contrats[g.key] = cap[0]; }
-    const r = await _phenixFbRefs(), moe = c.modeIntervention === 'moe';
+    const r = await _phenixFbRefs(), moe = c.modeIntervention === 'moe', manques = [];
     let n = 0;
     for (const p of parts){
       showToast('⏳ ' + p.nom + '…');
       let docs = [];
       if (p.type === 'client'){
         const cc = await _marCapture(() => cctpExportPDF('tous')); if (cc[0]) docs.push({ titre:'CCTP complet', f:cc[0] });
+        // [Dossier marché 17/12/2026] + échéancier de règlement et attestations décennales des entreprises
+        const ech = await _marCapture(() => echPdf(c)); if (ech[0]) docs.push({ titre:'Échéancier de règlement des travaux', f:ech[0] }); else manques.push('échéancier (total des % différent de 100)');
         if (moe) groupes.forEach(g => { if (contrats[g.key]) docs.push({ titre:'Contrat d’engagement · ' + g.nom, f:contrats[g.key] }); });
+        for (const g of groupes){ const dc = await _marDecennale(g); if (dc) docs.push(dc); else manques.push('décennale de ' + g.nom); }
       } else {
         if (contrats[p.g.key]) docs.push({ titre:'Votre contrat d’engagement', f:contrats[p.g.key] });
         const cc = await _marCapture(() => cctpExportPDF(p.g.lots.map(x => x.li))); if (cc[0]) docs.push({ titre:'CCTP général et CCTP de vos lots', f:cc[0] });
@@ -10667,6 +10692,7 @@ async function marGenerer(){
         const b = docs[i].f.b64, nb = Math.ceil(b.length / MAR_MORCEAU);
         for (let k = 0; k < nb; k++) await r.setDoc(r.doc(r.db, MAR_COL, m.token, 'pdf', ver + '_' + i + '_' + k), { d:b.slice(k * MAR_MORCEAU, (k + 1) * MAR_MORCEAU) });
         meta.push({ titre:docs[i].titre, nom:docs[i].f.nom, n:nb, ko:Math.round(b.length * 0.75 / 1024) });
+        if (docs[i].f.lien) meta[meta.length - 1].lien = docs[i].f.lien;
       }
       await r.setDoc(ref, { source:'chiffrage', chiffrageId:_dlkCle(c), chantierNom:c.nom || '', destinataire:{ type:p.type, nom:p.nom }, ver:ver, docs:meta,
         creeLe:Date.now(), expireMs:Date.now() + MAR_JOURS * 864e5 }, { merge:true });
@@ -10675,6 +10701,7 @@ async function marGenerer(){
       saveState();
     }
     showToast('✓ Dossier marché en ligne pour ' + n + ' partie(s). Préparez maintenant les mails.');
+    if (manques.length) alert('Dossier marché en ligne, mais il manque pour le client :\n• ' + manques.join('\n• ') + '\n\nComplétez-les puis cliquez sur « Regénérer et remettre en ligne ».');
   } catch(e){
     console.warn('[marché]', e);
     alert('La mise en ligne n’a pas abouti : ' + (e && e.message || e) + (/permission/i.test(String(e && e.message)) ? '\n\nLa règle Firestore « phenix_marche » n’est sans doute pas encore collée dans la console.' : ''));
@@ -10683,7 +10710,7 @@ async function marGenerer(){
 function _marMessage(c, p, url){
   const moe = c.modeIntervention === 'moe';
   if (p.type === 'client') return { sujet:'Votre projet ' + (c.nom || '') + ' : le dossier marché',
-    corps:'Bonjour,\n\nVoici le dossier marché de votre projet ' + (c.nom || '') + ' : le CCTP complet' + (moe ? ' et les contrats d’engagement des entreprises' : '') + '.\n\nLien simple, sans compte : ' + url + '\n\nVous pouvez tout consulter et télécharger tranquillement. Pour toute question, nous sommes à votre écoute.\n\nMerci beaucoup !' };
+    corps:'Bonjour,\n\nVoici le dossier marché de votre projet ' + (c.nom || '') + ' : le CCTP complet, l’échéancier de règlement des travaux' + (moe ? ', les contrats d’engagement des entreprises' : '') + ' et leurs attestations d’assurance décennale.\n\nLien simple, sans compte : ' + url + '\n\nVous pouvez tout consulter et télécharger tranquillement. Pour toute question, nous sommes à votre écoute.\n\nMerci beaucoup !' };
   return { sujet:'Chantier ' + (c.nom || '') + ' : votre contrat et vos CCTP',
     corps:'Bonjour,\n\nVoici les documents du chantier ' + (c.nom || '') + ' qui vous concernent : votre contrat d’engagement, le CCTP général et le CCTP de vos lots.\n\nLien simple, sans compte : ' + url + '\n\nMerci de les relire, puis de nous les retourner signés avec la mention « Lu et approuvé ». Pour toute question, nous sommes à votre écoute.\n\nMerci beaucoup !' };
 }
