@@ -11,6 +11,7 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_devis.html (fiche chantier envoyée aux artisans)
 ══════════════════════════════════════════════════════════════════
+ 17/12/2026 — [DPGF artisans] le DPGF (en ligne et PDF) reprend les titres de pièce du lot de Chiffrage (salle de bain, buanderie…).
  16/12/2026 (2) — [Une fiche par artisan] une entreprise sollicitée pour plusieurs lots a UNE seule page : en haut, « Vos lots sur ce chantier »
    avec un onglet par lot (✓ devis déposé / ✗ pas disponible / à chiffrer) ; chaque lot garde son DPGF, son devis et sa réponse (même lien, on passe d'un lot à l'autre).
  16/12/2026 — [Plans] chaque plan a son bouton « ⬇ » qui l'enregistre sur l'appareil (s'il ne peut pas, le plan s'ouvre dans un onglet,
@@ -66,6 +67,7 @@ button,input,textarea{font-family:inherit}
 .txtl{font-size:15px;line-height:1.6;color:var(--t3);white-space:pre-line}
 .entete{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
 .postes{display:flex;flex-direction:column}
+.dpgf tr.piece td{padding-top:12px;border-bottom:1px solid rgba(255,255,255,.18)}
 .poste{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:11px 0;border-top:.75px solid rgba(207,220,239,.18);font-size:14.5px;align-items:center}
 .poste:first-child{border-top:0}
 .poste .q{white-space:nowrap;color:var(--or2);font-weight:500;text-align:right}
@@ -205,7 +207,7 @@ function fiche() {
   if (L.description || C.description) h += `<div class="verre bloc">${L.description ? `<div class="txtl">${esc(L.description)}</div>` : ''}${C.description ? `<details${L.description ? '' : ' open'}><summary>Le projet ›</summary><div class="txtl" style="margin-top:6px">${esc(C.description)}</div></details>` : ''}</div>`;
   const P = postes();
   if (P.length) h += `<div class="verre bloc"><div class="entete"><span class="eyebrow">DPGF du lot</span><span class="aide">${P.length} poste${P.length > 1 ? 's' : ''}</span></div>
-    <div class="postes">${P.slice(0, 3).map((p) => `<div class="poste"><span>${esc(p.n)}</span><span class="q">${p.q ? esc(nb(+p.q)) + ' ' + esc(p.u || '') : ''}</span></div>`).join('')}
+    <div class="postes">${P.slice(0, 3).map((p) => `<div class="poste"><span>${p.piece ? esc(p.piece) + ' — ' : ''}${esc(p.n)}</span><span class="q">${p.q ? esc(nb(+p.q)) + ' ' + esc(p.u || '') : ''}</span></div>`).join('')}
     ${P.length > 3 ? `<div class="poste"><span class="aide">… et ${P.length - 3} autre${P.length - 3 > 1 ? 's' : ''}</span><span></span></div>` : ''}</div>
     <div class="duo"><button class="btn vr sm" type="button" id="b-dpgf">Dérouler ›</button><button class="btn vr sm" type="button" data-pdf>⬇ Télécharger</button></div></div>`;
   const plans = L.plans || [];
@@ -240,7 +242,7 @@ function vueReponse() {
       <div class="h2">DPGF · ${esc((D.lot || {}).nom || '')}</div>
       ${P.length ? `<div class="aide">Indiquez vos prix unitaires HT : les montants et le total se calculent seuls. Quantités indicatives, à vérifier sur plans ou en visite.</div>
       <table class="dpgf"><thead><tr><th>Désignation</th><th class="n">Quantité</th><th class="n">Prix unit. HT</th><th class="n">Montant HT</th></tr></thead>
-      <tbody>${P.map((p, i) => `<tr><td class="d">${esc(p.n)}</td><td class="n q">${esc(nb(+p.q || 0))} ${esc(p.u || '')}</td>
+      <tbody>${P.map((p, i) => `${p.piece && (i === 0 || (P[i - 1].piece || '') !== p.piece) ? `<tr class="piece"><td colspan="4"><b>${esc(p.piece)}</b></td></tr>` : ''}<tr><td class="d">${esc(p.n)}</td><td class="n q">${esc(nb(+p.q || 0))} ${esc(p.u || '')}</td>
         <td class="n"><input inputmode="decimal" data-i="${i}" placeholder="0,00" value="${deja[i] != null ? esc(String(deja[i]).replace('.', ',')) : ''}" aria-label="Prix unitaire HT : ${esc(p.n)}"></td>
         <td class="n m" id="st-${i}">—</td></tr>`).join('')}</tbody>
       <tfoot><tr><td colspan="2">Total HT du lot</td><td colspan="2" class="n t" id="tot">—</td></tr></tfoot></table>
@@ -284,8 +286,11 @@ async function telechargerDpgf(b) {
     const enCours = main.querySelector('input[data-i]') ? lirePrix() : ((D.reponse || {}).lignes || []);
     const pu = {}; enCours.forEach((x) => { pu[x.i] = x.pu; });
     const remplis = enCours.length > 0; let total = 0;
-    const lignes = P.map((p, i) => { const q = +p.q || 0, v = pu[i], o = { designation: p.n || '', qte: (nb(q) + ' ' + (p.u || 'u')).trim() };
-      if (remplis) { o.pu = v != null ? eur(v) : ''; o.total = v != null ? eur(q * v) : ''; if (v != null) total += q * v; } return o; });
+    const lignes = [];   // [DPGF artisans 17/12/2026] un titre par pièce, comme le lot dans Chiffrage
+    P.forEach((p, i) => { const q = +p.q || 0, v = pu[i], o = { designation: p.n || '', qte: (nb(q) + ' ' + (p.u || 'u')).trim() };
+      if (p.piece && (i === 0 || (P[i - 1].piece || '') !== p.piece)) lignes.push({ piece: p.piece });
+      else if (!p.piece && i > 0 && P[i - 1].piece) lignes.push({ piece: 'Autres postes' });
+      if (remplis) { o.pu = v != null ? eur(v) : ''; o.total = v != null ? eur(q * v) : ''; if (v != null) total += q * v; } lignes.push(o); });
     const titreLot = (L.num ? L.num + ' — ' : '') + (L.nom || '');
     const px = PhenixPDF.create({ titre: 'DPGF', sousTitre: titreLot + ' · ' + (C.commune || '') + ' · ' + new Date().toLocaleDateString('fr-FR') });
     px.cadres([{ titre: 'Chantier', lignes: ['**' + (C.titre || C.type || 'Chantier') + '**'].concat(C.commune ? [C.commune] : []).concat(C.periode ? ['Démarrage souhaité : ' + C.periode] : []) },
