@@ -9,6 +9,9 @@
 ──────────────────────────────────────────────────────────────────
  17/12/2026 — [Adresse MO] champ « Adresse du maître d'ouvrage » (crayon du projet, ou « Même adresse que le chantier ») : repris sous le nom du
    maître d'ouvrage dans le CCTP (PDF et consignes IA), le contrat d'engagement par lot et l'acte d'engagement par entreprise (point à vérifier s'il manque).
+ 17/12/2026 — [Échéancier client] bouton « 🗓 Échéancier client » (carte des contrats) : 30 % ouverture du chantier (début du 1er lot),
+   40 % début des cloisonnements (début du lot plâtrerie / cloisons / doublages), 30 % réception (fin du dernier lot) ; % et dates
+   modifiables, montant = devis accepté (sinon chiffrage client), jamais les prix d'achat ; PDF à signer, rangé dans « Documents édités ».
  17/12/2026 — [Documents édités] chaque PDF de CCTP, d'acte d'engagement (entreprise) ou de contrat d'engagement (lot) est téléchargé comme avant ET
    rangé dans phenix_media (kind:'document') ; carte « 📁 Documents édités » sous les contrats : liste datée, filtre par type, recherche, ce projet ou
    tous les projets, Ouvrir / Télécharger / Retirer. Fiches dans chantier.documentsEdites.
@@ -839,6 +842,7 @@ if (window.parent !== window) {
           <button class="btn btn-sm btn-primary" onclick="chdOuvrir()"><i class="ti ti-shield-check" aria-hidden="true"></i> Décennales des artisans</button>
           <button class="btn btn-sm btn-outline" onclick="contratVersPlanning('tous')" style="border-color:#1E5FAA;color:#1E5FAA">📅 Tout envoyer vers le Gantt de Chantier</button>
           <button class="btn btn-sm btn-outline" onclick="contratExportPDF('tous')"><i class="ti ti-file-export" aria-hidden="true"></i>Tous les contrats (PDF)</button>
+          <button class="btn btn-sm btn-outline" onclick="echOuvrir()" title="Document à faire signer au client : 30 % à l'ouverture du chantier, 40 % au début des cloisonnements, 30 % à la réception, avec les dates tirées du planning">🗓 Échéancier client</button>
           <button class="btn btn-sm btn-primary" onclick="marOuvrir()" title="Contrats d'engagement et CCTP : un lien personnel par partie et les brouillons de mail, d'une seule traite">📦 Envoyer le dossier marché</button>
         </div>
       </div>
@@ -2226,7 +2230,7 @@ if (window.parent !== window) {
       <select id="docs-portee" onchange="docsRender()" aria-label="Projets affichés" style="padding:7px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);min-height:36px">
         <option value="projet">Ce projet</option><option value="tous">Tous les projets</option></select>
       <select id="docs-type" onchange="docsRender()" aria-label="Type de document" style="padding:7px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);min-height:36px">
-        <option value="">Tous les documents</option><option value="cctp">CCTP</option><option value="acte">Actes d'engagement (par entreprise)</option><option value="contrat">Contrats d'engagement (par lot)</option></select>
+        <option value="">Tous les documents</option><option value="cctp">CCTP</option><option value="acte">Actes d'engagement (par entreprise)</option><option value="contrat">Contrats d'engagement (par lot)</option><option value="echeancier">Échéanciers client</option></select>
       <input type="search" id="docs-q" oninput="docsRender()" placeholder="Rechercher (entreprise, lot, projet…)" style="flex:1;min-width:180px;padding:7px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);min-height:36px">
     </div>
     <div id="docs-liste"></div>
@@ -3903,7 +3907,7 @@ function _cctpRenderChantier(){
 // ── [Documents édités 17/12/2026] Maxime : « à chaque fois que je les édite, qu'ils soient stockés quelque part et que je
 //    puisse les retrouver très facilement ». Chaque PDF de CCTP, d'acte d'engagement (par entreprise) ou de contrat
 //    d'engagement (par lot) est téléchargé comme avant ET rangé dans phenix_media ; sa fiche va dans chantier.documentsEdites.
-const DOCS_TYPES = { cctp:'CCTP', acte:'Acte d’engagement', contrat:'Contrat d’engagement' };
+const DOCS_TYPES = { cctp:'CCTP', acte:'Acte d’engagement', contrat:'Contrat d’engagement', echeancier:'Échéancier client' };
 async function docEnregistrer(px, nomFichier, c, type, titre){
   const capture = !!(window.PhenixPDF && Array.isArray(PhenixPDF.capture));   // dossier marché : rien à ranger ici
   px.enregistrer(nomFichier);
@@ -3969,6 +3973,115 @@ async function docsRetirer(ci, id){
   docsRender(); docsRefreshCard(); showToast('Document retiré');
 }
 Object.assign(window, { docsOuvrir, docsRender, docsOuvrirPdf, docsRetirer });
+
+// ── [Échéancier client 17/12/2026] Maxime : une fois les contrats et actes d'engagement rédigés, un document qui vaut engagement
+//    du client sur les dates de paiement : 30 % à l'ouverture du chantier, 40 % au début des cloisonnements (lot plâtrerie /
+//    cloisons / doublages), 30 % à la réception. Dates tirées des dates d'intervention des lots (modifiables), montant = devis
+//    client (accepté de préférence), jamais les prix d'achat. Stockage : chantier.echeancierClient ; PDF rangé dans « Documents édités ».
+const ECH_ETAPES = [
+  { libelle:'Acompte', evt:'Ouverture du chantier', pct:30 },
+  { libelle:'Situation', evt:'Début des cloisonnements', pct:40 },
+  { libelle:'Solde', evt:'Réception des travaux', pct:30 }
+];
+const ECH_CLOISON = /pl[aâ]tr|cloison|doublage|plaqu/i;
+function echTotaux(c){
+  const dv = c.devisAccepte && c.devisAccepte.ttc > 0 ? c.devisAccepte : null;
+  if (dv) return { ht:dv.ht, ttc:dv.ttc, ref:dv.ref || '', le:dv.accepteLe || dv.date || '', source:'devis accepté' };
+  let ht = 0, tva = 0;
+  (c.lots || []).forEach(l => { if (l.exclu) return; const h = (l.postes || []).reduce((x, p) => x + (parseFloat(p.q) || 0) * (parseFloat(p.puClient) || parseFloat(p.pu) || 0), 0); ht += h; tva += h * numOr(l.tva, 20) / 100; });
+  const dl = c.dernierDevis;
+  return { ht, ttc:ht + tva, ref:dl && dl.ref || '', le:'', source:'chiffrage en cours' };
+}
+function echDatesAuto(c){
+  const its = (c.lots || []).filter(l => !l.exclu).map(l => ({ l, it:interLot(l) })).filter(x => x.it && x.it.debut);
+  const min = its.map(x => x.it.debut).sort()[0] || '', max = its.map(x => x.it.fin || x.it.debut).sort().pop() || '';
+  const cl = its.filter(x => ECH_CLOISON.test(x.l.nom || '')).sort((a, b) => a.it.debut.localeCompare(b.it.debut))[0];
+  const clSans = (c.lots || []).find(l => !l.exclu && ECH_CLOISON.test(l.nom || ''));
+  return { dates:[min, cl ? cl.it.debut : '', max],
+    sources:[min ? 'début du premier lot' : 'aucune date de lot', cl ? 'début du lot ' + ((cl.l.num ? cl.l.num + ' ' : '') + (cl.l.nom || '')) : clSans ? 'le lot « ' + (clSans.nom || '') + ' » n’a pas encore de dates' : 'aucun lot plâtrerie, cloisons ou doublages trouvé', max ? 'fin du dernier lot' : 'aucune date de lot'] };
+}
+function echConfig(c){
+  const e = c.echeancierClient || {}, auto = echDatesAuto(c);
+  return { pct:ECH_ETAPES.map((s, i) => (e.pct && e.pct[i] !== undefined && e.pct[i] !== '') ? parseFloat(e.pct[i]) : s.pct),
+    dates:ECH_ETAPES.map((s, i) => (e.dates && e.dates[i]) || auto.dates[i]), manuel:ECH_ETAPES.map((s, i) => !!(e.dates && e.dates[i])),
+    sources:auto.sources, delai:parseInt(e.delai, 10) || 8 };
+}
+const _echEur = n => Math.round(n).toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, ' ') + ' €';
+const _echFr = iso => iso ? new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR') : 'à préciser';
+function echOuvrir(){
+  const c = _centC(); if (!c){ showToast('⚠️ Sélectionnez un projet'); return; }
+  let m = document.getElementById('modal-ech');
+  if (!m){ m = document.createElement('div'); m.className = 'modal-overlay'; m.id = 'modal-ech'; document.body.appendChild(m); }
+  const k = echConfig(c), t = echTotaux(c);
+  const inp = 'padding:7px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);min-height:36px';
+  m.innerHTML = '<div class="modal" style="max-width:760px;width:96%;max-height:92vh;overflow-y:auto"><div class="modal-title">🗓 Échéancier client — ' + _centEsc(c.nom || '') + '</div>' +
+    '<div style="font-size:12.5px;color:var(--text2);margin-bottom:10px">Document que le client signe : il s’engage à régler chaque échéance quand l’étape est atteinte. Les dates viennent des dates d’intervention des lots ; vous pouvez les corriger.</div>' +
+    '<div style="font-size:13px;margin-bottom:10px"><b>Montant des travaux :</b> ' + _echEur(t.ht) + ' HT · <b>' + _echEur(t.ttc) + ' TTC</b> <span style="color:var(--text3)">(' + t.source + (t.ref ? ', réf. ' + _centEsc(t.ref) : '') + ')</span>' +
+    (t.source === 'devis accepté' ? '' : '<div style="font-size:12px;color:var(--text3);margin-top:3px">⚠ Aucun devis marqué « accepté » : montant tiré du chiffrage actuel.</div>') + '</div>' +
+    '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="text-align:left;color:var(--text3);font-size:12px"><th>Échéance</th><th>%</th><th>Date prévue</th><th style="text-align:right">Montant TTC</th></tr>' +
+    ECH_ETAPES.map((s, i) => '<tr><td style="padding:6px 8px 6px 0"><b>' + s.libelle + '</b><div style="font-size:11.5px;color:var(--text3)">' + s.evt + '</div></td>' +
+      '<td style="padding:4px"><input type="number" class="ech-pct" min="0" max="100" step="1" value="' + k.pct[i] + '" oninput="echMaj()" aria-label="Pourcentage ' + s.libelle + '" style="width:70px;' + inp + '"></td>' +
+      '<td style="padding:4px"><input type="date" class="ech-date" value="' + (k.dates[i] || '') + '" data-auto="' + (echDatesAuto(c).dates[i] || '') + '" oninput="echMaj()" aria-label="Date ' + s.libelle + '" style="' + inp + '"><div class="ech-src" style="font-size:11px;color:var(--text3)">' + (k.manuel[i] ? '✎ date saisie à la main' : _centEsc(k.sources[i])) + '</div></td>' +
+      '<td class="ech-mt" style="padding:4px;text-align:right;font-weight:700;white-space:nowrap"></td></tr>').join('') +
+    '<tr><td colspan="3" style="padding:6px 0;font-weight:700">Total</td><td id="ech-tot" style="text-align:right;font-weight:700"></td></tr></table></div>' +
+    '<div id="ech-alerte" style="font-size:12.5px;margin-top:6px"></div>' +
+    '<div class="form-group" style="margin-top:10px"><label for="ech-delai">Délai de règlement de chaque appel (jours)</label><input type="number" id="ech-delai" min="1" max="60" value="' + k.delai + '" style="width:90px;' + inp + '"></div>' +
+    '<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px"><button class="btn btn-outline" style="margin-right:auto" onclick="closeModal(\'modal-ech\');interOuvrir()">📅 Dates des lots</button><button class="btn btn-outline" onclick="closeModal(\'modal-ech\')">Annuler</button><button class="btn btn-primary" onclick="echExporter()">📄 Éditer l’échéancier</button></div></div>';
+  m.classList.add('open'); echMaj();
+}
+function _echLire(){
+  const m = document.getElementById('modal-ech');
+  return { pct:[...m.querySelectorAll('.ech-pct')].map(x => parseFloat(x.value) || 0), dates:[...m.querySelectorAll('.ech-date')].map(x => x.value),
+    auto:[...m.querySelectorAll('.ech-date')].map(x => x.dataset.auto || ''), delai:parseInt(document.getElementById('ech-delai').value, 10) || 8 };
+}
+function echMaj(){
+  const c = _centC(), m = document.getElementById('modal-ech'); if (!c || !m) return;
+  const v = _echLire(), t = echTotaux(c), som = v.pct.reduce((a, b) => a + b, 0);
+  m.querySelectorAll('.ech-mt').forEach((td, i) => td.textContent = _echEur(t.ttc * v.pct[i] / 100));
+  document.getElementById('ech-tot').textContent = som + ' % · ' + _echEur(t.ttc * som / 100);
+  const pb = [];
+  if (Math.abs(som - 100) > 0.01) pb.push('⚠ Le total fait ' + som + ' % au lieu de 100 %.');
+  v.dates.forEach((d, i) => { if (!d) pb.push('⚠ Date à préciser pour : ' + ECH_ETAPES[i].evt.toLowerCase() + '.'); });
+  if (v.dates[0] && v.dates[1] && v.dates[1] < v.dates[0] || v.dates[1] && v.dates[2] && v.dates[2] < v.dates[1]) pb.push('⚠ Les dates ne sont pas dans l’ordre.');
+  document.getElementById('ech-alerte').innerHTML = pb.length ? pb.map(_centEsc).join('<br>') : '✓ Échéancier complet.';
+}
+async function echExporter(){
+  const c = _centC(); if (!c) return;
+  const v = _echLire(), som = v.pct.reduce((a, b) => a + b, 0);
+  if (Math.abs(som - 100) > 0.01){ showToast('⚠ Le total des échéances doit faire 100 %'); return; }
+  c.echeancierClient = { pct:v.pct, dates:v.dates.map((d, i) => d && d !== v.auto[i] ? d : ''), delai:v.delai };   // une date restée « auto » suit le planning
+  saveState();
+  try { await _centChargerPdf(); } catch(e) {}
+  if (!(window.jspdf && window.PhenixPDF)) { showToast('⚠️ Bibliothèque PDF non chargée (connexion ?)'); return; }
+  const t = echTotaux(c), cg = c.modeIntervention === 'cg';
+  const px = PhenixPDF.create({ titre:'Échéancier de règlement des travaux', sousTitre:(c.nom || '') + ' · établi le ' + new Date().toLocaleDateString('fr-FR') });
+  px.cadres([{ titre:'Chantier', lignes:['**' + (c.nom || '—') + '**'].concat(c.adresse ? [c.adresse] : []) },
+    { titre:'Maître d’ouvrage', lignes:['**' + (c.client || '—') + '**', moAdresse(c) || 'Adresse : à compléter'] }]);
+  px.section('Objet', 24);
+  px.texte('Le présent échéancier fixe les dates de règlement des travaux' + (t.ref ? ' du devis **réf. ' + t.ref + '**' + (t.le ? ' accepté le ' + _echFr(t.le) : '') : '') + ', pour un montant de **' + _echEur(t.ht) + ' HT**, soit **' + _echEur(t.ttc) + ' TTC**. Il complète le contrat signé avec Phénix-Architecture' + (cg ? ', contractant général,' : ', maître d’œuvre,') + ' et en fait partie.');
+  px.section('Échéances', 40);
+  let cum = 0;
+  px.tableau({ colonnes:[{ titre:'Échéance', x:17, w:34, gras:true }, { titre:'Étape qui déclenche l’appel', x:52, w:56 }, { titre:'Date prévue', x:132, align:'right' }, { titre:'%', x:145, align:'right' }, { titre:'Montant TTC', x:171, align:'right', gras:true }, { titre:'Cumul', x:193, align:'right' }],
+    lignes:ECH_ETAPES.map((s, i) => { const mt = t.ttc * v.pct[i] / 100; cum += mt; return [s.libelle, s.evt, _echFr(v.dates[i]), String(v.pct[i]).replace('.', ',') + ' %', _echEur(mt), _echEur(cum)]; }),
+    total:['TOTAL', '', '', '100 %', _echEur(t.ttc), ''] });
+  px.section('Conditions', 30);
+  px.puces([
+    'Chaque échéance est appelée par ' + (cg ? 'une facture de Phénix-Architecture' : 'les factures des entreprises, visées par le maître d’œuvre,') + ' lorsque l’étape correspondante est **effectivement atteinte**. Les dates indiquées sont **prévisionnelles** : elles suivent le planning du chantier et se décalent avec lui.',
+    'Le Maître d’ouvrage s’engage à régler chaque appel dans un délai de **' + v.delai + ' jours** à compter de sa réception.',
+    'Le solde est appelé à la **réception des travaux**. Les réserves éventuelles sont levées dans les conditions prévues au contrat.',
+    'Les travaux supplémentaires ou modificatifs font l’objet d’un **avenant écrit**, qui précise leur prix et leurs modalités de règlement.',
+    'Tout retard de règlement peut décaler l’intervention des entreprises et donc la date d’achèvement. En cas de difficulté, les parties se rapprochent d’abord pour trouver une solution amiable.'
+  ]);
+  const dl = (c.lots || []).filter(l => !l.exclu).map(l => ({ l, it:interLot(l) })).filter(x => x.it && x.it.debut && x.it.fin);
+  if (dl.length && px.gantt){
+    px.section('Planning prévisionnel des travaux', 40);
+    px.gantt({ titreLibelle:'Lot', lignes:dl.sort((a, b) => a.it.debut.localeCompare(b.it.debut)).map(x => ({ libelle:(x.l.num ? x.l.num + ' ' : '') + (x.l.nom || ''), detail:'', debut:x.it.debut, fin:x.it.fin, couleur:'#4A9CC7' })) });
+  }
+  px.signatures([{ titre:'Phénix-Architecture', qualite:'Maxime Suchet' }, { titre:'Le Maître d’ouvrage', qualite:c.client || '', mention:'Lu et approuvé' }]);
+  await docEnregistrer(px, ('Echeancier_client_' + (c.nom || 'projet')).replace(/[^\wÀ-ÿ\-]+/g, '_') + '.pdf', c, 'echeancier', _echEur(t.ttc) + ' TTC · ' + v.pct.join(' / ') + ' %');
+  closeModal('modal-ech'); showToast('📄 Échéancier client enregistré en PDF');
+}
+Object.assign(window, { echOuvrir, echMaj, echExporter });
 function cctpOuvrirGeneral(){
   const c = state.chantiers[state.currentChantier]; if (!c) return;
   document.getElementById('cctp-modal-ta').value = (c.cctp && c.cctp.general) || '';
