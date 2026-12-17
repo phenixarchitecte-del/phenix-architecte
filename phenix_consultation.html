@@ -13,6 +13,8 @@
 ══════════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_consultation.html (Phénix Artisans)
 ──────────────────────────────────────────────────────────────────────
+ 17/12/2026 — [Ajout depuis l'Annuaire] « ＋ À la main » : recherche dans les fiches de l'Annuaire (nom, entreprise, métier, commune),
+   un clic ajoute la fiche au lot ; la saisie libre reste possible en dessous.
  17/12/2026 — [Autres métiers] un artisan est aussi proposé pour les « autres métiers » cochés sur sa fiche Annuaire ; nouveau
    métier « Revêtements de sol » (lots revêtements, sols souples, parquet, moquette), carreleurs toujours proposés pour ces lots.
  16/12/2026 (8) — [Une fiche par artisan] une entreprise sur plusieurs lots n'a plus qu'UN lien : sa page montre un onglet par lot
@@ -821,14 +823,37 @@ function etapeArtisans(z){
   $('b-tout').onclick = async () => { for (const l of c.lots) await detecter(l.key); };
   $('b-suite').onclick = () => { S.etape = 'envoi'; rendreConsult(); window.scrollTo(0, 0); };
 }
+// [Ajout depuis l'Annuaire 17/12/2026] Maxime : « quand je fais ＋ À la main, il faudrait que je puisse sélectionner une fiche des artisans ».
+//   La fenêtre propose d'abord une recherche dans l'Annuaire (nom, entreprise, métier, commune) ; un clic ajoute la fiche (téléphone, mail,
+//   favori, note) au lot. Une entreprise absente de l'Annuaire se saisit toujours à la main en dessous.
 function ajoutManuel(lk){
   const c = C();
-  modal(`<h2>Ajouter une entreprise</h2><label class="f">Entreprise<input type="text" id="m-nom"></label><div class="ligne2"><label class="f">Téléphone<input type="tel" id="m-tel"></label><label class="f">Mail<input type="email" id="m-mail"></label></div>
-    <label class="f">Commune<input type="text" id="m-ville"></label><div class="rang"><span class="esp"></span><button class="btn" data-ferme>Annuler</button><button class="btn or" id="m-ok">Ajouter</button></div>`);
-  $('m-ok').onclick = () => { const nom = $('m-nom').value.trim(); if (!nom) { toast('⚠ Nom obligatoire'); return; }
-    c.artisans = c.artisans || {}; c.artisans[lk] = c.artisans[lk] || [];
-    c.artisans[lk].unshift({ id: 'm-' + Date.now().toString(36), src: 'manuel', manuel: true, nom, tel: normTel($('m-tel').value) || $('m-tel').value.trim(), email: normMail($('m-mail').value), ville: $('m-ville').value.trim(), coche: true });
+  const ajouterAuLot = (x) => { c.artisans = c.artisans || {}; c.artisans[lk] = c.artisans[lk] || [];
+    const deja = c.artisans[lk].find((r) => memeEntreprise(r, x)); if (deja) { deja.coche = true; toast('✓ ' + x.nom + ' était déjà dans ce lot : coché'); }
+    else { c.artisans[lk].unshift(Object.assign(x, { coche: true })); toast('✓ ' + x.nom + ' ajouté'); }
     fermerModal(); sauver(c); rendreEtape(); };
+  modal(`<h2>Ajouter une entreprise</h2>
+    <label class="f">Chercher dans l'Annuaire<input type="search" id="m-q" placeholder="Nom, entreprise, métier ou commune" autocomplete="off"></label>
+    <div id="m-res" style="max-height:260px;overflow:auto;margin-bottom:10px"></div>
+    <div class="min" style="margin:4px 0 8px">Pas dans l'Annuaire ? Saisissez-la ici :</div>
+    <label class="f">Entreprise<input type="text" id="m-nom"></label><div class="ligne2"><label class="f">Téléphone<input type="tel" id="m-tel"></label><label class="f">Mail<input type="email" id="m-mail"></label></div>
+    <label class="f">Commune<input type="text" id="m-ville"></label><div class="rang"><span class="esp"></span><button class="btn" data-ferme>Annuler</button><button class="btn or" id="m-ok">Ajouter</button></div>`);
+  const res = $('m-res');
+  const lister = () => {
+    const q = norm($('m-q').value), mots = q.split(' ').filter(Boolean);
+    const l = (S.arts || []).filter((a) => { const h = norm([a.entreprise, a.nom, a.metier].concat(a.autresMetiers || [], [a.ville, a.specialite]).join(' ')); return mots.every((m) => h.includes(m)); })
+      .sort((x, y) => (y.favori || 0) - (x.favori || 0) || (+y.note || 0) - (+x.note || 0) || String(x.entreprise || x.nom).localeCompare(String(y.entreprise || y.nom))).slice(0, q ? 30 : 12);
+    res.innerHTML = l.length ? l.map((a, i) => `<button type="button" class="btn" data-a="${esc(a.id)}" style="display:block;width:100%;text-align:left;margin-bottom:6px;min-height:44px">
+        <b>${a.favori == 1 ? '★ ' : ''}${esc(a.entreprise || a.nom)}</b>${a.entreprise && a.nom && a.nom !== a.entreprise ? ' · ' + esc(a.nom) : ''}
+        <div class="min">${esc([a.metier].concat(a.autresMetiers || []).filter(Boolean).join(', '))}${a.ville ? ' · ' + esc(a.ville) : ''}${a.tel ? ' · ' + esc(a.tel) : ''}${a.email ? ' · ' + esc(a.email) : ''}</div></button>`).join('')
+      : `<div class="min">${(S.arts || []).length ? 'Aucune fiche ne correspond.' : 'Annuaire vide ou pas encore chargé.'}</div>`;
+    res.querySelectorAll('[data-a]').forEach((b) => b.onclick = () => { const a = (S.arts || []).find((x) => String(x.id) === b.dataset.a); if (!a) return;
+      ajouterAuLot({ id: 'a-' + a.id, annId: a.id, src: 'annuaire', nom: a.entreprise || a.nom, contact: a.entreprise && a.nom !== a.entreprise ? a.nom : '', ville: a.ville || '',
+        tel: normTel(a.tel) || a.tel || '', email: normMail(a.email), fav: a.favori == 1, note: +a.note || 0, pid: a._pid || '' }); });
+  };
+  $('m-q').oninput = lister; lister(); setTimeout(() => $('m-q').focus(), 50);
+  $('m-ok').onclick = () => { const nom = $('m-nom').value.trim(); if (!nom) { toast('⚠ Choisissez une fiche ou saisissez un nom'); return; }
+    ajouterAuLot({ id: 'm-' + Date.now().toString(36), src: 'manuel', manuel: true, nom, tel: normTel($('m-tel').value) || $('m-tel').value.trim(), email: normMail($('m-mail').value), ville: $('m-ville').value.trim() }); };
 }
 /* [Contact rapide] Maxime : « que je puisse envoyer un message très rapidement avec un bouton, par mail ou par SMS, pré-rempli ».
    Sur chaque ligne : ✉ Mail · 💬 SMS · 📞 Appeler. Le message est pré-rempli (modèles de l'étape Envoi) et se relit avant de partir ;
