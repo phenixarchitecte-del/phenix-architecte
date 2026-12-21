@@ -7,6 +7,11 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 21/12/2026 — [Marché de travaux] Le devis client PDF (détaillé ou synthèse) bâti sur les devis des artisans est suivi du contrat de chantier
+   (au clic, une fenêtre demande « Devis seul » ou « Devis + contrat de chantier », dernier choix proposé par défaut)
+   (14 articles : objet et prix, lien avec le devis d'honoraires, amiable, engagements, règlement 30/40/30, assurances, réception, liberté
+   d'arrêter, non-contournement, rétractation…) et se signe avec lui. Tant qu'un lot est estimé par l'IA, le devis est « estimatif » et sans
+   contrat. Bouton « Contrat de chantier seul (PDF) » pour un devis déjà remis sans contrat (reprend sa référence et son montant).
  17/12/2026 — [DPGF artisans] « Consulter les artisans » transmet TOUTES les lignes du lot avec leur pièce (salle de bain, buanderie…) :
    les DPGF reçus par les artisans reprennent exactement le lot de Chiffrage, rangé par pièce.
  17/12/2026 — [Adresse MO] champ « Adresse du maître d'ouvrage » (crayon du projet, ou « Même adresse que le chantier ») : repris sous le nom du
@@ -787,6 +792,7 @@ if (window.parent !== window) {
         <button class="btn btn-primary" onclick="dpgfDepuisPlans()" style="background:linear-gradient(135deg,#2A5298,#1B3A6B);border-color:#d4b26a" title="Chargez le PDF des plans : chaque page est reconnue par son titre (ELEC, FLUIDES, CLOISON, MENUISERIES ou plan PROJET) et l’IA crée le DPGF de chaque lot, rangé par pièce, dans ce projet"><i class="ti ti-file-analytics" aria-hidden="true"></i>DPGF et chiffrage depuis les plans</button>
           <button class="btn btn-outline" onclick="exportPDF(true)" style="border-color:#4A9CC7;color:#4A9CC7"><i class="ti ti-file-type-pdf" aria-hidden="true"></i>Devis client PDF</button>
           <button class="btn btn-outline" onclick="exportPDF(false)" style="border-color:#4A9CC7;color:#4A9CC7"><i class="ti ti-list-details" aria-hidden="true"></i>Devis client PDF (synthèse)</button>
+          <button class="btn btn-outline" onclick="contratChantierSeul()" style="border-color:#4A9CC7;color:#4A9CC7" title="Pour un devis déjà remis sans contrat"><i class="ti ti-writing-sign" aria-hidden="true"></i>Contrat de chantier seul (PDF)</button>
           <button class="btn btn-outline" onclick="devisAccepteBouton()" title="Le client a signé le devis : son montant devient le montant des travaux du contrat"><i class="ti ti-circle-check" aria-hidden="true"></i>Devis accepté → contrat</button>
           <button class="btn btn-outline" onclick="exportDPGF()" style="border-color:#7DC6E8;color:#7DC6E8"><i class="ti ti-clipboard-list" aria-hidden="true"></i>DPGF consultation</button>
           <button class="btn btn-outline" onclick="openImportArtisanModalGlobal()" style="border-color:#e74c3c;color:#e74c3c"><i class="ti ti-file-import" aria-hidden="true"></i>Importer devis artisan (IA)</button>
@@ -6857,6 +6863,12 @@ async function exportPDF(detaille){
     }
   }
 
+  // [Marché de travaux 21/12/2026] à chaque devis client : joindre ou non le contrat de chantier (contractant général)
+  const lotsEstimes = (c.lots||[]).filter(l => estLotIA(l));
+  const avecContrat = await demanderContratDevis(c, lotsEstimes);
+  if (avecContrat === null) return;
+  c.devisAvecContrat = avecContrat;
+
   // [PDF] 16/11/2026 — devis client en vrai PDF, charte commune phenix_pdf.js (même style que le dossier de financement) :
   // tableau des lots à désignation large (Qté / PU HT / Total serrées), bandeau de lot, totaux à droite, signatures.
   const date=new Date().toLocaleDateString('fr-FR');
@@ -6887,9 +6899,22 @@ async function exportPDF(detaille){
     ...(() => { const L=[], St=[]; lots.forEach(l=>{ L.push([l.titre, eur(l._ht), String(l._tva).replace('.',',')+' %', eur(l._ht*(1+l._tva/100))]); St.push({ gras:true });
       l.postes.filter(p=>p.piece).forEach(p=>{ L.push(['      ' + p.piece, p.total||'', '', '']); St.push({ couleur:[125,137,155] }); }); }); return { lignes:L, styles:St }; })() });
   px.totaux([{libelle:'Total HT',valeur:eur(totalHT)},{libelle:'TVA'+(taux.size===1?' '+String([...taux][0]).replace('.',',')+' %':''),valeur:eur(totalTVA)},{libelle:'TOTAL TTC',valeur:eur(totalHT+totalTVA),fort:true}]);
-  px.section('Conditions', 20);
-  px.texte('**Règlement :** 30 % à la commande · 40 % en cours de travaux · 30 % à la réception. **Validité :** 3 mois. **Acceptation :** retourner le devis signé avec la mention « Bon pour accord ».');
-  px.signatures([{ titre:'Établi par', qualite:'Maxime Suchet — Phénix-Architecture' }, { titre:'Bon pour accord — le client', qualite:c.client||'' }]);
+  // [Marché de travaux 21/12/2026] devis bâti sur les devis des artisans → le contrat de chantier suit le devis et se signe avec lui ;
+  // tant qu'un lot n'est qu'estimé par l'IA, le devis reste « estimatif » et ne porte pas de contrat (jamais de contrat sur un prix prévisionnel)
+  if (lotsEstimes.length) {
+    px.section('Conditions', 20);
+    px.texte('**Devis estimatif, non contractuel :** ' + lotsEstimes.length + ' lot' + (lotsEstimes.length>1?'s sont encore estimés':' est encore estimé') + ' avant la réception des devis des entreprises (' + lotsEstimes.map(l=>l.nom||l.num||'lot').join(', ') + '). Le devis définitif, accompagné du contrat de chantier, vous sera remis une fois tous les prix des entreprises connus. **Validité :** 3 mois.');
+    px.signatures([{ titre:'Établi par', qualite:'Maxime Suchet — Phénix-Architecture' }, { titre:'Pris connaissance — le client', qualite:c.client||'' }]);
+  } else if (!avecContrat) {
+    px.section('Conditions', 20);
+    px.texte('**Règlement :** 30 % à l’ouverture du chantier · 40 % au début du cloisonnement · 30 % à la réception. **Validité :** 3 mois. **Acceptation :** retourner le devis signé avec la mention « Bon pour accord ».');
+    px.signatures([{ titre:'Établi par', qualite:'Maxime Suchet — Phénix-Architecture' }, { titre:'Bon pour accord — le client', qualite:c.client||'' }]);
+  } else {
+    px.section('Conditions', 20);
+    px.texte('**Règlement :** 30 % à l’ouverture du chantier · 40 % au début du cloisonnement · 30 % à la réception. **Validité :** 3 mois. **Acceptation :** le présent devis et le contrat de chantier qui le suit forment un tout ; ils sont acceptés ensemble par la signature ci-dessous, précédée de la mention « Bon pour accord ».');
+    px.signatures([{ titre:'Établi par', qualite:'Maxime Suchet — Phénix-Architecture' }, { titre:'Bon pour accord — le client', qualite:c.client||'' }]);
+    marcheTravauxPDF(px, c, { ref, date, ht: totalHT, ttc: totalHT + totalTVA, eur });
+  }
   const nomF = ('Devis_'+(c.nom||'projet')+(detaille?'':'_synthese')+'_'+ref).replace(/[^\wÀ-ÿ\-]+/g,'_')+'.pdf';
   px.enregistrer(nomF);
   showToast('📄 Devis client enregistré en PDF');
@@ -6897,6 +6922,100 @@ async function exportPDF(detaille){
   c.dernierDevis = { ref, date: new Date().toISOString().slice(0,10), ht: totalHT, ttc: totalHT + totalTVA };
   try { saveState && saveState(); } catch(e) {}
   setTimeout(() => devisAccepteDemander(ci), 400);
+}
+/* [Marché de travaux 21/12/2026] Contrat de chantier joint au devis client (Phénix contractant général).
+   Il ne porte que sur les travaux : les études et la mission de maîtrise d'œuvre restent dans le devis d'honoraires (MEG),
+   signé à part, que ce marché complète sans le répéter. Repris des clauses « contractant général » de Phénix Contrat
+   (ton bienveillant, amiable d'abord, pas de délai d'exécution ni de clause pénale, liberté d'arrêter, rien de dû pour ce qui n'est pas fait). */
+const MEDIATEUR_CONSO = '';   // coordonnées du médiateur de la consommation de Phénix (à renseigner)
+function marcheTravauxArticles(c, v){
+  const adr = c.adresse || '(adresse du chantier)', mo = c.client || 'le client';
+  const moAdr = c.adresseMO || c.adresse || '';
+  return [
+    ['Les parties', "Entre Phénix-Architecture EURL, SIRET 987 989 316 00011, 6 lieu-dit l'Étreille, 63780 Saint-Georges-de-Mons, représentée par Maxime Suchet, gérant, agissant en qualité de contractant général, ci-après « le Maître d'Œuvre »,\net " + mo + (moAdr ? ', demeurant ' + moAdr : '') + ", ci-après « le Maître d'Ouvrage », pour les travaux du bien situé " + adr + "."],
+    ['Objet et prix', "Le présent contrat a pour objet la réalisation des travaux décrits au devis " + v.ref + " du " + v.date + ", qui en fait partie intégrante. Le Maître d'Œuvre, contractant général, fait réaliser ces travaux par des entreprises qualifiées qu'il consulte, retient et coordonne ; il reste l'interlocuteur unique du Maître d'Ouvrage pour l'ensemble du chantier.\n\nLe prix des travaux est fixé à " + v.eur(v.ht) + " HT, soit " + v.eur(v.ttc) + " TTC. Il est établi d'après les devis des entreprises et ne peut être modifié que par un avenant écrit, chiffré et signé des deux parties : travaux supplémentaires ou modifiés à la demande du Maître d'Ouvrage, ou contrainte technique révélée en cours de chantier (ouvrage existant caché, état du support), que le Maître d'Œuvre signale sans délai et en toute transparence. Aucun travail supplémentaire n'est engagé sans l'accord écrit du Maître d'Ouvrage, sauf mesure urgente de mise en sécurité."],
+    ['Lien avec la mission de maîtrise d’œuvre', "Les études, la conception et le suivi du projet relèvent du devis d'honoraires signé séparément, qui reste régi par ses propres conditions. Les deux documents se complètent sans se substituer l'un à l'autre : le présent contrat ne porte que sur la réalisation des travaux."],
+    ['Dialogue et résolution amiable', "Les parties s'engagent à toujours privilégier le dialogue et à rechercher ensemble, de bonne foi, une solution à toute difficulté, aussi tôt que possible. Toute difficulté est d'abord évoquée simplement, de vive voix ou par écrit ; la partie sollicitée y répond dans les 8 jours et les parties se rencontrent si nécessaire. À défaut de solution, le Maître d'Ouvrage consommateur peut recourir gratuitement au médiateur de la consommation " + (MEDIATEUR_CONSO ? '(' + MEDIATEUR_CONSO + ')' : 'dont les coordonnées lui sont communiquées par le Maître d’Œuvre') + " (articles L.611-1 et suivants du Code de la consommation). Ce n'est qu'ensuite que le litige peut être porté devant la juridiction compétente ; les mesures d'urgence demeurent possibles."],
+    ['Engagements du Maître d’Œuvre', "Le Maître d'Œuvre organise et coordonne le chantier, veille au respect des règles de l'art et des DTU, tient le Maître d'Ouvrage informé de l'avancement et l'associe aux choix qui le concernent. Les entreprises retenues commandent et mettent en œuvre des produits normés, agréés et autorisés en France, sous leur propre responsabilité. Le Maître d'Œuvre remet au Maître d'Ouvrage, avant leur intervention, les attestations d'assurance décennale des entreprises."],
+    ['Engagements du Maître d’Ouvrage', "Le Maître d'Ouvrage s'engage à donner accès au bien aux dates convenues, à prendre ses décisions et valider les choix dans les délais demandés (à défaut, le planning est décalé d'autant), à fournir les informations utiles sur le bien et à régler le prix aux échéances prévues. Il s'interdit de faire intervenir d'autres entreprises sur le chantier sans en avoir informé au préalable le Maître d'Œuvre par écrit, pour la sécurité de tous et la bonne tenue des garanties."],
+    ['Règlement des travaux', "Les travaux sont réglés au Maître d'Œuvre, qui règle lui-même les entreprises, selon l'échéancier suivant :\n- 30 % à l'ouverture du chantier (début du premier lot) ;\n- 40 % au début du cloisonnement ;\n- 30 % à la réception des travaux.\nLes avenants sont réglés selon le même échéancier, à partir de leur signature. Les factures sont payables sous 15 jours par virement. En cas de retard, un simple rappel amiable est d'abord adressé ; si le règlement n'intervient pas dans les 15 jours suivants, les sommes dues portent intérêt au taux légal. Si une mise en demeure reste ensuite sans effet pendant 15 jours, le Maître d'Œuvre peut, après en avoir informé le Maître d'Ouvrage par écrit, suspendre le chantier jusqu'au règlement (article 1219 du Code civil) ; les délais sont alors prolongés d'autant."],
+    ['Assurances et garanties', "Le Maître d'Œuvre et chacune des entreprises sont titulaires d'une assurance de responsabilité décennale couvrant les travaux (articles 1792 et suivants du Code civil) ; les attestations sont remises au Maître d'Ouvrage. Il est rappelé que la loi impose au Maître d'Ouvrage de souscrire une assurance dommages-ouvrage avant l'ouverture du chantier lorsque les travaux en relèvent (article L.242-1 du Code des assurances)."],
+    ['Réception des travaux', "La réception est prononcée contradictoirement, avec ou sans réserves, en présence du Maître d'Ouvrage, qui peut se faire assister d'un professionnel de son choix. Les réserves sont levées par les entreprises concernées dans les délais convenus. La réception fait courir la garantie de parfait achèvement d'un an, la garantie de bon fonctionnement de deux ans et la garantie décennale (articles 1792 à 1792-6 du Code civil)."],
+    ['Liberté d’arrêter le chantier', "Le Maître d'Ouvrage peut à tout moment mettre fin au chantier, sans avoir à se justifier et sans pénalité (article 1794 du Code civil), par lettre recommandée ou par courrier électronique avec accusé de lecture. Le Maître d'Œuvre met alors le chantier en sécurité et hors d'eau. Restent dus, et seulement eux : les travaux exécutés à la date de l'arrêt, constatés contradictoirement ; les matériaux commandés ou livrés et les engagements non annulables pris auprès des entreprises et fournisseurs, sur justificatifs, ces fournitures étant remises au Maître d'Ouvrage après paiement ; les frais de mise en sécurité. Aucune somme n'est due pour des travaux non exécutés. Si les sommes déjà versées dépassent ce qui est dû, l'excédent est remboursé sous 30 jours."],
+    ['Arrêt par le Maître d’Œuvre', "Sans manquement grave du Maître d'Ouvrage, le Maître d'Œuvre ne peut arrêter le chantier qu'après avoir terminé la phase de travaux en cours, et en informe le Maître d'Ouvrage par écrit. En cas de manquement grave du Maître d'Ouvrage (impayé persistant, refus d'accès, intervention de tiers non convenue mettant en cause la sécurité ou les garanties), il peut suspendre ou arrêter le chantier après une mise en demeure restée sans effet pendant 15 jours ; les sommes dues sont alors calculées comme à l'article « Liberté d'arrêter le chantier »."],
+    ['Propriété du dossier et non-contournement', "Les plans, descriptifs, métrés, DPGF et la consultation des entreprises sont le travail du Maître d'Œuvre ; le Maître d'Ouvrage peut les utiliser pour la réalisation de ce chantier avec lui. Pendant le chantier et 12 mois après sa réception, le Maître d'Ouvrage s'engage à ne pas confier directement, ou par un tiers, des travaux de ce projet à une entreprise identifiée, consultée ou intervenue par l'intermédiaire du Maître d'Œuvre, sans l'en avoir informé et obtenu son accord écrit. À défaut, une indemnité égale à 15 % du montant HT des travaux ainsi confiés est due au titre du travail de sélection et de coordination, sauf preuve d'un préjudice plus important."],
+    ['Échanges et preuve', "Les courriers électroniques, comptes rendus de chantier, situations de travaux et documents partagés valent écrits entre les parties (articles 1366 et 1367 du Code civil)."],
+    ['Droit de rétractation', "Si le présent contrat est signé hors établissement (au domicile du Maître d'Ouvrage ou sur le lieu du chantier) ou à distance, le Maître d'Ouvrage consommateur dispose de 14 jours pour se rétracter, sans motif ni pénalité (article L.221-18 du Code de la consommation), et aucun paiement ne peut être exigé avant 7 jours (article L.221-10). S'il demande expressément que le chantier commence avant la fin de ce délai, il reste redevable, en cas de rétractation, des travaux réalisés jusqu'à sa décision (article L.221-25)."],
+  ];
+}
+function marcheTravauxPDF(px, c, v){
+  const lieu = (String(c.adresse || '').match(/\b\d{5}\s+([^,]+)/) || [])[1] || '';
+  px.saut();
+  px.section('Contrat de chantier — marché de travaux', 30);
+  px.texte('Ce contrat accompagne le devis ' + v.ref + ' du ' + v.date + ' et forme un tout avec lui. Il pose un cadre clair et équilibré pour que le chantier se déroule sereinement, dans l’intérêt de chacun : le client, les entreprises et Phénix.', { apres: 2 });
+  marcheTravauxArticles(c, v).forEach((a, i) => {
+    px.article('Article ' + (i + 1) + ' — ' + a[0], 28, { avant: 4, apres: 5, taille: 11 });
+    String(a[1]).split('\n').forEach(par => { if (par.trim()) px.texte(par.replace(/^- /, '• ')); });
+  });
+  px.texte('**Fait à ' + (lieu.trim() || '……………………') + ', le ……………………, en deux exemplaires.**', { suite: 50 });
+  px.signatures([{ titre:'Le maître d’œuvre — contractant général', qualite:'Maxime Suchet — Phénix-Architecture' }, { titre:'Le maître d’ouvrage', qualite:(c.client||'') + ' — précédé de « Bon pour accord »' }]);
+}
+/* [Marché de travaux 21/12/2026] Contrat de chantier seul, pour un devis déjà remis sans contrat (ex. dossier Sauvari) :
+   reprend la référence et le montant du dernier devis client édité. */
+async function contratChantierSeul(){
+  const idx = state.currentChantier, sel = document.getElementById('export-chantier-select');
+  const ci = idx !== null ? idx : (sel && sel.value !== '' ? parseInt(sel.value) : null);
+  if (ci === null) { alert('Sélectionnez un projet'); return; }
+  const c = state.chantiers[ci], dv = c.devisAccepte || c.dernierDevis;
+  if (!dv) { alert('Éditez d’abord le devis client : le contrat reprend sa référence et son montant.'); return; }
+  const est = (c.lots||[]).filter(l => estLotIA(l));
+  if (est.length && !confirm('⚠ ' + est.length + ' lot(s) sont encore au prix estimé par l’IA (' + est.map(l=>l.nom).join(', ') + ').\nUn contrat ne se fait que sur les vrais prix des entreprises. Continuer quand même ?')) return;
+  try { await _centChargerPdf(); } catch(e) {}
+  if (!(window.jspdf && window.PhenixPDF)) { showToast('⚠️ Bibliothèque PDF non chargée (connexion ?)'); return; }
+  const eur = n => Math.round(n).toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g,' ') + ' €';
+  const dateDv = dv.date ? new Date(dv.date).toLocaleDateString('fr-FR') : '';
+  const px = PhenixPDF.create({ titre: 'Contrat de chantier', sousTitre: 'Marché de travaux · devis ' + dv.ref + (dateDv ? ' du ' + dateDv : ''), reference: dv.ref });
+  px.cadres([
+    { titre:'Client', lignes:['**'+(c.client||'—')+'**'].concat(c.adresse?[c.adresse]:[]) },
+    { titre:'Maître d’œuvre — contractant général', lignes:['**Phénix-Architecture**','Maxime Suchet','04 73 73 00 59 · contact@phenixarchitecte.fr'] }
+  ]);
+  px.section('Contrat de chantier — marché de travaux', 30);
+  px.texte('Ce contrat accompagne le devis ' + dv.ref + (dateDv ? ' du ' + dateDv : '') + ' et forme un tout avec lui. Il pose un cadre clair et équilibré pour que le chantier se déroule sereinement, dans l’intérêt de chacun : le client, les entreprises et Phénix.', { apres: 2 });
+  const lieu = (String(c.adresse || '').match(/\b\d{5}\s+([^,]+)/) || [])[1] || '';
+  marcheTravauxArticles(c, { ref: dv.ref, date: dateDv || '—', ht: dv.ht, ttc: dv.ttc, eur }).forEach((a, i) => {
+    px.article('Article ' + (i + 1) + ' — ' + a[0], 28, { avant: 4, apres: 5, taille: 11 });
+    String(a[1]).split('\n').forEach(par => { if (par.trim()) px.texte(par.replace(/^- /, '• ')); });
+  });
+  px.texte('**Fait à ' + (lieu.trim() || '……………………') + ', le ……………………, en deux exemplaires.**', { suite: 50 });
+  px.signatures([{ titre:'Le maître d’œuvre — contractant général', qualite:'Maxime Suchet — Phénix-Architecture' }, { titre:'Le maître d’ouvrage', qualite:(c.client||'') + ' — précédé de « Bon pour accord »' }]);
+  px.enregistrer(('Contrat_chantier_'+(c.nom||'projet')+'_'+dv.ref).replace(/[^\wÀ-ÿ\-]+/g,'_')+'.pdf');
+  showToast('📄 Contrat de chantier enregistré en PDF');
+}
+/* [Marché de travaux 21/12/2026] Fenêtre « Joindre le contrat de chantier ? » à chaque devis client. Résout true / false, ou null si fermée. */
+function demanderContratDevis(c, lotsEstimes){
+  return new Promise(ok => {
+    let m = document.getElementById('devis-contrat-modal'); if (m) m.remove();
+    const bloque = lotsEstimes.length > 0, defaut = c.devisAvecContrat !== false;
+    m = document.createElement('div'); m.id = 'devis-contrat-modal';
+    m.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(5,12,28,.6);display:flex;align-items:center;justify-content:center;padding:16px';
+    m.innerHTML = '<div role="dialog" aria-modal="true" aria-labelledby="dvc-t" style="max-width:500px;width:100%;background:var(--surface,#12233f);color:var(--text,#e8eef8);border:1px solid var(--border,#2f4f86);border-radius:14px;padding:20px 22px;box-shadow:0 20px 60px rgba(0,0,0,.4)">' +
+      '<div id="dvc-t" style="font-size:17px;font-weight:600;margin-bottom:8px">Joindre le contrat de chantier au devis ?</div>' +
+      '<div style="font-size:13.5px;line-height:1.55;color:var(--text2,#cfdcef)">Phénix en <b>contractant général</b> : le contrat (marché de travaux) suit le devis et se signe avec lui. Il ne reprend pas le devis d’honoraires, qui reste signé à part.</div>' +
+      (bloque ? '<div style="font-size:12.5px;line-height:1.5;color:#e2564a;margin-top:10px">⚠ ' + lotsEstimes.length + ' lot(s) encore au prix estimé par l’IA (' + lotsEstimes.map(l => String(l.nom||'lot').replace(/</g,'&lt;')).join(', ') + ') : le devis sera « estimatif », sans contrat.</div>' : '') +
+      '<div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px">' +
+      '<button type="button" class="btn btn-outline" id="dvc-annuler">Annuler</button>' +
+      '<button type="button" class="btn ' + (defaut && !bloque ? 'btn-outline' : 'btn-accent') + '" id="dvc-non">Devis seul</button>' +
+      '<button type="button" class="btn ' + (defaut && !bloque ? 'btn-accent' : 'btn-outline') + '" id="dvc-oui"' + (bloque ? ' disabled title="Pas de contrat sur des prix estimés"' : '') + '>✍️ Devis + contrat de chantier</button></div></div>';
+    document.body.appendChild(m);
+    const fin = v => { m.remove(); document.removeEventListener('keydown', esc); ok(v); };
+    const esc = e => { if (e.key === 'Escape') fin(null); };
+    document.addEventListener('keydown', esc);
+    m.onclick = e => { if (e.target === m) fin(null); };
+    m.querySelector('#dvc-annuler').onclick = () => fin(null);
+    m.querySelector('#dvc-non').onclick = () => fin(false);
+    m.querySelector('#dvc-oui').onclick = () => fin(true);
+    setTimeout(() => { const b = m.querySelector(bloque || !defaut ? '#dvc-non' : '#dvc-oui'); b && b.focus(); }, 30);
+  });
 }
 function devisAccepteDemander(ci){
   const c = state.chantiers[ci], dv = c && c.dernierDevis; if (!dv) { showToast('Éditez d’abord le devis client.'); return; }
