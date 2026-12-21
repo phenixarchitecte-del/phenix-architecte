@@ -7,6 +7,7 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 21/12/2026 (6) — [Lien artisan] « ✕ Supprimer » sur chaque lien déjà créé : le lien ne s'ouvre plus et ses photos temporaires sont effacées.
  21/12/2026 (5) — [Lien artisan] La fenêtre ne dépasse plus de l'écran : elle défile à la molette (ou au doigt) et les boutons
    « Fermer » / « Créer le lien » restent toujours visibles en bas.
  21/12/2026 (4) — [Lien artisan] Bouton « Lien pour un artisan » : un lien pour UNE entreprise (sans passer par une consultation), avec le DPGF
@@ -5710,7 +5711,7 @@ function _laRendreLiens(){
   if (!L.length){ z.innerHTML = ''; return; }
   z.innerHTML = `<div class="la-titre">Liens déjà créés pour ce projet</div>` + L.slice().reverse().map(x => { const i = L.indexOf(x), fini = Date.now() > x.expireLe;
     return `<div class="la-lien"><div style="flex:1;min-width:180px"><b>${_laEsc(x.artisan)}</b> · ${_laEsc((x.lots||[]).join(', '))}<br><span class="la-min">${fini ? '◼ Expiré le ' : '● Valable jusqu’au '}${_laEsc(_laDate(x.expireLe))}</span></div>
-      <button class="btn btn-outline btn-sm" onclick="_laCopier('${_laEsc(x.url)}')">⧉ Copier</button><button class="btn btn-outline btn-sm" onclick="lienArtisanProlonger(${i})">＋ 7 jours</button></div>`; }).join('');
+      <button class="btn btn-outline btn-sm" onclick="_laCopier('${_laEsc(x.url)}')">⧉ Copier</button><button class="btn btn-outline btn-sm" onclick="lienArtisanProlonger(${i})">＋ 7 jours</button><button class="btn btn-outline btn-sm" onclick="lienArtisanSupprimer(${i})" title="Supprimer ce lien">✕ Supprimer</button></div>`; }).join('');
 }
 async function lienArtisanProlonger(i){
   const c = state.chantiers[_la.ci], x = ((c && c.liensArtisans) || [])[i]; if (!x) return;
@@ -5721,6 +5722,19 @@ async function lienArtisanProlonger(i){
   x.expireLe = expireLe; saveState(); _laRendreLiens(); showToast('✓ Lien prolongé jusqu’au ' + _laDate(expireLe));
 }
 window.lienArtisanProlonger = lienArtisanProlonger;
+// [Lien artisan] supprimer un lien : il ne s'ouvre plus, ses photos et plans temporaires sont effacés
+async function lienArtisanSupprimer(i){
+  const c = state.chantiers[_la.ci], L = (c && c.liensArtisans) || [], x = L[i]; if (!x) return;
+  if (!confirm('Supprimer le lien de ' + (x.artisan || 'l’artisan') + ' créé le ' + _laDate(x.creeLe) + ' ?\n\nIl ne s’ouvrira plus et ses photos seront effacées. Une réponse déjà reçue reste dans « Offres reçues ».')) return;
+  try { const r = await _phenixFbRefs(), fs = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js');
+    for (const t of (x.jetons || [])) await fs.deleteDoc(r.doc(r.db, 'phenix_consult_liens', t));
+    try { const st = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js'), S = st.getStorage(r.app);
+      if (x.id) { const l = await st.listAll(st.ref(S, 'financement/liens_temporaires/' + x.id)); for (const f of l.items) { try { await st.deleteObject(f); } catch(e){} } }
+    } catch(e) { console.warn('Photos du lien non effacées', e); }
+  } catch(e) { showToast('⚠️ Suppression impossible : ' + (e.code || e.message)); return; }
+  L.splice(i, 1); saveState(); _laRendreLiens(); showToast('✓ Lien supprimé');
+}
+window.lienArtisanSupprimer = lienArtisanSupprimer;
 
 async function exportToAppelsOffres(){
   const idx=state.currentChantier;
