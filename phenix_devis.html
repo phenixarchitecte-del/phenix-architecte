@@ -11,6 +11,10 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_devis.html (fiche chantier envoyée aux artisans)
 ══════════════════════════════════════════════════════════════════
+ 21/12/2026 (3) — [DPGF complet] Plus d'onglets à cliquer : une entreprise sur plusieurs lots voit d'emblée tous ses lots avec TOUT le DPGF
+   (lignes rangées par pièce, quantités, état du lot) et « Chiffrer ce lot » sous chacun (ouvre directement la saisie, ?r=1).
+ 21/12/2026 (2) — [DPGF complet] Entreprise sur plusieurs lots : « ⬇ Télécharger tout le DPGF » sous les onglets des lots = UN seul PDF
+   avec un tableau par lot (prix déjà saisis repris) et le total général.
  21/12/2026 — [Lien artisan] Lien direct créé depuis Chiffrage (« Lien pour un artisan ») : galerie « Photos du chantier » (toutes les photos,
    une photo s'ouvre en grand, ‹ › pour défiler) et durée limitée (expireLe : « Ce lien a expiré » passé la date, sauf en aperçu).
  17/12/2026 — [Aperçu] ?apercu=1 : la page telle que la voit l'artisan, bandeau « Aperçu », aucune ouverture comptée, aucune réponse possible.
@@ -198,6 +202,7 @@ async function charger() {
     // [Lien artisan 21/12/2026] lien à durée limitée (7 jours, prolongeable depuis Chiffrage)
     if (D.expireLe && Date.now() > D.expireLe && !APERCU) return erreur('Ce lien a expiré', 'Appelez-nous : nous vous renvoyons un lien à jour en un instant.');
     fiche();
+    if (new URLSearchParams(location.search).get('r') === '1' && !D.ferme) vueReponse();   // [DPGF complet] « Chiffrer ce lot » ouvre directement la saisie
     if (APERCU) { const b = document.createElement('div'); b.setAttribute('role', 'status'); b.style.cssText = 'position:sticky;top:0;z-index:50;background:#d4b26a;color:#0a1628;font-weight:700;text-align:center;padding:8px 10px;font-size:14px';
       b.textContent = '👁 Aperçu : ce que voit ' + (((D.artisan || {}).nom) || "l'artisan") + '. Rien n\u2019est enregistré depuis cet aperçu.'; document.body.prepend(b); return; }
     const now = Date.now(), maj = { dernierLe: now, nb: (D.nb || 0) + 1 }; if (!D.ouvertLe) maj.ouvertLe = now;
@@ -214,16 +219,18 @@ function fiche() {
   let h = '';
   if (D.acces && D.acces.chantier) h += `<a class="verre bloc" href="phenix_artisan.html" style="text-decoration:none;flex-direction:row;align-items:center;gap:14px;border-color:var(--or)"><span style="font-size:26px">🔑</span><span style="flex:1"><span class="eyebrow">Vous êtes retenu</span><br><span style="color:var(--t1);font-size:16px">Ouvrir mon espace chantier</span></span><span style="color:var(--or)">›</span></a>`;
   h += `<div class="verre hero">${C.photo ? `<img src="${esc(C.photo)}" alt="">` : ''}<div class="voile"></div><div class="txt">
-    <span class="eyebrow">${esc(C.type || 'Chantier')}</span><h1 class="h1">${esc(L.nom || 'Travaux')}</h1>
+    <span class="eyebrow">${esc(C.type || 'Chantier')}</span><h1 class="h1">${esc(Array.isArray(D.freres) && D.freres.length > 1 ? D.freres.length + ' lots à chiffrer' : (L.nom || 'Travaux'))}</h1>
     <div class="sous">📍 ${esc(C.commune || '')}${esc(dist)}</div>
     <div class="reperes"><span class="rep">Démarrage <b>${esc(C.periode || 'à convenir')}</b></span><span class="rep">Réponse avant <b>${esc(D.dateLimite ? dateFr(D.dateLimite) : 'dès que possible')}</b></span></div></div></div>`;
   // [Une fiche par artisan 16/12/2026] plusieurs lots pour la même entreprise : un onglet par lot, sur la même page
   const fr = Array.isArray(D.freres) && D.freres.length > 1 ? D.freres : null;
-  if (fr) h += `<div class="verre bloc"><span class="eyebrow">Vos ${fr.length} lots sur ce chantier</span><div class="lots-tabs">${fr.map((f) => `<a class="lot-tab" href="?t=${encodeURIComponent(f.t)}${APERCU ? '&apercu=1' : ''}"${f.t === tok ? ' aria-current="page"' : ''} data-frere="${esc(f.t)}"><span>${f.t === tok ? '● ' : ''}${esc(f.lot || 'Lot')}</span><span class="st" data-st="${esc(f.t)}">${f.t === tok ? statutCourt(R) : '…'}</span></a>`).join('')}</div><div class="aide">Un devis par lot : choisissez le lot, puis répondez.</div></div>`;
+  // [DPGF complet 21/12/2026] plusieurs lots : la liste des lots ET tout le DPGF, directement sur la page (plus besoin de cliquer lot par lot)
+  if (fr) h += `<div class="verre bloc"><div class="entete"><span class="eyebrow">Le DPGF complet · ${fr.length} lots</span></div><div id="dpgf-tout"><div class="aide">Chargement des lots…</div></div>
+    <button class="btn vr sm" type="button" id="b-dpgf-tout">⬇ Télécharger tout le DPGF (PDF)</button><div class="aide">Un devis par lot : touchez « Chiffrer ce lot » sous chaque lot, ou joignez un devis global.</div></div>`;
   h += etat(R, ferme);
   if (L.description || C.description) h += `<div class="verre bloc">${L.description ? `<div class="txtl">${esc(L.description)}</div>` : ''}${C.description ? `<details${L.description ? '' : ' open'}><summary>Le projet ›</summary><div class="txtl" style="margin-top:6px">${esc(C.description)}</div></details>` : ''}</div>`;
   const P = postes();
-  if (P.length) h += `<div class="verre bloc"><div class="entete"><span class="eyebrow">DPGF du lot</span><span class="aide">${P.length} poste${P.length > 1 ? 's' : ''}</span></div>
+  if (P.length && !fr) h += `<div class="verre bloc"><div class="entete"><span class="eyebrow">DPGF du lot</span><span class="aide">${P.length} poste${P.length > 1 ? 's' : ''}</span></div>
     <div class="postes">${P.slice(0, 3).map((p) => `<div class="poste"><span>${p.piece ? esc(p.piece) + ' — ' : ''}${esc(p.n)}</span><span class="q">${p.q ? esc(nb(+p.q)) + ' ' + esc(p.u || '') : ''}</span></div>`).join('')}
     ${P.length > 3 ? `<div class="poste"><span class="aide">… et ${P.length - 3} autre${P.length - 3 > 1 ? 's' : ''}</span><span></span></div>` : ''}</div>
     <div class="duo"><button class="btn vr sm" type="button" id="b-dpgf">Dérouler ›</button><button class="btn vr sm" type="button" data-pdf>⬇ Télécharger</button></div></div>`;
@@ -236,10 +243,11 @@ function fiche() {
     ${R.statut ? '' : '<button class="btn vr sm" type="button" id="b-non">Pas disponible</button>'}</div>`;
   h += `<div class="c aide" style="padding:6px 0">Chantier préparé · plans fournis · règlements 30 / 40 / 30 suivant le planning<br>Maxime Suchet · Phénix-Architecture · <a href="${TEL_LIEN}">${TEL}</a></div>`;
   main.innerHTML = h;
-  if (fr) fr.filter((f) => f.t !== tok).forEach((f) => FB.lire(f.t).then((d) => { const e = main.querySelector('[data-st="' + f.t + '"]'); if (e) e.textContent = statutCourt((d && d.reponse) || {}); }).catch(() => {}));
+  if (fr) remplirDpgfTout(fr);
   $('barre').classList.toggle('cache', ferme);
   $('b-repondre').textContent = R.statut === 'devis' ? 'Modifier ma réponse' : 'Répondre';
   if ($('b-dpgf')) $('b-dpgf').onclick = vueReponse;
+  if ($('b-dpgf-tout')) $('b-dpgf-tout').onclick = () => telechargerDpgfTout($('b-dpgf-tout'), fr);
   main.querySelectorAll('[data-pdf]').forEach((b) => b.onclick = () => telechargerDpgf(b));
   if ($('b-visite')) $('b-visite').onclick = vueVisite;
   main.querySelectorAll('[data-dlplan]').forEach((b) => b.onclick = () => telechargerPlan(plans[+b.dataset.dlplan], b));   // [Plans 16/12/2026]
@@ -329,6 +337,54 @@ async function telechargerDpgf(b) {
     px.totaux([{ libelle: remplis ? 'TOTAL HT' : 'TOTAL HT proposé', valeur: remplis ? eur(total) : ' ', fort: true }]);
     px.zoneLibre('Remarques ou corrections de l’entreprise', 22);
     px.enregistrer(('DPGF ' + (L.nom || 'lot') + ' ' + (C.commune || '')).trim() + '.pdf');
+  } catch (e) { console.warn(e); alert('Le PDF n\'a pas pu être préparé (connexion ?). Réessayez dans un instant.'); }
+  b.disabled = false; b.textContent = lib;
+}
+// [DPGF complet 21/12/2026] page d'une entreprise sur plusieurs lots : chaque lot avec TOUTES ses lignes, son état et « Chiffrer ce lot »
+async function remplirDpgfTout(fr){
+  const z = $('dpgf-tout'); if (!z) return;
+  const docs = await Promise.all(fr.map((f) => f.t === tok ? Promise.resolve(D) : FB.lire(f.t).catch(() => null)));
+  z.innerHTML = docs.map((d, k) => {
+    if (!d) return '';
+    const L = d.lot || {}, P = L.postes || [], f = fr[k];
+    let rangs = '', piece = null;
+    P.forEach((p) => { const pc = p.piece || ''; if (pc !== piece){ piece = pc; if (pc) rangs += `<div class="poste" style="border-top:0;padding-bottom:2px"><span class="eyebrow" style="font-size:11px">${esc(pc)}</span><span></span></div>`; }
+      rangs += `<div class="poste"><span>${esc(p.n)}</span><span class="q">${p.q ? esc(nb(+p.q)) + ' ' + esc(p.u || '') : ''}</span></div>`; });
+    return `<div class="lot-dpgf" style="margin-top:${k ? 18 : 4}px"><div class="entete"><span style="color:var(--t1);font-size:17px">${esc((L.num ? L.num + ' — ' : '') + (L.nom || f.lot || 'Lot'))}</span><span class="aide">${esc(statutCourt((d.reponse) || {}))}</span></div>
+      <div class="postes">${rangs}</div>${d.ferme ? '' : `<a class="btn vr sm" href="?t=${encodeURIComponent(f.t)}&r=1${APERCU ? '&apercu=1' : ''}" style="margin-top:8px">Chiffrer ce lot ›</a>`}</div>`;
+  }).join('');
+}
+// [DPGF complet 21/12/2026] tous les lots de l'entreprise dans UN seul PDF (un tableau par lot, total par lot et total général)
+async function telechargerDpgfTout(b, fr) {
+  const lib = b.textContent; b.disabled = true; b.textContent = 'Préparation…';
+  try {
+    await chargerScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', () => window.jspdf && window.jspdf.jsPDF);
+    await chargerScript('phenix_pdf.js?v=20261209a', () => window.PhenixPDF);
+    const C = D.chantier || {}, A = D.artisan || {};
+    const docs = await Promise.all(fr.map((f) => f.t === tok ? Promise.resolve(D) : FB.lire(f.t).catch(() => null)));
+    const lots = []; let general = 0, tousRemplis = true;
+    docs.forEach((d, k) => {
+      if (!d) return;
+      const L = d.lot || {}, P = L.postes || [], enCours = d === D && main.querySelector('input[data-i]') ? lirePrix() : ((d.reponse || {}).lignes || []);
+      const pu = {}; enCours.forEach((x) => { pu[x.i] = x.pu; });
+      const remplis = enCours.length > 0; if (!remplis) tousRemplis = false;
+      let total = 0; const lignes = [];
+      P.forEach((p, i) => { const q = +p.q || 0, v = pu[i], o = { designation: p.n || '', qte: (nb(q) + ' ' + (p.u || 'u')).trim() };
+        if (p.piece && (i === 0 || (P[i - 1].piece || '') !== p.piece)) lignes.push({ piece: p.piece });
+        else if (!p.piece && i > 0 && P[i - 1].piece) lignes.push({ piece: 'Autres postes' });
+        if (remplis) { o.pu = v != null ? eur(v) : ''; o.total = v != null ? eur(q * v) : ''; if (v != null) total += q * v; } lignes.push(o); });
+      general += total;
+      lots.push({ titre: (L.num ? L.num + ' — ' : '') + (L.nom || fr[k].lot || 'Lot'), postes: lignes });
+    });
+    const px = PhenixPDF.create({ titre: 'DPGF', sousTitre: 'Tous les lots · ' + (C.commune || '') + ' · ' + new Date().toLocaleDateString('fr-FR') });
+    px.cadres([{ titre: 'Chantier', lignes: ['**' + (C.titre || C.type || 'Chantier') + '**'].concat(C.commune ? [C.commune] : []).concat(C.periode ? ['Démarrage souhaité : ' + C.periode] : []) },
+               { titre: 'Entreprise', lignes: A.nom ? ['**' + A.nom + '**'] : ['________________________', 'À compléter par vos soins'] }]);
+    px.texte('Merci de vérifier les quantités, de renseigner vos prix unitaires et totaux HT, puis de nous répondre depuis le lien reçu (un devis par lot), ou à ' + MAIL + '.');
+    px.section(lots.length + ' lots', 40);
+    px.tableauLots({ lots, prix: true, aRemplir: !tousRemplis, titres: { pu: 'PU HT', total: 'Total HT' }, reserveFin: 20 });
+    px.totaux([{ libelle: tousRemplis ? 'TOTAL HT' : 'TOTAL HT proposé', valeur: tousRemplis ? eur(general) : ' ', fort: true }]);
+    px.zoneLibre('Remarques ou corrections de l’entreprise', 22);
+    px.enregistrer(('DPGF complet ' + (C.commune || '')).trim() + '.pdf');
   } catch (e) { console.warn(e); alert('Le PDF n\'a pas pu être préparé (connexion ?). Réessayez dans un instant.'); }
   b.disabled = false; b.textContent = lib;
 }
