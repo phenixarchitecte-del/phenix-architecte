@@ -37,6 +37,8 @@
    et Réponses, avec 📞 Appeler, pour voir tout de suite ce qui n'est pas parti.
  16/12/2026 (3) — [Plans] ajouter, retirer ou réattribuer un plan met à jour tout de suite les fiches déjà envoyées (chaque fiche reçoit les plans de son lot) ;
    idem à l'ouverture depuis Chiffrage. Avant, la liste des plans était figée au moment de l'envoi.
+ 21/12/2026 (2) — [Adresse] Changer la commune déplace enfin le chantier (avant, la position trouvée la première fois restait figée) ;
+   si l'adresse reprise du dossier mène à une autre commune que celle tapée, c'est la commune tapée qui fait foi.
  21/12/2026 — [Adresse] Le code postal tapé fait foi (« 63 230 » compris), la recherche d'adresse est filtrée sur ce code postal et
    refuse tout autre département ; changer l'adresse ou la commune resitue le chantier tout de suite (la commune suit l'adresse, un message
    dit où il est placé) et les listes d'artisans pas encore envoyées sont refaites autour du nouvel endroit.
@@ -687,6 +689,11 @@ async function geocoder(c){
   const cp = cpDe(c.adresse) || cpDe(c.commune);
   let pos = c.adresse ? await localiser(c.adresse) : null;
   if (!pos && c.adresse && cp) pos = await localiserBAN(c.adresse, true, cp);   // lieu-dit inconnu : au moins la bonne commune du code postal
+  // [Adresse 21/12/2026] la commune tapée par Maxime fait foi : si l'adresse (souvent reprise du dossier) mène ailleurs, on prend la commune
+  if (pos && c.commune && !c._communeAuto && norm(pos.commune) && norm(pos.commune) !== norm(c.commune)) {
+    const pc = await localiser(c.commune + (cp && !cpDe(c.commune) ? ' ' + cp : ''), true) || await localiser(c.commune, true);
+    if (pc) pos = pc;
+  }
   if (!pos && c.commune) pos = await localiser(c.commune + (cp && !cpDe(c.commune) ? ' ' + cp : ''), true);
   if (!pos && c.adresse) { const cm = communeDe(c.adresse); if (cm && cm !== c.adresse) pos = await localiser(cm + (cp ? ' ' + cp : ''), true); }
   if (!pos) return false;
