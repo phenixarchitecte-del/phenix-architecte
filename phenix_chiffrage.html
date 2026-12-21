@@ -7,6 +7,8 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 21/12/2026 (2) — [Adresses] Devis client et contrat de chantier : le maître d'ouvrage avec SON adresse (champ « Adresse du maître d'ouvrage »,
+   ex. siège d'une SCI) et, à part, l'adresse du chantier ; avant, le devis mettait l'adresse du chantier sous le nom du client.
  21/12/2026 — [Marché de travaux] Le devis client PDF (détaillé ou synthèse) bâti sur les devis des artisans est suivi du contrat de chantier
    (au clic, une fenêtre demande « Devis seul » ou « Devis + contrat de chantier », dernier choix proposé par défaut)
    (14 articles : objet et prix, lien avec le devis d'honoraires, amiable, engagements, règlement 30/40/30, assurances, réception, liberté
@@ -2141,9 +2143,9 @@ if (window.parent !== window) {
       </div>
       <div class="form-group"><label>Surface (m²)</label><input type="number" id="f-surface" placeholder="0" min="0"></div>
     </div>
-    <div class="form-group"><label>Adresse / Localisation</label><input type="text" id="f-adresse" placeholder="63 — Puy-de-Dôme…"></div>
+    <div class="form-group"><label for="f-adresse">Adresse du chantier</label><input type="text" id="f-adresse" placeholder="N°, rue, code postal, commune du chantier"></div>
     <div class="form-row">
-      <div class="form-group"><label>Client / Maître d'ouvrage</label><input type="text" id="f-client" placeholder="Nom du client"></div>
+      <div class="form-group"><label for="f-client">Client / Maître d'ouvrage (personne ou société, ex. SCI)</label><input type="text" id="f-client" placeholder="Nom du client"></div>
       <div class="form-group"><label>Phase</label>
         <select id="f-phase">
           <option>Esquisse</option>
@@ -6865,6 +6867,7 @@ async function exportPDF(detaille){
 
   // [Marché de travaux 21/12/2026] à chaque devis client : joindre ou non le contrat de chantier (contractant général)
   const lotsEstimes = (c.lots||[]).filter(l => estLotIA(l));
+  if (!moAdresse(c)) showToast('⚠ Adresse du maître d’ouvrage vide : renseignez-la (crayon du projet) pour le devis et le contrat', 6000);
   const avecContrat = await demanderContratDevis(c, lotsEstimes);
   if (avecContrat === null) return;
   c.devisAvecContrat = avecContrat;
@@ -6886,11 +6889,13 @@ async function exportPDF(detaille){
   });
   const px = PhenixPDF.create({ titre: detaille ? 'Devis' : 'Devis — synthèse par lot', sousTitre: 'Réf. '+ref+' · établi le '+date+' · valable 3 mois', reference: ref });
   px.cadres([
-    { titre:'Client', lignes:['**'+(c.client||'—')+'**'].concat(c.adresse?[c.adresse]:[], c.surface?['Surface : '+c.surface+' m²']:[]) },
+    { titre:'Maître d’ouvrage', lignes:['**'+(c.client||'—')+'**', moAdresse(c) || 'Adresse : à compléter'] },   // [Adresses 21/12/2026] adresse propre du client
     { titre:'Maître d’œuvre — contractant général', lignes:['**Phénix-Architecture**','Maxime Suchet','04 73 73 00 59 · contact@phenixarchitecte.fr'] }
   ]);
   px.section('Objet', 14);
   px.ligne('Projet :', c.nom||'—');
+  px.ligne('Adresse du chantier :', c.adresse||'à compléter');   // [Adresses 21/12/2026] le chantier n'est pas forcément chez le client
+  if (c.surface) px.ligne('Surface :', c.surface+' m²');
   px.ligne('Phase :', (c.phase||'APS')+(c.type?' · '+c.type:''));
   px.section(detaille ? 'Détail des travaux' : 'Montant des travaux par lot', 40);
   if (detaille) px.tableauLots({ lots, prix:true, reserveFin:32 });
@@ -6930,9 +6935,9 @@ async function exportPDF(detaille){
 const MEDIATEUR_CONSO = '';   // coordonnées du médiateur de la consommation de Phénix (à renseigner)
 function marcheTravauxArticles(c, v){
   const adr = c.adresse || '(adresse du chantier)', mo = c.client || 'le client';
-  const moAdr = c.adresseMO || c.adresse || '';
+  const moAdr = moAdresse(c);   // [Adresses 21/12/2026] adresse propre du maître d'ouvrage (ex. siège d'une SCI), distincte du chantier
   return [
-    ['Les parties', "Entre Phénix-Architecture EURL, SIRET 987 989 316 00011, 6 lieu-dit l'Étreille, 63780 Saint-Georges-de-Mons, représentée par Maxime Suchet, gérant, agissant en qualité de contractant général, ci-après « le Maître d'Œuvre »,\net " + mo + (moAdr ? ', demeurant ' + moAdr : '') + ", ci-après « le Maître d'Ouvrage », pour les travaux du bien situé " + adr + "."],
+    ['Les parties', "Entre Phénix-Architecture EURL, SIRET 987 989 316 00011, 6 lieu-dit l'Étreille, 63780 Saint-Georges-de-Mons, représentée par Maxime Suchet, gérant, agissant en qualité de contractant général, ci-après « le Maître d'Œuvre »,\net " + mo + ", " + (moAdr ? 'dont l’adresse est ' + moAdr : 'dont l’adresse est ……………………………………') + ", ci-après « le Maître d'Ouvrage »,\npour les travaux du bien situé " + adr + ", ci-après « le chantier »."],
     ['Objet et prix', "Le présent contrat a pour objet la réalisation des travaux décrits au devis " + v.ref + " du " + v.date + ", qui en fait partie intégrante. Le Maître d'Œuvre, contractant général, fait réaliser ces travaux par des entreprises qualifiées qu'il consulte, retient et coordonne ; il reste l'interlocuteur unique du Maître d'Ouvrage pour l'ensemble du chantier.\n\nLe prix des travaux est fixé à " + v.eur(v.ht) + " HT, soit " + v.eur(v.ttc) + " TTC. Il est établi d'après les devis des entreprises et ne peut être modifié que par un avenant écrit, chiffré et signé des deux parties : travaux supplémentaires ou modifiés à la demande du Maître d'Ouvrage, ou contrainte technique révélée en cours de chantier (ouvrage existant caché, état du support), que le Maître d'Œuvre signale sans délai et en toute transparence. Aucun travail supplémentaire n'est engagé sans l'accord écrit du Maître d'Ouvrage, sauf mesure urgente de mise en sécurité."],
     ['Lien avec la mission de maîtrise d’œuvre', "Les études, la conception et le suivi du projet relèvent du devis d'honoraires signé séparément, qui reste régi par ses propres conditions. Les deux documents se complètent sans se substituer l'un à l'autre : le présent contrat ne porte que sur la réalisation des travaux."],
     ['Dialogue et résolution amiable', "Les parties s'engagent à toujours privilégier le dialogue et à rechercher ensemble, de bonne foi, une solution à toute difficulté, aussi tôt que possible. Toute difficulté est d'abord évoquée simplement, de vive voix ou par écrit ; la partie sollicitée y répond dans les 8 jours et les parties se rencontrent si nécessaire. À défaut de solution, le Maître d'Ouvrage consommateur peut recourir gratuitement au médiateur de la consommation " + (MEDIATEUR_CONSO ? '(' + MEDIATEUR_CONSO + ')' : 'dont les coordonnées lui sont communiquées par le Maître d’Œuvre') + " (articles L.611-1 et suivants du Code de la consommation). Ce n'est qu'ensuite que le litige peut être porté devant la juridiction compétente ; les mesures d'urgence demeurent possibles."],
@@ -6968,6 +6973,7 @@ async function contratChantierSeul(){
   if (ci === null) { alert('Sélectionnez un projet'); return; }
   const c = state.chantiers[ci], dv = c.devisAccepte || c.dernierDevis;
   if (!dv) { alert('Éditez d’abord le devis client : le contrat reprend sa référence et son montant.'); return; }
+  if (!moAdresse(c) && !confirm('L’adresse du maître d’ouvrage n’est pas renseignée (crayon du projet, « Adresse du maître d’ouvrage »).\nElle restera en pointillés à compléter à la main. Continuer ?')) return;
   const est = (c.lots||[]).filter(l => estLotIA(l));
   if (est.length && !confirm('⚠ ' + est.length + ' lot(s) sont encore au prix estimé par l’IA (' + est.map(l=>l.nom).join(', ') + ').\nUn contrat ne se fait que sur les vrais prix des entreprises. Continuer quand même ?')) return;
   try { await _centChargerPdf(); } catch(e) {}
@@ -6976,9 +6982,10 @@ async function contratChantierSeul(){
   const dateDv = dv.date ? new Date(dv.date).toLocaleDateString('fr-FR') : '';
   const px = PhenixPDF.create({ titre: 'Contrat de chantier', sousTitre: 'Marché de travaux · devis ' + dv.ref + (dateDv ? ' du ' + dateDv : ''), reference: dv.ref });
   px.cadres([
-    { titre:'Client', lignes:['**'+(c.client||'—')+'**'].concat(c.adresse?[c.adresse]:[]) },
+    { titre:'Maître d’ouvrage', lignes:['**'+(c.client||'—')+'**', moAdresse(c) || 'Adresse : à compléter'] },
     { titre:'Maître d’œuvre — contractant général', lignes:['**Phénix-Architecture**','Maxime Suchet','04 73 73 00 59 · contact@phenixarchitecte.fr'] }
   ]);
+  px.ligne('Adresse du chantier :', c.adresse||'à compléter');
   px.section('Contrat de chantier — marché de travaux', 30);
   px.texte('Ce contrat accompagne le devis ' + dv.ref + (dateDv ? ' du ' + dateDv : '') + ' et forme un tout avec lui. Il pose un cadre clair et équilibré pour que le chantier se déroule sereinement, dans l’intérêt de chacun : le client, les entreprises et Phénix.', { apres: 2 });
   const lieu = (String(c.adresse || '').match(/\b\d{5}\s+([^,]+)/) || [])[1] || '';
