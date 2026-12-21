@@ -7,6 +7,9 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 21/12/2026 (4) — [Lien artisan] Bouton « Lien pour un artisan » : un lien pour UNE entreprise (sans passer par une consultation), avec le DPGF
+   des lots cochés (quantités, sans prix), les plans et autant de photos que voulu (allégées ≈ 250 Ko). Valable 7 jours, « ＋ 7 jours » pour prolonger.
+   Fichiers sous financement/liens_temporaires/ ; la réponse de l'artisan arrive dans « Offres reçues » comme pour Phénix Artisans.
  21/12/2026 (3) — [Images] Clause « Images et communication » (droit de publier photos, plans et vues 3D du projet) ajoutée au contrat de
    chantier client (avec case de refus) et au contrat d'engagement des artisans ; aussi dans l'acte d'engagement (phenix_contrat_ent.js).
  21/12/2026 (2) — [Adresses] Devis client et contrat de chantier : le maître d'ouvrage avec SON adresse (champ « Adresse du maître d'ouvrage »,
@@ -358,6 +361,25 @@ tr:hover td{background:var(--accent-bg)}
 .modal-overlay.open{display:flex}
 .modal{background:var(--surface);border-radius:var(--r-lg);padding:28px;width:440px;max-width:90%;box-shadow:var(--shadow-md)}
 .modal-title{font-family:var(--font-serif);font-size:22px;font-weight:400;color:var(--nav);margin-bottom:20px}
+/* [Lien artisan 21/12/2026] */
+.la-min{font-size:12px;color:var(--text2)}
+.la-2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+@media(max-width:640px){.la-2{grid-template-columns:1fr}}
+.la-titre{font-size:12px;font-weight:700;color:var(--text2);margin:10px 0 6px;text-transform:uppercase;letter-spacing:.06em}
+.la-rang{display:flex;align-items:center;gap:8px}
+.la-bloc{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}
+.la-lot{display:flex;align-items:center;gap:8px;min-height:36px;font-size:14px;color:var(--text);cursor:pointer}
+.la-lot input{width:18px;height:18px}
+.la-fic{display:flex;align-items:center;gap:8px;font-size:13px}
+.la-fic a{flex:1;color:var(--accent)}
+.la-galerie{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px}
+.la-vign{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;border:1px solid var(--border)}
+.la-vign img{width:100%;height:100%;object-fit:cover;display:block}
+.la-vign button{position:absolute;top:3px;right:3px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(10,22,40,.85);color:#fff;cursor:pointer}
+.la-ok{font-weight:700;color:var(--success);margin:10px 0 6px}
+.la-url{display:flex;gap:8px;flex-wrap:wrap}
+.la-url input{flex:1;min-width:200px;padding:9px 12px;border:1.5px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font-size:13px}
+.la-lien{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--border);font-size:13px}
 .form-group{margin-bottom:16px}
 .form-group label{font-size:12px;color:var(--text2);display:block;margin-bottom:5px;font-weight:600}
 .form-group input,.form-group select,.form-group textarea{width:100%;padding:9px 12px;border:1.5px solid var(--border);border-radius:var(--r-md);font-size:14px;font-family:var(--font-sans);background:var(--bg);color:var(--text)}
@@ -805,6 +827,7 @@ if (window.parent !== window) {
           <button class="btn btn-outline" onclick="voirChoixCarnet()" style="border-color:#E8833A;color:#E8833A" title="Affiche les matières choisies par le client dans son Carnet, pour chiffrer en conséquence"><i class="ti ti-palette" aria-hidden="true"></i>Choix du client (Carnet)</button>
           <button class="btn btn-outline" onclick="exportToChantier()" style="border-color:#4fa8f0;color:#4fa8f0"><i class="ti ti-building-factory-2" aria-hidden="true"></i>Envoyer vers Chantier</button>
           <button class="btn btn-outline" onclick="consulterArtisans()" style="border-color:#d4b26a;color:#d4b26a" title="Phénix Artisans : pour chaque lot, au moins 5 artisans du coin proposés ; le lot sert de DPGF"><i class="ti ti-users-group" aria-hidden="true"></i>Consulter les artisans</button>
+          <button class="btn btn-outline" onclick="lienArtisanOuvrir()" style="border-color:#d4b26a;color:#d4b26a" title="Un lien pour UNE entreprise : DPGF des lots choisis, plans et photos, valable 7 jours"><i class="ti ti-link" aria-hidden="true"></i>Lien pour un artisan</button>
           <button class="btn btn-outline" onclick="ouvrirModalRaccorderDossier()" id="btn-raccorder-dossier" style="border-color:#e6b95c;color:#e6b95c;display:none"><i class="ti ti-link" aria-hidden="true"></i>Raccorder à Phénix Dossier</button>
           <button class="btn btn-outline" onclick="ouvrirModalOffresArtisans()" id="btn-offres-artisans" style="border-color:#2E7D4F;color:#2E7D4F;display:none"><i class="ti ti-inbox-down" aria-hidden="true"></i>Offres artisans reçues <span id="offres-artisans-badge"></span></button>
           <button class="btn btn-outline" onclick="openChiffrageArchiveModal()" id="btn-chiffrage-archive" style="border-color:#c896e0;color:#c896e0;display:none"><i class="ti ti-archive" aria-hidden="true"></i>Chiffrages enregistrés</button>
@@ -1632,6 +1655,37 @@ if (window.parent !== window) {
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
         <button class="btn btn-outline" onclick="closeModal('modal-export-ao')">Annuler</button>
         <button class="btn btn-primary" onclick="confirmerExportAppelsOffres()" style="background:#1E5FAA;border-color:#1E5FAA">Envoyer la sélection</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- [Lien artisan 21/12/2026] un lien pour UNE entreprise : lots choisis, plans, photos, 7 jours -->
+  <div class="modal-overlay" id="modal-lien-artisan">
+    <div class="modal" style="max-width:620px">
+      <div class="modal-title"><i class="ti ti-link" style="margin-right:8px" aria-hidden="true"></i>Lien pour un artisan</div>
+      <div class="la-min" style="margin-bottom:12px">Un seul lien pour une entreprise : le DPGF des lots cochés (quantités, sans vos prix), les plans et les photos. Valable 7 jours, prolongeable. Rien n’est envoyé : vous copiez le lien.</div>
+      <div class="la-2">
+        <div class="form-group"><label for="la-ent">Entreprise</label><input type="text" id="la-ent" list="ann-names" onchange="_laPrefill()" placeholder="Ex. BK Finitions"></div>
+        <div class="form-group"><label for="la-commune">Commune affichée</label><input type="text" id="la-commune" placeholder="Ex. Saint-Georges-de-Mons"></div>
+      </div>
+      <div class="la-2">
+        <div class="form-group"><label for="la-tel">Téléphone</label><input type="tel" id="la-tel"></div>
+        <div class="form-group"><label for="la-mail">Mail</label><input type="email" id="la-mail"></div>
+      </div>
+      <div class="form-group"><label for="la-desc">Le projet en quelques phrases (facultatif)</label><textarea id="la-desc" rows="2" placeholder="Ex. Rénovation d’un séjour-cuisine : doublage, plafond placo, peinture et sol stratifié."></textarea></div>
+      <div class="la-titre">Lots à chiffrer</div><div id="la-lots" class="la-bloc"></div>
+      <div class="la-titre la-rang"><span style="flex:1">Plans (PDF)</span><button class="btn btn-sm btn-outline" onclick="document.getElementById('la-f-plans').click()">＋ Plans</button></div>
+      <input type="file" id="la-f-plans" accept="application/pdf,.pdf" multiple hidden onchange="_laAjouter('plans',this.files);this.value=''">
+      <div id="la-plans" class="la-bloc"></div>
+      <div class="la-titre la-rang"><span style="flex:1">Photos</span><button class="btn btn-sm btn-outline" onclick="document.getElementById('la-f-photos').click()">＋ Photos</button></div>
+      <input type="file" id="la-f-photos" accept="image/*,.heic,.heif" multiple hidden onchange="_laAjouter('photos',this.files);this.value=''">
+      <div id="la-photos" class="la-bloc"></div>
+      <div id="la-etat" class="la-min" role="status"></div>
+      <div id="la-resultat"></div>
+      <div id="la-liens"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
+        <button class="btn btn-outline" onclick="closeModal('modal-lien-artisan')">Fermer</button>
+        <button class="btn btn-primary" id="la-creer" onclick="lienArtisanCreer()">Créer le lien</button>
       </div>
     </div>
   </div>
@@ -5541,6 +5595,129 @@ function consulterArtisans(){
   window.open('phenix_consultation.html', '_blank');
 }
 window.consulterArtisans = consulterArtisans;
+
+// [Lien artisan 21/12/2026] « Lien pour un artisan » : UNE entreprise, sans passer par une consultation. Un seul lien (un onglet par lot sur
+// sa page), avec le DPGF des lots choisis (quantités sans prix), les plans et AUTANT de photos que voulu. Valable 7 jours, prolongeable.
+// Fichiers dans Storage sous financement/liens_temporaires/ (effacés par la règle de cycle de vie du bucket). Réponse → Offres reçues (phenix_consult_sync.js).
+const LA_JOURS = 7, LA_JOUR_MS = 86400000;
+let _la = null;   // { ci, plans:[{nom,url}], photos:[{nom,url}], lid }
+const _laEsc = t => String(t == null ? '' : t).replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+const _laJeton = () => { const a = new Uint8Array(18); crypto.getRandomValues(a); return btoa(String.fromCharCode.apply(null, a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const _laUrl = t => new URL('phenix_devis.html', location.href).href.split('?')[0].split('#')[0] + '?t=' + t;
+const _laDate = ms => new Date(ms).toLocaleDateString('fr-FR', { day:'numeric', month:'long' });
+function _laLotsDe(c){ return sortLotsInPlace((c.lots||[]).slice()).filter(l => !l.exclu && (l.nom||'').trim() && !estLotInterneParDefaut(l.nom) && (l.postes||[]).some(p => String(p.n||p.designation||'').trim())); }
+function _laNomLot(l){ const e = String(l.entreprise||'').trim(); let n = String(l.nom||'').trim(); if (e) n = n.replace(new RegExp('\\s*[—–-]\\s*' + e.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*$', 'i'), ''); return n || 'Lot'; }
+function lienArtisanOuvrir(){
+  const ci = state.currentChantier, c = state.chantiers[ci]; if (!c){ showToast('⚠️ Sélectionnez un projet'); return; }
+  const lots = _laLotsDe(c); if (!lots.length){ showToast('⚠️ Aucun lot chiffré à envoyer'); return; }
+  _la = { ci, plans: [], photos: [], lid: 'la' + Date.now().toString(36) };
+  try { annLoad(); } catch(e) {}
+  const ents = [...new Set(lots.map(l => String(l.entreprise||'').trim()).filter(Boolean))];
+  document.getElementById('la-ent').value = ents.length === 1 ? ents[0] : '';
+  document.getElementById('la-tel').value = ''; document.getElementById('la-mail').value = '';
+  const m = String(c.adresse||'').match(/\b\d{5}\s+(.+)$/);
+  document.getElementById('la-commune').value = c.commune || (m ? m[1].trim() : '');
+  document.getElementById('la-desc').value = c.lienArtisanDesc || '';
+  document.getElementById('la-lots').innerHTML = lots.map(l => { const i = c.lots.indexOf(l), coche = !ents.length || ents.length === 1 || String(l.entreprise||'').trim() === ents[0];
+    return `<label class="la-lot"><input type="checkbox" data-la-lot="${i}"${coche ? ' checked' : ''}> <span>${_laEsc((l.num ? l.num + ' — ' : '') + _laNomLot(l))}</span> <span class="la-min">${(l.postes||[]).length} ligne${(l.postes||[]).length > 1 ? 's' : ''}</span></label>`; }).join('');
+  document.getElementById('la-resultat').innerHTML = '';
+  document.getElementById('la-creer').disabled = false;
+  _laRendreFichiers(); _laRendreLiens(); _laPrefill();
+  document.getElementById('modal-lien-artisan').classList.add('open');
+}
+window.lienArtisanOuvrir = lienArtisanOuvrir;
+async function _laPrefill(){
+  try { await annLoad(); const n = document.getElementById('la-ent').value.trim(); if (!n) return; const ex = annTrouve(n); if (!ex) return;
+    const t = document.getElementById('la-tel'), m = document.getElementById('la-mail');
+    if (!t.value.trim()) t.value = PhenixMsg.normTel(ex.tel) || String(ex.tel||'').trim();
+    if (!m.value.trim()) m.value = PhenixMsg.normMail(ex.email) || String(ex.email||'').trim();
+  } catch(e) { console.warn('lien artisan : annuaire', e); }
+}
+window._laPrefill = _laPrefill;
+function _laRendreFichiers(){
+  const p = document.getElementById('la-plans'), f = document.getElementById('la-photos');
+  p.innerHTML = _la.plans.length ? _la.plans.map((x, i) => `<div class="la-fic">📐 <a href="${_laEsc(x.url)}" target="_blank" rel="noopener">${_laEsc(x.nom)}</a> <button class="btn btn-outline btn-sm" onclick="_laRetirer('plans',${i})" aria-label="Retirer le plan">Retirer</button></div>`).join('') : '<div class="la-min">Aucun plan.</div>';
+  f.innerHTML = _la.photos.length ? `<div class="la-galerie">${_la.photos.map((x, i) => `<div class="la-vign"><img src="${_laEsc(x.url)}" alt=""><button onclick="_laRetirer('photos',${i})" aria-label="Retirer la photo">✕</button></div>`).join('')}</div><div class="la-min">${_la.photos.length} photo${_la.photos.length > 1 ? 's' : ''}</div>` : '<div class="la-min">Aucune photo.</div>';
+}
+function _laRetirer(k, i){ _la[k].splice(i, 1); _laRendreFichiers(); }
+window._laRetirer = _laRetirer;
+function _laLire(f){ return new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = ko; r.readAsDataURL(f); }); }
+async function _laReduire(f){   // photo allégée : 1600 px maximum, JPEG ≈ 250 Ko
+  const du = await _laLire(f), img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = du; });
+  const k = Math.min(1, 1600 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+  cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+  return cv.toDataURL('image/jpeg', 0.72);
+}
+async function _laAjouter(kind, files){
+  const st = document.getElementById('la-etat'), l = Array.from(files || []);
+  for (let n = 0; n < l.length; n++){
+    let f = l[n];
+    try {
+      st.textContent = '⏳ Mise en ligne ' + (n + 1) + ' / ' + l.length + ' — ' + f.name;
+      let du, nom = String(f.name).replace(/\.[^.]+$/, '');
+      if (kind === 'photos'){ try { if (typeof phxHeicEnJpeg === 'function') f = await phxHeicEnJpeg(f); } catch(e) {} du = await _laReduire(f); }
+      else { if (f.size > 25 * 1024 * 1024){ showToast('⚠️ ' + f.name + ' dépasse 25 Mo'); continue; } du = await _laLire(f); }
+      const sur = (kind === 'photos' ? 'photo_' : 'plan_') + Date.now() + '_' + nom.replace(/[^\w.\-]+/g, '_').slice(-60) + (kind === 'photos' ? '.jpg' : (/pdf/.test(du.slice(0, 40)) ? '.pdf' : '.jpg'));
+      const url = await chdUpload('financement/liens_temporaires/' + _la.lid + '/' + sur, du);
+      if (!url){ showToast('⚠️ ' + f.name + ' : mise en ligne impossible'); continue; }
+      _la[kind].push({ nom, url });
+    } catch(e) { console.warn('lien artisan', e); showToast('⚠️ ' + f.name + ' : fichier illisible'); }
+  }
+  st.textContent = ''; _laRendreFichiers();
+}
+window._laAjouter = _laAjouter;
+async function lienArtisanCreer(){
+  const c = state.chantiers[_la.ci]; if (!c) return;
+  const ent = document.getElementById('la-ent').value.trim(); if (!ent){ showToast('⚠️ Choisissez l’entreprise'); return; }
+  const lots = [...document.querySelectorAll('[data-la-lot]')].filter(x => x.checked).map(x => c.lots[+x.dataset.laLot]).filter(Boolean);
+  if (!lots.length){ showToast('⚠️ Cochez au moins un lot'); return; }
+  const b = document.getElementById('la-creer'); b.disabled = true;
+  const commune = document.getElementById('la-commune').value.trim(), desc = document.getElementById('la-desc').value.trim();
+  c.lienArtisanDesc = desc;
+  const now = Date.now(), expireLe = now + LA_JOURS * LA_JOUR_MS, limite = new Date(expireLe).toISOString().slice(0, 10);
+  const artisan = { nom: ent, tel: document.getElementById('la-tel').value.trim(), email: PhenixMsg.normMail(document.getElementById('la-mail').value) || document.getElementById('la-mail').value.trim() };
+  const plans = _la.plans.slice(), photos = _la.photos.slice();
+  const chantier = { titre: c.type || 'Chantier', commune, type: c.type || '', periode: '', description: desc, photo: (photos[0] || {}).url || '', photos };
+  const docs = lots.map((l, k) => ({ t: _laJeton(), l, k }));
+  const freres = docs.map(d => ({ t: d.t, lot: _laNomLot(d.l) }));
+  try {
+    const r = await _phenixFbRefs();
+    for (const d of docs){
+      await r.setDoc(r.doc(r.db, 'phenix_consult_liens', d.t), {
+        cid: _la.lid, direct: true, lotKey: 'l' + d.k, creeLe: now, expireLe, dateLimite: limite, nb: 0, projetId: String(c.projetId || ''), chantierTitre: c.nom || '',
+        chantier, lot: { nom: _laNomLot(d.l), num: d.l.num || '', description: '', postes: (d.l.postes||[]).filter(p => String(p.n||p.designation||'').trim()).map(p => ({ n: String(p.n||p.designation).trim(), piece: String(p.piece||'').trim(), u: p.u || 'u', q: parseFloat(p.q) || 0 })), plans },
+        artisan, freres: freres.length > 1 ? freres : [] });
+    }
+  } catch(e) { console.warn('lien artisan', e); showToast('⚠️ Lien non créé : ' + (e.code || e.message)); b.disabled = false; return; }
+  const url = _laUrl(docs[0].t);
+  c.liensArtisans = c.liensArtisans || [];
+  c.liensArtisans.push({ id: _la.lid, artisan: ent, jetons: docs.map(d => d.t), lots: freres.map(f => f.lot), url, creeLe: now, expireLe, nbPhotos: photos.length, nbPlans: plans.length });
+  saveState();
+  document.getElementById('la-resultat').innerHTML = `<div class="la-ok">✓ Lien créé pour ${_laEsc(ent)} · valable jusqu’au ${_laEsc(_laDate(expireLe))}</div>
+    <div class="la-url"><input type="text" readonly value="${_laEsc(url)}" onclick="this.select()"><button class="btn btn-primary" onclick="_laCopier('${_laEsc(url)}')">⧉ Copier le lien</button></div>
+    <div class="la-min">Rien n’a été envoyé : collez ce lien dans votre mail ou votre SMS.</div>`;
+  _la = Object.assign(_la, { plans: [], photos: [], lid: 'la' + Date.now().toString(36) });
+  _laRendreFichiers(); _laRendreLiens(); b.disabled = false;
+}
+window.lienArtisanCreer = lienArtisanCreer;
+function _laCopier(u){ try { navigator.clipboard.writeText(u).then(() => showToast('Lien copié'), () => showToast(u)); } catch(e) { showToast(u); } }
+window._laCopier = _laCopier;
+function _laRendreLiens(){
+  const c = state.chantiers[_la.ci], z = document.getElementById('la-liens'), L = (c && c.liensArtisans) || [];
+  if (!L.length){ z.innerHTML = ''; return; }
+  z.innerHTML = `<div class="la-titre">Liens déjà créés pour ce projet</div>` + L.slice().reverse().map(x => { const i = L.indexOf(x), fini = Date.now() > x.expireLe;
+    return `<div class="la-lien"><div style="flex:1;min-width:180px"><b>${_laEsc(x.artisan)}</b> · ${_laEsc((x.lots||[]).join(', '))}<br><span class="la-min">${fini ? '◼ Expiré le ' : '● Valable jusqu’au '}${_laEsc(_laDate(x.expireLe))}</span></div>
+      <button class="btn btn-outline btn-sm" onclick="_laCopier('${_laEsc(x.url)}')">⧉ Copier</button><button class="btn btn-outline btn-sm" onclick="lienArtisanProlonger(${i})">＋ 7 jours</button></div>`; }).join('');
+}
+async function lienArtisanProlonger(i){
+  const c = state.chantiers[_la.ci], x = ((c && c.liensArtisans) || [])[i]; if (!x) return;
+  const expireLe = Math.max(Date.now(), x.expireLe) + LA_JOURS * LA_JOUR_MS, limite = new Date(expireLe).toISOString().slice(0, 10);
+  try { const r = await _phenixFbRefs(), fs = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js');
+    for (const t of x.jetons) await fs.updateDoc(r.doc(r.db, 'phenix_consult_liens', t), { expireLe, dateLimite: limite });
+  } catch(e) { showToast('⚠️ Prolongation impossible : ' + (e.code || e.message)); return; }
+  x.expireLe = expireLe; saveState(); _laRendreLiens(); showToast('✓ Lien prolongé jusqu’au ' + _laDate(expireLe));
+}
+window.lienArtisanProlonger = lienArtisanProlonger;
 
 async function exportToAppelsOffres(){
   const idx=state.currentChantier;

@@ -11,6 +11,8 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_devis.html (fiche chantier envoyée aux artisans)
 ══════════════════════════════════════════════════════════════════
+ 21/12/2026 — [Lien artisan] Lien direct créé depuis Chiffrage (« Lien pour un artisan ») : galerie « Photos du chantier » (toutes les photos,
+   une photo s'ouvre en grand, ‹ › pour défiler) et durée limitée (expireLe : « Ce lien a expiré » passé la date, sauf en aperçu).
  17/12/2026 — [Aperçu] ?apercu=1 : la page telle que la voit l'artisan, bandeau « Aperçu », aucune ouverture comptée, aucune réponse possible.
  17/12/2026 — [DPGF artisans] le DPGF (en ligne et PDF) reprend les titres de pièce du lot de Chiffrage (salle de bain, buanderie…).
  16/12/2026 (2) — [Une fiche par artisan] une entreprise sollicitée pour plusieurs lots a UNE seule page : en haut, « Vos lots sur ce chantier »
@@ -80,6 +82,14 @@ button,input,textarea{font-family:inherit}
 .plan{display:flex;align-items:center;gap:12px;min-height:52px;padding:10px 14px;border:1px solid rgba(255,255,255,.3);border-radius:14px;background:rgba(255,255,255,.05);color:var(--t1);text-decoration:none;font-size:15px}
 .plan .fl{margin-left:auto;color:var(--or)}
 .plan-l{display:flex;gap:8px;align-items:stretch}.plan-l .plan{flex:1}
+/* [Lien artisan 21/12/2026] galerie de photos du chantier */
+.galerie{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.galerie a{display:block;aspect-ratio:1;border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,.3)}
+.galerie img{width:100%;height:100%;object-fit:cover;display:block}
+.vue{position:fixed;inset:0;z-index:60;background:rgba(5,12,30,.94);display:flex;align-items:center;justify-content:center;padding:16px}
+.vue img{max-width:100%;max-height:100%;border-radius:10px}
+.vue button{position:absolute;min-width:48px;min-height:48px;border:1px solid rgba(255,255,255,.4);border-radius:24px;background:rgba(11,31,74,.8);color:#fff;font-size:20px;cursor:pointer}
+
 .plan-dl{min-width:52px;border:1px solid rgba(255,255,255,.3);border-radius:14px;background:rgba(255,255,255,.05);color:var(--t1);font-size:15px;cursor:pointer}
 .btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:54px;border-radius:16px;font:500 16.5px 'Jost',sans-serif;cursor:pointer;text-decoration:none;padding:12px 16px;text-align:center}
 .btn.or{border:0;color:#0b1f4a;background:var(--or-fond);box-shadow:var(--or-ombre)}
@@ -185,6 +195,8 @@ async function charger() {
   try {
     D = await FB.lire(tok);
     if (!D) return erreur('Lien introuvable', "Cette consultation n'est plus ouverte. Appelez-nous si vous voulez en parler.");
+    // [Lien artisan 21/12/2026] lien à durée limitée (7 jours, prolongeable depuis Chiffrage)
+    if (D.expireLe && Date.now() > D.expireLe && !APERCU) return erreur('Ce lien a expiré', 'Appelez-nous : nous vous renvoyons un lien à jour en un instant.');
     fiche();
     if (APERCU) { const b = document.createElement('div'); b.setAttribute('role', 'status'); b.style.cssText = 'position:sticky;top:0;z-index:50;background:#d4b26a;color:#0a1628;font-weight:700;text-align:center;padding:8px 10px;font-size:14px';
       b.textContent = '👁 Aperçu : ce que voit ' + (((D.artisan || {}).nom) || "l'artisan") + '. Rien n\u2019est enregistré depuis cet aperçu.'; document.body.prepend(b); return; }
@@ -215,6 +227,9 @@ function fiche() {
     <div class="postes">${P.slice(0, 3).map((p) => `<div class="poste"><span>${p.piece ? esc(p.piece) + ' — ' : ''}${esc(p.n)}</span><span class="q">${p.q ? esc(nb(+p.q)) + ' ' + esc(p.u || '') : ''}</span></div>`).join('')}
     ${P.length > 3 ? `<div class="poste"><span class="aide">… et ${P.length - 3} autre${P.length - 3 > 1 ? 's' : ''}</span><span></span></div>` : ''}</div>
     <div class="duo"><button class="btn vr sm" type="button" id="b-dpgf">Dérouler ›</button><button class="btn vr sm" type="button" data-pdf>⬇ Télécharger</button></div></div>`;
+  // [Lien artisan 21/12/2026] photos du chantier : galerie, une photo s'ouvre en grand (‹ › pour passer de l'une à l'autre)
+  const photos = Array.isArray(C.photos) ? C.photos.filter((x) => x && x.url) : [];
+  if (photos.length) h += `<div class="verre bloc"><div class="entete"><span class="eyebrow">Photos du chantier</span><span class="aide">${photos.length} photo${photos.length > 1 ? 's' : ''}</span></div><div class="galerie">${photos.map((x, i) => `<a href="${esc(x.url)}" data-photo="${i}" aria-label="Photo ${i + 1}"><img src="${esc(x.url)}" alt="" loading="lazy"></a>`).join('')}</div></div>`;
   const plans = L.plans || [];
   if (plans.length) h += `<div class="verre bloc"><span class="eyebrow">Plans</span>${plans.map((p, i) => `<div class="plan-l"><a class="plan" href="${esc(p.url)}" target="_blank" rel="noopener"><span>📐</span><span>${esc(p.nom || 'Plan')}</span><span class="fl">›</span></a><button class="plan-dl" type="button" data-dlplan="${i}" title="Télécharger ce plan" aria-label="Télécharger ${esc(p.nom || 'le plan')}">⬇</button></div>`).join('')}</div>`;
   if (!ferme) h += `<div class="duo">${D.visite && D.visite.demandeLe ? `<div class="etat" style="grid-column:1/-1"><span class="s">✓</span><span>Visite demandée. Je vous rappelle.</span></div>` : `<button class="btn vr sm" type="button" id="b-visite">🏠 Visiter</button>`}
@@ -229,6 +244,13 @@ function fiche() {
   if ($('b-visite')) $('b-visite').onclick = vueVisite;
   main.querySelectorAll('[data-dlplan]').forEach((b) => b.onclick = () => telechargerPlan(plans[+b.dataset.dlplan], b));   // [Plans 16/12/2026]
   if ($('b-non')) $('b-non').onclick = pasDispo;
+  main.querySelectorAll('[data-photo]').forEach((a) => a.onclick = (e) => { e.preventDefault(); voirPhoto(photos, +a.dataset.photo); });
+}
+function voirPhoto(photos, i){
+  const v = document.createElement('div'); v.className = 'vue'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', 'Photo du chantier');
+  const montrer = () => { v.innerHTML = `<img src="${esc(photos[i].url)}" alt=""><button type="button" data-v="x" style="top:14px;right:14px" aria-label="Fermer">✕</button>${photos.length > 1 ? '<button type="button" data-v="p" style="left:10px;top:50%" aria-label="Photo précédente">‹</button><button type="button" data-v="n" style="right:10px;top:50%" aria-label="Photo suivante">›</button>' : ''}`; };
+  v.onclick = (e) => { const k = e.target.dataset && e.target.dataset.v; if (k === 'p'){ i = (i + photos.length - 1) % photos.length; montrer(); } else if (k === 'n'){ i = (i + 1) % photos.length; montrer(); } else if (k === 'x' || e.target === v) v.remove(); };
+  montrer(); document.body.appendChild(v);
 }
 function etat(R, ferme) {
   if (ferme) return `<div class="etat"><span class="s">◼</span><span>Consultation terminée. Merci, nous penserons à vous pour un prochain chantier.</span></div>`;
