@@ -11,6 +11,7 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_devis.html (fiche chantier envoyée aux artisans)
 ══════════════════════════════════════════════════════════════════
+ 21/12/2026 (4) — [DPGF complet] Dans la saisie d'un lot aussi, « Télécharger » donne tout le DPGF (tous les lots) quand l'entreprise en a plusieurs.
  21/12/2026 (3) — [DPGF complet] Plus d'onglets à cliquer : une entreprise sur plusieurs lots voit d'emblée tous ses lots avec TOUT le DPGF
    (lignes rangées par pièce, quantités, état du lot) et « Chiffrer ce lot » sous chacun (ouvre directement la saisie, ?r=1).
  21/12/2026 (2) — [DPGF complet] Entreprise sur plusieurs lots : « ⬇ Télécharger tout le DPGF » sous les onglets des lots = UN seul PDF
@@ -281,7 +282,7 @@ function vueReponse() {
         <td class="n"><input inputmode="decimal" data-i="${i}" placeholder="0,00" value="${deja[i] != null ? esc(String(deja[i]).replace('.', ',')) : ''}" aria-label="Prix unitaire HT : ${esc(p.n)}"></td>
         <td class="n m" id="st-${i}">—</td></tr>`).join('')}</tbody>
       <tfoot><tr><td colspan="2">Total HT du lot</td><td colspan="2" class="n t" id="tot">—</td></tr></tfoot></table>
-      <button class="btn vr sm" type="button" data-pdf>⬇ Télécharger le DPGF</button>` : ''}
+      <button class="btn vr sm" type="button" data-pdf>⬇ Télécharger ${Array.isArray(D.freres) && D.freres.length > 1 ? 'tout le DPGF (' + D.freres.length + ' lots)' : 'le DPGF'}</button>` : ''}
       <label class="fichier"><span style="font-size:22px">📎</span><span id="f-nom">${R.devis ? '✓ ' + esc(R.devis.nom) + ' (le remplacer)' : (P.length ? 'Joindre mon devis (facultatif)' : 'Joindre mon devis (PDF ou photo)')}</span>
         <input type="file" id="f-devis" accept="application/pdf,.pdf,image/*"></label>
       ${P.length ? '' : `<label>Montant total HT (€)<input inputmode="decimal" id="r-montant" value="${esc(R.montantHT ? String(R.montantHT).replace('.', ',') : '')}" placeholder="Ex. 12 500"></label>`}
@@ -293,7 +294,8 @@ function vueReponse() {
   $('barre').classList.add('cache'); window.scrollTo(0, 0);
   $('b-retour').onclick = retour;
   main.querySelectorAll('input[data-i]').forEach((x) => x.oninput = totaliser); totaliser();
-  main.querySelectorAll('[data-pdf]').forEach((b) => b.onclick = () => telechargerDpgf(b));
+  // [DPGF complet] plusieurs lots : le téléchargement donne toujours TOUT le DPGF (le prix en cours de saisie y figure)
+  main.querySelectorAll('[data-pdf]').forEach((b) => b.onclick = () => (Array.isArray(D.freres) && D.freres.length > 1 ? telechargerDpgfTout(b, D.freres) : telechargerDpgf(b)));
   $('f-devis').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
     try { fichier = await preparer(f); $('f-nom').textContent = '✓ ' + fichier.nom + ' (' + Math.max(1, Math.round(fichier.octets / 1024)) + ' ko)'; $('r-etat').textContent = ''; }
