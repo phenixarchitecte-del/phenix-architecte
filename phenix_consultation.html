@@ -37,6 +37,9 @@
    et Réponses, avec 📞 Appeler, pour voir tout de suite ce qui n'est pas parti.
  16/12/2026 (3) — [Plans] ajouter, retirer ou réattribuer un plan met à jour tout de suite les fiches déjà envoyées (chaque fiche reçoit les plans de son lot) ;
    idem à l'ouverture depuis Chiffrage. Avant, la liste des plans était figée au moment de l'envoi.
+ 21/12/2026 — [Adresse] Le code postal tapé fait foi (« 63 230 » compris), la recherche d'adresse est filtrée sur ce code postal et
+   refuse tout autre département ; changer l'adresse ou la commune resitue le chantier tout de suite (la commune suit l'adresse, un message
+   dit où il est placé) et les listes d'artisans pas encore envoyées sont refaites autour du nouvel endroit.
  16/12/2026 (2) — [SMS restants] La liste « SMS à envoyer » ne disparaît plus après l'envoi des mails : elle est recalculée depuis les envois
    (mobile, SMS pas encore ouvert depuis le dernier envoi ou la dernière relance), sur les étapes Envoi et Réponses, même après un rechargement.
    Étape Réponses : chaque artisan a aussi ses boutons 💬 SMS et 📞 Appeler.
@@ -503,7 +506,7 @@ function etapeChantier(z){
       <div class="plans">${plans || '<div class="min">Aucun plan pour l\'instant.</div>'}</div><div class="min" id="plans-etat" role="status"></div></div>
     <div class="carte pile"><div class="rang"><h2 class="esp">Les lots à consulter</h2><button class="btn" id="b-lot">＋ Ajouter un lot</button></div>${lots || '<div class="min">Aucun lot : ajoutez-en un.</div>'}</div>
     <div class="rang"><span class="esp"></span><button class="btn or" id="b-suite">Trouver les artisans ›</button></div></div>`;
-  const champ = (id, k) => { $(id).onchange = (e) => { c[k] = k === 'rayon' ? +e.target.value : e.target.value; if (k === 'adresse') { delete c.lat; delete c.lng; } sauver(c); if (k === 'titre' || k === 'commune') rendreConsult(); }; };
+  const champ = (id, k) => { $(id).onchange = (e) => { c[k] = k === 'rayon' ? +e.target.value : e.target.value; if (k === 'adresse' || k === 'commune') { resituer(c, k); return; } sauver(c); if (k === 'titre') rendreConsult(); }; };
   [['c-titre', 'titre'], ['c-commune', 'commune'], ['c-type', 'type'], ['c-adresse', 'adresse'], ['c-periode', 'periode'], ['c-limite', 'dateLimite'], ['c-rayon', 'rayon'], ['c-desc', 'description']].forEach((x) => champ(x[0], x[1]));
   const ph = $('c-photo'); ph.onclick = () => $('f-photo').click(); ph.onkeydown = (e) => { if (e.key === 'Enter') $('f-photo').click(); };
   $('f-photo').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { c.photo = await reduireImage(f, 1100, 0.72); await sauver(c); rendreEtape(); } catch (er) { toast('⚠ Photo illisible'); } };
@@ -650,32 +653,59 @@ async function enrichirIA(cands, c, l, dire){
 }
 /* [Localisation v2.4] Le chantier et les communes sont situés d'abord par la Base Adresse Nationale (service public gratuit,
    api-adresse.data.gouv.fr), puis par Google en secours. Plusieurs essais : adresse complète, puis commune seule. */
-async function localiserBAN(q, commune){
+/* [Adresse 21/12/2026] Le code postal tapé fait foi : « 63 230 » est lu comme 63230, la BAN est filtrée sur ce code postal et tout résultat
+   d'un autre département est refusé (avant : « Chapdes-Beaufort 63230 » mal compris → un « Beaufort » près de Bourg-en-Bresse). */
+function cpDe(q){ const m = String(q || '').replace(/\b(\d{2})\s(\d{3})\b/g, '$1$2').match(/\b\d{5}\b/); return m ? m[0] : ''; }
+const memeDep = (a, b) => !a || !b || String(a).slice(0, 2) === String(b).slice(0, 2);
+async function localiserBAN(q, commune, cp, pres){
   try {
-    const r = await fetch('https://api-adresse.data.gouv.fr/search/?limit=1&q=' + encodeURIComponent(q) + (commune ? '&type=municipality' : ''));
-    if (!r.ok) return null;
-    const f = ((await r.json()).features || [])[0]; if (!f || (f.properties && f.properties.score < 0.4)) return null;
-    return { lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], commune: (f.properties && (f.properties.city || f.properties.name)) || '' };
+    q = String(q || '').replace(/\b(\d{2})\s(\d{3})\b/g, '$1$2').trim(); if (q.length < 3) return null;
+    let u = 'https://api-adresse.data.gouv.fr/search/?limit=5&q=' + encodeURIComponent(q) + (commune ? '&type=municipality' : '');
+    if (cp) u += '&postcode=' + cp; else if (pres && pres.lat) u += '&lat=' + pres.lat + '&lon=' + pres.lng;
+    const r = await fetch(u); if (!r.ok) return null;
+    const min = cp ? (commune ? 0.2 : 0.35) : 0.4;   // filtré sur le code postal : on peut accepter une ressemblance plus faible
+    const f = ((await r.json()).features || []).find((x) => x.properties && x.properties.score >= min && memeDep(cp, x.properties.postcode));
+    if (!f) return null;
+    return { lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], commune: f.properties.city || f.properties.name || '', cp: f.properties.postcode || '' };
   } catch (e) { console.warn('BAN', e); return null; }
 }
-function localiserGoogle(q){
+function localiserGoogle(q, cp){
   if (!window._gReady || !window.google) return Promise.resolve(null);
-  return new Promise((ok) => { try { new google.maps.Geocoder().geocode({ address: q, region: 'fr' }, (r, s) => {
-    if (s === 'OK' && r && r[0]) { const l = r[0].geometry.location, loc = (r[0].address_components || []).find((x) => x.types.includes('locality')); ok({ lat: l.lat(), lng: l.lng(), commune: loc ? loc.long_name : '' }); }
-    else { if (s !== 'ZERO_RESULTS') console.warn('Geocoder Google :', s); ok(null); } }); } catch (e) { ok(null); } });
+  return new Promise((ok) => { try { new google.maps.Geocoder().geocode({ address: q, region: 'fr', componentRestrictions: cp ? { country: 'FR', postalCode: cp } : { country: 'FR' } }, (r, s) => {
+    const comp = (x, t) => ((x.address_components || []).find((y) => y.types.includes(t)) || {}).long_name || '';
+    const g = s === 'OK' && r ? r.find((x) => memeDep(cp, comp(x, 'postal_code'))) : null;
+    if (g) { const l = g.geometry.location; ok({ lat: l.lat(), lng: l.lng(), commune: comp(g, 'locality'), cp: comp(g, 'postal_code') }); }
+    else { if (s !== 'OK' && s !== 'ZERO_RESULTS') console.warn('Geocoder Google :', s); ok(null); } }); } catch (e) { ok(null); } });
 }
-async function localiser(q, communeSeule){
+async function localiser(q, communeSeule, pres){
   q = String(q || '').trim(); if (!q) return null;
-  return (await localiserBAN(q, communeSeule)) || (await localiserGoogle(q + ', France')) || (await localiserGoogle(q));
+  const cp = cpDe(q);
+  return (await localiserBAN(q, communeSeule, cp, pres)) || (await localiserGoogle(q + ', France', cp)) || (cp ? null : await localiserGoogle(q));
 }
 async function geocoder(c){
   if (c.lat && c.lng) return true;
+  const cp = cpDe(c.adresse) || cpDe(c.commune);
   let pos = c.adresse ? await localiser(c.adresse) : null;
-  if (!pos && c.commune) pos = await localiser(c.commune, true);
-  if (!pos && c.adresse) { const cm = communeDe(c.adresse); if (cm && cm !== c.adresse) pos = await localiser(cm, true); }
+  if (!pos && c.adresse && cp) pos = await localiserBAN(c.adresse, true, cp);   // lieu-dit inconnu : au moins la bonne commune du code postal
+  if (!pos && c.commune) pos = await localiser(c.commune + (cp && !cpDe(c.commune) ? ' ' + cp : ''), true);
+  if (!pos && c.adresse) { const cm = communeDe(c.adresse); if (cm && cm !== c.adresse) pos = await localiser(cm + (cp ? ' ' + cp : ''), true); }
   if (!pos) return false;
-  c.lat = pos.lat; c.lng = pos.lng; if (!c.commune && pos.commune) c.commune = pos.commune;
+  c.lat = pos.lat; c.lng = pos.lng; c.geoCp = pos.cp || cp || '';
+  if ((!c.commune || c._communeAuto) && pos.commune) { c.commune = pos.commune; }
+  delete c._communeAuto;
   return true;
+}
+/* [Adresse 21/12/2026] Adresse ou commune changée : le chantier est resitué tout de suite, la commune suit l'adresse, Maxime voit où il a
+   été placé, et les listes d'artisans pas encore envoyées seront refaites autour du nouvel endroit. */
+async function resituer(c, k){
+  delete c.lat; delete c.lng; c.geoVilles = {};
+  if (k === 'adresse' && c.adresse) c._communeAuto = true;
+  (c.lots || []).forEach((l) => { l.horsRayon = null; });
+  await attendreGoogle(4000);
+  const ok = await geocoder(c);
+  await sauver(c); if (C() === c) rendreConsult();
+  toast(ok ? '📍 Chantier situé à ' + (c.commune || '?') + (c.geoCp ? ' (' + c.geoCp + ')' : '') + ' : les artisans seront cherchés autour'
+    : '⚠ Adresse introuvable : ajoutez le code postal et la commune (ex. « Le Bourg 63230 Chapdes-Beaufort »)', 5000);
 }
 /* [Places (New)] 09/12/2026 : l'ancienne « Places API » ne peut plus être activée (Google, oct. 2026) et l'ancienne clé était sur un projet
    sans facturation. Recherche et fiches passent par Places API (New) (Place.searchByText / fetchFields), clé du projet Firebase Phénix.
@@ -821,7 +851,7 @@ function etapeArtisans(z){
     }).join('');
     return `<div class="lot"><div class="lot-tete"><h3 style="flex:1;min-width:180px">${esc(l.nom)}</h3><span class="pastille${coches ? ' or' : ''}">${coches ? '✓ ' + coches + ' coché' + (coches > 1 ? 's' : '') : '○ aucun coché'}</span>
         <button class="btn sm${liste.length ? '' : ' or'}" data-detect="${esc(l.key)}">${liste.length ? '↻ Relancer la recherche' : '🔍 Trouver les artisans'}</button><button class="btn sm" data-ajout="${esc(l.key)}">＋ À la main</button></div>
-      <div class="min" id="st-${esc(l.key)}" role="status">Métier recherché : ${esc(l.metier)} · rayon ${esc(c.rayon || 30)} km autour de ${esc(c.commune || 'la commune')} (Annuaire + Google + Internet)${l.rayonEff && l.rayonEff !== +(c.rayon || 30) ? ' · ⚠ rayon changé : relancez la recherche' : ''}</div>
+      <div class="min" id="st-${esc(l.key)}" role="status">Métier recherché : ${esc(l.metier)} · rayon ${esc(c.rayon || 30)} km autour de ${esc(c.commune || 'la commune')} (Annuaire + Google + Internet)${l.rayonEff && l.rayonEff !== +(c.rayon || 30) ? ' · ⚠ rayon changé : relancez la recherche' : ''}${l.horsRayon === null && ((c.artisans || {})[l.key] || []).length ? ' · ⚠ adresse changée : relancez la recherche' : ''}</div>
       ${liste.length ? `<table class="table"><thead><tr><th></th><th>Entreprise</th><th>Téléphone</th><th>Mail</th><th></th></tr></thead><tbody>${lignes}</tbody></table>` : ''}</div>`;
   }).join('');
   const total = (c.lots || []).reduce((s, l) => s + ((c.artisans || {})[l.key] || []).filter((a) => a.coche).length, 0);
