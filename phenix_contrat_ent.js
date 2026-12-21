@@ -325,8 +325,12 @@
     px.texte('En cas de difficulté (désaccord sur le prix, les quantités ou la nature des travaux, retard, imprévu, réserve sur la qualité), la partie concernée en informe l’autre **par écrit**. La **résolution amiable est un préalable obligatoire à toute action contentieuse** : les parties se rencontrent ou échangent (sur site, par téléphone ou en visioconférence) dans un délai de huit jours à compter de cet écrit pour rechercher un accord.');
     px.texte('À défaut d’accord, la partie la plus diligente peut saisir la juridiction territorialement compétente. Cette règle ne fait pas obstacle aux mesures urgentes ou conservatoires. Le présent contrat est soumis au droit français.');
 
-    // 13 Final
-    px.article('Article 13 — Conditions particulières et dispositions finales');
+    // 13 Images — [Images 21/12/2026]
+    px.article('Article 13 — Images et communication');
+    px.texte('L’Entreprise autorise Phénix-Architecture à photographier et filmer les travaux qu’elle réalise sur ce chantier et à diffuser ces images à titre de référence professionnelle (site internet, réseaux sociaux, brochures), gratuitement et sans limitation de durée, en citant ou non son nom. Ses salariés n’y sont reconnaissables qu’avec leur accord. L’Entreprise peut à tout moment demander par écrit que son nom ne soit plus cité.');
+
+    // 14 Final
+    px.article('Article 14 — Conditions particulières et dispositions finales');
     if (cond.obs) px.texte('**Conditions particulières :** ' + cond.obs);
     px.texte('Le présent acte, avec ses annexes, exprime l’intégralité de l’accord des parties et remplace tout échange antérieur. Si une clause était déclarée nulle, les autres resteraient applicables. Toute modification se fait par écrit signé des parties. Les notifications sont valablement faites aux adresses et coordonnées de l’article 1. Fait en autant d’exemplaires originaux que de parties, chacune reconnaissant avoir reçu le sien.' + (mode === 'moe' && cond.horsEtablissement ? ' **Contrat conclu hors établissement :** le Maître d’ouvrage consommateur dispose d’un délai de 14 jours pour se rétracter (formulaire en annexe C) ; il ne peut demander un démarrage avant ce délai que par demande expresse écrite.' : ''));
 
