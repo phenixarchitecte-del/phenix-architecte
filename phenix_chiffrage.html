@@ -7,6 +7,7 @@
 ══════════════════════════════════════════════════════════════════
  HISTORIQUE DES MODIFICATIONS — phenix_chiffrage.html
 ──────────────────────────────────────────────────────────────────
+ 23/12/2026 — [Lien artisan] Dans « Offres artisans reçues », la réponse à un lien direct présélectionne le bon projet (retrouvé par son nom).
  21/12/2026 (6) — [Lien artisan] « ✕ Supprimer » sur chaque lien déjà créé : le lien ne s'ouvre plus et ses photos temporaires sont effacées.
  21/12/2026 (5) — [Lien artisan] La fenêtre ne dépasse plus de l'écran : elle défile à la molette (ou au doigt) et les boutons
    « Fermer » / « Créer le lien » restent toujours visibles en bas.
@@ -3300,7 +3301,9 @@ function renderOffresArtisansList(){
   const _oidCss = o => String(o._id).replace(/[^\w-]/g,'_');
   list.innerHTML = offresArtisansEnAttente.map((o,oi) => {
     // Pré-sélection du dossier si un projetId correspond déjà à un chantier existant
-    const ciMatch = state.chantiers.findIndex(c => String(c.projetId||'') === String(o.projetId||'') && o.projetId);
+    let ciMatch = state.chantiers.findIndex(c => String(c.projetId||'') === String(o.projetId||'') && o.projetId);
+    // [Lien artisan] réponse d'un lien direct sans n° de dossier : on retrouve le projet par son nom
+    if (ciMatch < 0 && o.chantierTitre) { const _t = String(o.chantierTitre).trim().toLowerCase(); ciMatch = state.chantiers.findIndex(c => String(c.nom||c.titre||'').trim().toLowerCase() === _t); }
     const nbLignesChiffrees = _lignesUtilesOffre(o).length;
     return `
     <div style="border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px">
@@ -3331,7 +3334,9 @@ function renderOffresArtisansList(){
   }).join('');
   if (state.chantiers.some((c,ci) => offresArtisansEnAttente.some(o => String(o.projetId||'')===String(c.projetId||'') && o.projetId))){
     offresArtisansEnAttente.forEach((o,oi) => {
-      const ciMatch = state.chantiers.findIndex(c => String(c.projetId||'') === String(o.projetId||'') && o.projetId);
+      let ciMatch = state.chantiers.findIndex(c => String(c.projetId||'') === String(o.projetId||'') && o.projetId);
+      // [Lien artisan] réponse d'un lien direct sans n° de dossier : on retrouve le projet par son nom
+      if (ciMatch < 0 && o.chantierTitre) { const _t = String(o.chantierTitre).trim().toLowerCase(); ciMatch = state.chantiers.findIndex(c => String(c.nom||c.titre||'').trim().toLowerCase() === _t); }
       if (ciMatch >= 0){ const sel=document.getElementById('offre-dest-'+_oidCss(o)); if(sel) sel.value=ciMatch; }
     });
   }
